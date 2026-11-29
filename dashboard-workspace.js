@@ -44,10 +44,10 @@ let dashboardAskQuadrantState = null;
 const DASH_PROGRAMS=['Hardskill','Soft skill','ACS Booster','Bad Ticket','Reguler Try Out'];
 function dashboardProgramRows(xs,program){
   const linked=state.activities.filter(a=>a.category===program);
-  if(linked.length)return linked.flatMap(activity=>xs.filter(a=>activityAgentIds(activity).has(a.id)).map(a=>({agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,program,date:activity.date,status:activity.assessmentRecords?.some(r=>r.agentId===a.id&&r.type==='post')?'Completed':'Assigned',score:activity.assessmentRecords?.find(r=>r.agentId===a.id&&r.type==='post')?.score??'',source:'Saved activity',activity_id:activity.id})));
+  if(linked.length)return linked.flatMap(activity=>xs.filter(a=>activityAgentIds(activity).has(a.id)).map(a=>({nik:a.nik||a.id,agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,program,date:activity.date,status:activity.assessmentRecords?.some(r=>r.agentId===a.id&&r.type==='post')?'Completed':'Assigned',score:activity.assessmentRecords?.find(r=>r.agentId===a.id&&r.type==='post')?.score??'',source:'Saved activity',activity_id:activity.id})));
   // Isolated showcase fixtures: never written to the roster, survey feeds, or saved activities.
   const p=DASH_PROGRAMS.indexOf(program);
-  return xs.filter(isShowcaseAgent).filter(a=>(Number(a.id.replace(/\D/g,''))+p)%4!==0).map(a=>{const i=Number(a.id.replace(/\D/g,''));const complete=(i+p)%7!==0;return {agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,program,date:'2026-10-'+String(8+p*3).padStart(2,'0'),status:complete?'Completed':'In Progress',score:complete?55+(i*7+p*11)%46:'',source:'Dummy program fixture',activity_id:'DEMO-PROGRAM-'+p}});
+  return xs.filter(isShowcaseAgent).filter(a=>(Number(a.id.replace(/\D/g,''))+p)%4!==0).map(a=>{const i=Number(a.id.replace(/\D/g,''));const complete=(i+p)%7!==0;return {nik:a.nik||a.id,agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,program,date:'2026-10-'+String(8+p*3).padStart(2,'0'),status:complete?'Completed':'In Progress',score:complete?55+(i*7+p*11)%46:'',source:'Dummy program fixture',activity_id:'DEMO-PROGRAM-'+p}});
 }
 function dashMetric(label,value,note,target){return `<button class="dw-metric" data-dash-tab="${target}"><span>${label}</span><strong>${value}</strong><small>${note}</small><span class="dw-detail">View detail →</span></button>`}
 function dashBars(rows,max=100){return `<div class="dw-bars">${rows.map(r=>`<div class="dw-bar" tabindex="0" data-chart-tip="${el(r.label+': '+r.value+' '+(r.unit||''))}"><div><span>${el(r.label)}</span><strong>${el(r.display??r.value)}${r.unit?' '+el(r.unit):''}</strong></div><div class="dw-track"><span style="width:${Math.max(0,Math.min(100,r.value/max*100))}%;background:${r.color||'#1B4F8A'}"></span></div></div>`).join('')||'<p class="dw-empty">No records match these filters.</p>'}</div>`}
@@ -59,9 +59,9 @@ function dashASK(xs){return askDashboard(xs)}
 function dashSubtabs(values){const current=dashboardSub[dashboardTab];return `<div class="dw-subtabs" role="group" aria-label="${el(DASH_VIEWS[dashboardTab])} sections">${values.map(v=>`<button data-dash-sub="${el(v)}" class="${current===v?'active':''}" aria-pressed="${current===v}">${el(v)}</button>`).join('')}</div>`}
 function dashProgram(xs,program){const rows=dashboardProgramRows(xs,program),done=rows.filter(r=>r.status==='Completed'),scored=rows.filter(r=>r.score!==''&&Number.isFinite(Number(r.score)));const groups=[...new Set(rows.map(r=>r.location))];return `<p class="dw-source">${rows.some(r=>r.source==='Dummy program fixture')?'Dummy program showcase · Illustrative assignments and scores; separate from Pre-Post Evaluation.':'Saved activity records · Only explicitly linked attendees and assessments are included.'}</p><div class="dw-metrics">${dashMetric('Participants',new Set(rows.map(r=>r.agent_id)).size,program+' unique agents',5)}${dashMetric('Assignments',rows.length,'One row per agent and activity',5)}${dashMetric('Completed',done.length,rows.length?pct(done.length,rows.length)+'% of assignments':'No assignments',5)}${dashMetric('Average score',scored.length?avg(scored.map(r=>Number(r.score))).toFixed(1):'—',scored.length+' recorded scores / 100',5)}</div><div class="dw-grid">${dashCard('Completion status',program+' assignments',dashBars([{label:'Completed',value:done.length},{label:'Not completed',value:rows.length-done.length,color:'#C8202E'}],Math.max(1,rows.length)))}${dashCard('Participants by Area / Site','Assignment counts, not unique cross-program totals',dashBars(groups.map(g=>({label:g,value:rows.filter(r=>r.location===g).length})),Math.max(1,...groups.map(g=>rows.filter(r=>r.location===g).length))))}</div>${dashCard(program+' records','Inspect the records behind these charts',dashTable(rows,['agent_id','name','ctp','location','status','score','source']),`<button class="dw-link" data-dash-export="program">Export CSV</button>`)}`}
 function dashTests(xs){const key=dashboardSub[4]==='Pre Test'?'pre':'post';if(dashboardSub[4]==='Reguler Try Out')return dashProgram(xs,'Reguler Try Out');const rows=assessmentRows(xs);return `<div class="dw-footer"><div><strong>${rows.length} matched pre/post pairs</strong><p class="small">${surveyState().enabled?'Connected survey snapshots':'Demo roster scores'} · Same paired records as Pre-Post Evaluation.</p></div><button class="btn" data-goto="8">Connect / manage survey links</button></div>${assessmentPie(rows,key,key==='pre'?'Pre-Test Distribution':'Post-Test Distribution')}${dashCard('Assessment records','Scores / 100; gain is post minus pre in percentage points',dashTable(rows.map(a=>({agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),pre:a.pre,post:a.post,gain:Number((a.post-a.pre).toFixed(1))})),['agent_id','name','ctp','location','pre','post','gain']))}`}
-function dashRawRows(xs){if(dashboardSub[5]==='VoC')return vocRows(xs);if(dashboardSub[5]==='Programs')return DASH_PROGRAMS.flatMap(p=>dashboardProgramRows(xs,p));if(dashboardSub[5]==='Activities'){const ids=new Set(xs.map(a=>a.id));return state.activities.filter(a=>category==='All Categories'||a.category===category).filter(a=>ctp==='All CTPs'||a.ctp===ctp).filter(a=>(area==='All Areas'&&region==='All Regions'&&ctpScope==='All locations'&&!q&&(page!==0||!dashboardUnit))||[...activityAgentIds(a)].some(id=>ids.has(id))).map(a=>({activity_id:a.id,title:a.title,category:a.category,date:a.date,ctp:a.ctp,status:a.status,linked_agents:[...activityAgentIds(a)].filter(id=>ids.has(id)).length,source:'Saved activity'}))}const pairs=new Map(assessmentRows(xs).map(a=>[a.id,a]));return xs.map(a=>({agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,geographic_area:a.area,unit:a.unitName,csat:a.csat,fcr:meta(a).fcr,quiz:meta(a).quiz,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:Number((a.attitude*.4+a.skill*.3+a.knowledge*.3).toFixed(1)),pre:pairs.get(a.id)?.pre??'',post:pairs.get(a.id)?.post??'',complete:a.complete,certified:a.certified,training_hours:a.trainingHours,source:surveyState().enabled?'Roster + connected paired scores':'Demo / locally imported roster'}))}
+function dashRawRows(xs){if(dashboardSub[5]==='VoC')return vocRows(xs);if(dashboardSub[5]==='Programs')return DASH_PROGRAMS.flatMap(p=>dashboardProgramRows(xs,p));if(dashboardSub[5]==='Activities'){const ids=new Set(xs.map(a=>a.id));return state.activities.filter(a=>category==='All Categories'||a.category===category).filter(a=>ctp==='All CTPs'||a.ctp===ctp).filter(a=>(area==='All Areas'&&region==='All Regions'&&ctpScope==='All locations'&&!q&&(page!==0||!dashboardUnit))||[...activityAgentIds(a)].some(id=>ids.has(id))).map(a=>({activity_id:a.id,title:a.title,category:a.category,date:a.date,ctp:a.ctp,status:a.status,linked_agents:[...activityAgentIds(a)].filter(id=>ids.has(id)).length,source:'Saved activity'}))}const pairs=new Map(assessmentRows(xs).map(a=>[a.id,a]));return xs.map(a=>({nik:a.nik||a.id,agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,geographic_area:a.area,unit:a.unitName,csat:a.csat,fcr:meta(a).fcr,quiz:meta(a).quiz,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:Number((a.attitude*.4+a.skill*.3+a.knowledge*.3).toFixed(1)),pre:pairs.get(a.id)?.pre??'',post:pairs.get(a.id)?.post??'',complete:a.complete,certified:a.certified,training_hours:a.trainingHours,source:surveyState().enabled?'Roster + connected paired scores':'Demo / locally imported roster'}))}
 function dashFilteredRaw(xs){const query=dashboardRawQuery.toLowerCase();return dashRawRows(xs).filter(r=>Object.values(r).some(v=>String(v).toLowerCase().includes(query)))}
-function dashTable(rows,keys){return `<div class="tablewrap dw-table" tabindex="0" aria-label="Scrollable data table"><table><thead><tr>${keys.map(k=>`<th scope="col">${el(k.replaceAll('_',' '))}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${keys.map(k=>`<td>${el(r[k]===''||r[k]==null?'—':r[k])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${keys.length}">No matching records. Reset filters or choose another category.</td></tr>`}</tbody></table></div>`}
+function dashTable(rows,keys){return `<div class="tablewrap dw-table" tabindex="0" aria-label="Scrollable data table"><table><thead><tr>${keys.map(k=>`<th scope="col">${el(k==='nik'?'NIK':k.replaceAll('_',' '))}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${keys.map(k=>`<td>${el(r[k]===''||r[k]==null?'—':r[k])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${keys.length}">No matching records. Reset filters or choose another category.</td></tr>`}</tbody></table></div>`}
 function dashRaw(xs){const rows=dashFilteredRaw(xs),pages=Math.max(1,Math.ceil(rows.length/20));dashboardRawPage=Math.min(dashboardRawPage,pages-1);const keys=Object.keys(rows[0]||{agent_id:'',name:'',source:''});return `<div class="dw-footer"><form id="dashRawForm" class="dw-raw-search"><label class="field">Search this table<input id="dashRawSearch" placeholder="Search any column" value="${el(dashboardRawQuery)}"></label><button class="btn" type="submit">Apply search</button></form><span>${rows.length} matching records · All columns included in export</span><button class="btn" data-dash-export="raw">Export filtered CSV</button></div>${dashTable(rows.slice(dashboardRawPage*20,(dashboardRawPage+1)*20),keys)}<div class="dw-pagination"><button class="btn" data-dash-page="-1" ${dashboardRawPage===0?'disabled':''}>Previous</button><span>Page ${dashboardRawPage+1} of ${pages}</span><button class="btn" data-dash-page="1" ${dashboardRawPage>=pages-1?'disabled':''}>Next</button></div><p class="small">Agents, program assignments, saved activities, and VoC are separate tables to avoid double-counting. Download Excel includes all four datasets using the shared filters and applied table search. Unlinked activities appear only without location or agent restrictions.</p>`}
 function dashboardChannelLabel() {
   return DASH_CHANNELS.find(channel=>channel.value===ctp)?.label ?? DASH_CHANNELS[0].label;
@@ -617,20 +617,23 @@ function bindDashboardAskDrilldown(report) {
       const direction = delta>0?'Naik':delta<0?'Turun':'Tetap';
       return `<strong title="Skor ${el(priorMonth)}">${scoreLabel(previousScore)}</strong><small class="canvas-ask-rank-move ${delta>0?'is-up':delta<0?'is-down':''}" aria-label="${direction} ${scoreLabel(Math.abs(delta))} poin">${symbol} ${scoreLabel(Math.abs(delta))} poin</small>`;
     };
-    const rankingTable = (title,rows,comparison,cutoff=limit)=>`<table class="canvas-ask-rank-table" aria-label="${el(title)}">
-       <thead><tr><th scope="col">No.</th><th scope="col">Nama CSR</th><th scope="col">Area</th><th scope="col">Unit</th>
-        <th scope="col"><abbr title="Attitude">A</abbr></th><th scope="col"><abbr title="Skill">S</abbr></th>
-        <th scope="col"><abbr title="Knowledge">K</abbr></th><th scope="col" class="canvas-ask-rank-score">ASK</th>
+    const rankingTable = (title,rows,comparison,cutoff=limit)=>`<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
+       <thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama CSR</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>
+        <th scope="col" class="canvas-ask-rank-num"><abbr title="Attitude">A</abbr></th><th scope="col" class="canvas-ask-rank-num"><abbr title="Skill">S</abbr></th>
+        <th scope="col" class="canvas-ask-rank-num"><abbr title="Knowledge">K</abbr></th><th scope="col" class="canvas-ask-rank-score">ASK</th><th scope="col" class="canvas-ask-rank-score canvas-ask-rank-avg">Avg 3 Bln</th>
         ${priorMonth?'<th scope="col" class="canvas-ask-rank-prior">MoM</th>':''}</tr></thead>
-       <tbody>${rows.map((row,index)=>`<tr><td>${index+1}</td><th scope="row">${el(row.name)}
-        <small class="canvas-ask-rank-location">${el([row.area || row.channel,row.unit].filter(Boolean).join(' · '))}</small></th>
-        <td>${el(row.area || row.channel || '—')}</td><td>${el(row.unit || '—')}</td>
-        <td>${scoreLabel(row.attitude)}</td><td>${scoreLabel(row.skill)}</td>
-        <td>${scoreLabel(row.knowledge)}</td><td class="canvas-ask-rank-score"><strong>${scoreLabel(row.score)}</strong></td>
+       <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${index+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th>
+        <td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
+        <td class="canvas-ask-rank-num">${scoreLabel(row.attitude)}</td><td class="canvas-ask-rank-num">${scoreLabel(row.skill)}</td>
+        <td class="canvas-ask-rank-num">${scoreLabel(row.knowledge)}</td><td class="canvas-ask-rank-score"><strong>${scoreLabel(row.score)}</strong></td>
+        <td class="canvas-ask-rank-score canvas-ask-rank-avg"><strong>${scoreLabel(row.threeMonthAvg ?? row.score)}</strong><small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small></td>
         ${priorMonth?`<td class="canvas-ask-rank-prior">${previousPosition(row.previousScore,row.score,comparison?.available)}</td>`:''}</tr>`).join('')}
        </tbody>
-      </table>`;
-    const rankingCard = (title,rows,comparison)=>`<article><h4>${el(title)}</h4>${rankingTable(title,rows,comparison)}</article>`;
+      </table></div>`;
+    const perfectExtrasBlock = (extras,comparison,startIndex=limit)=>(extras?.length
+      ? `<details class="canvas-ask-rank-area canvas-ask-rank-extras"><summary>Lihat ${count.format(extras.length)} CSR lainnya dengan nilai 100 (3 bln berturut-turut)</summary><div class="canvas-ask-rank-extras-scroll">${rankingTable('CSR lainnya dengan nilai 100 (3 bln berturut-turut)',extras,comparison,startIndex)}</div></details>`
+      : '');
+    const rankingCard = (title,rows,comparison,extras=[])=>`<article><h4>${el(title)}</h4>${rankingTable(title,rows,comparison)}${perfectExtrasBlock(extras,comparison,rows.length)}</article>`;
     const areaBottom = areas=>{
       const title = 'Bottom '+limit+' per Area GraPARI';
       return `<article><h4>${title}</h4>${areas?.length?
@@ -643,12 +646,14 @@ function bindDashboardAskDrilldown(report) {
       groups.map(group=>`<details class="canvas-ask-rank-area"${groups.length===1?' open':''}>
         <summary>${el(group.channel)} <small>${count.format(group.total)} CSR dinilai</small></summary>
         ${rankingTable(title+' · '+group.channel,group[key],group.comparison)}
+        ${key==='top'?perfectExtrasBlock(group.topPerfectExtras,group.comparison,group[key]?.length):''}
       </details>`).join(''):'<p>Belum ada skor ASK per CTP dalam cakupan ini.</p>'}</article>`;
     const locationRanks = (title,key,locations)=>{
       return `<article><h4>${title}</h4>${locations?.length?
         locations.map(location=>`<details class="canvas-ask-rank-area">
           <summary>${el(location.location)} <small>${count.format(location.total)} CSR dinilai</small></summary>
           ${rankingTable(title+' · '+location.location,location[key],location.comparison)}
+          ${key==='top'?perfectExtrasBlock(location.topPerfectExtras,location.comparison,location[key]?.length):''}
         </details>`).join(''):'<p>Belum ada skor ASK per lokasi dalam cakupan ini.</p>'}</article>`;
     };
     try {
@@ -656,8 +661,8 @@ function bindDashboardAskDrilldown(report) {
       if (!rank.isConnected) return;
       const singleUnitList = !bottomBy && result?.total <= limit;
       const rankingNote = priorMonth ? `<p class="canvas-ask-rank-note">${result?.comparison?.available
-        ? `Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor dalam poin. CSR dengan skor sama diurutkan menurut nama.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
-        : `Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
+        ? `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut dan konsistensi jumlah bulan dinilai (bukan urutan abjad). Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
+        : `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut. Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
       rank.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
         : result.total ? `${rankingNote}${singleUnitList&&!priorMonth?`<p class="canvas-ask-rank-note">Unit ini memiliki ${count.format(result.total)} CSR dinilai; seluruhnya ditampilkan dalam satu daftar.</p>`:''}<div class="canvas-ask-rank-grid">${singleUnitList
           ? rankingCard('Semua CSR di unit ini · skor tertinggi ke terendah',result.top,result.comparison)
@@ -665,7 +670,7 @@ function bindDashboardAskDrilldown(report) {
           ? `${ctpRanks('Top '+limit+' per CTP','top',result.rankingsByCtp)}${ctpRanks('Bottom '+limit+' per CTP','bottom',result.rankingsByCtp)}`
           : bottomBy==='location'
           ? `${locationRanks('Top '+limit+' per Lokasi','top',result.rankingsByLocation)}${locationRanks('Bottom '+limit+' per Lokasi','bottom',result.rankingsByLocation)}`
-          : `${rankingCard('Top '+limit,result.top,result.comparison)}${bottomBy
+          : `${rankingCard('Top '+limit,result.top,result.comparison,result.topPerfectExtras)}${bottomBy
           ? areaBottom(result.bottomByArea)
           : rankingCard('Bottom '+limit,result.bottom,result.comparison)}`}</div>`
         : '<p>Belum ada skor ASK untuk cakupan ini.</p>';
@@ -705,18 +710,19 @@ function bindDashboardAskDrilldown(report) {
       rows.setAttribute('aria-busy','true');
       rows.innerHTML = '<p>Memuat daftar CSR…</p>';
       try {
-        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='roster'?{channel,listArea,listUnit,...(rosterMoM?{compare:'previous'}:{})}:{quadrant:code})),offset,q:query,sort});
+        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='roster'?{...(rosterMoM?{compare:'previous'}:{})}:{quadrant:code})),channel,listArea,listUnit,offset,q:query,sort});
         if (id!==requestId || !panel.isConnected) return;
-        if (result?.options && view==='roster') {
+        if (result?.options) {
           for (const [control,values,label,value] of [[areaFilter,result.options.areas,'Semua area / site',listArea],[unitFilter,result.options.units,'Semua unit',listUnit]]) {
+            if (!control) continue;
             control.innerHTML = `<option value="">${label}</option>`+values.map(item=>`<option value="${el(item)}">${el(item)}</option>`).join('');
             control.value = value || '';
           }
         }
         rows.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
           : !result.rows.length ? '<p>Tidak ada nama CSR yang cocok.</p>'
-          : `<table><thead><tr><th scope="col">Nama CSR</th>${view==='roster'?'<th scope="col">CTP</th><th scope="col">Area / Site</th>':''}<th scope="col">Unit</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">${isDimension?el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension]):'ASK'} /100</th>${view==='roster'&&rosterMoM?'<th scope="col">MoM</th>':''}</tr></thead>
-            <tbody>${result.rows.map(row=>`<tr><th scope="row">${el(row.name)}</th>${view==='roster'?`<td>${el(row.channel)}</td><td>${el(row.areaSite || row.area || '—')}</td>`:''}<td>${el(view==='roster'?(row.unit || '—'):unitLabel(row))}</td>
+          : `<table><thead><tr><th scope="col">NIK</th><th scope="col">Nama</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">${isDimension?el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension]):'ASK'} /100</th>${view==='roster'&&rosterMoM?'<th scope="col">MoM</th>':''}</tr></thead>
+            <tbody>${result.rows.map(row=>`<tr><td>${el(row.id || '—')}</td><th scope="row">${el(row.name)}</th><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
              ${multiMonth?`<td>${el(dashboardTrialFormatMonth(row.month))}</td>`:''}<td>${scoreLabel(isDimension?row.dimensionScore:row.score)}</td>${view==='roster'&&rosterMoM?`<td>${Number.isFinite(row.previousScore)?(()=>{const delta=row.score-row.previousScore;const symbol=delta>0.049?'▲':delta< -0.049?'▼':'→';const direction=symbol==='▲'?'Naik':symbol==='▼'?'Turun':'Tetap';return `<span class="canvas-ask-rank-move ${symbol==='▲'?'is-up':symbol==='▼'?'is-down':''}" title="Skor ${el(dashboardShortComparison(result.comparison.month).replace(/^vs /,''))}: ${scoreLabel(row.previousScore)}" aria-label="${direction} ${scoreLabel(Math.abs(delta))} poin">${symbol} ${scoreLabel(Math.abs(delta))} poin</span>`})():`<span title="${result.comparison?.available?'CSR belum dinilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`}</td>`:''}</tr>`).join('')}</tbody></table>`;
         if (result?.rows.length) {
           const end = result.offset + result.rows.length;
@@ -760,7 +766,7 @@ function bindDashboardAskDrilldown(report) {
     };
   }
 
-  const selection = details=>({scope:scopeKey,offset:0,query:'',sort:'name-asc',...details});
+  const selection = details=>({scope:scopeKey,offset:0,query:'',channel:'',listArea:'',listUnit:'',sort:'name-asc',...details});
   const roster = report.querySelector('[data-ask-roster]');
   if (roster) {
     const list = bindNamesList(roster);

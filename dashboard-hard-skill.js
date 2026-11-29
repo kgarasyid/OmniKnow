@@ -251,8 +251,9 @@ function hardSkillDetails(report) {
 
 function hardSkillEvaluation() {
  const learning = dashboardLearningReport();
+ const tryout = typeof dashboardCurrentTryoutPanel === 'function' ? dashboardCurrentTryoutPanel() : '';
  const deepDive = dashboardTestDeepDive(learning?.training,learning?.testBreakdown);
- return deepDive ? `<section class="hard-skill-evaluation hard-skill-evaluation--deep-dive">${deepDive}</section>` : '';
+ return (tryout || '') + (deepDive ? `<section class="hard-skill-evaluation hard-skill-evaluation--deep-dive">${deepDive}</section>` : '');
 }
 
 function hardSkillReportBars(rows,max,unit,format=hardSkillNumber) {
@@ -973,6 +974,7 @@ function bindDashboardHardSkill() {
  const redraw = (focusId='')=>{
   const scroll = mount.querySelector('.hard-skill-chart')?.scrollLeft || 0;
   mount.innerHTML = dashboardHardSkillBody();
+  if (typeof bindTryoutAnalytics === 'function') bindTryoutAnalytics(mount);
   alignNumericTableCells(mount);
   const chart = mount.querySelector('.hard-skill-chart');
   if (chart) chart.scrollLeft = scroll;

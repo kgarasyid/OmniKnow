@@ -30,7 +30,7 @@ function isShowcaseAgent(a){return demoAgents.some(d=>d.id===a.id)||/^ECARE-DEMO
 function vocRows(xs=filtered()){
   const topics=['Resolution clarity','Response speed','Agent empathy','Follow-up'];
   const sentiments=['Positive','Neutral','Negative'];
-  return xs.filter(isShowcaseAgent).flatMap(a=>Array.from({length:3},(_,j)=>{const i=Number(a.id.replace(/\D/g,'')),v=(i*3+j*7)%10,sentiment=sentiments[v<6?0:v<8?1:2],topic=topics[(i+j)%4];return {feedback_id:'VOC-'+a.id+'-'+j,agent_id:a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,date:'2026-10-'+String(10+(i+j)%19).padStart(2,'0'),sentiment,topic,comment:sentiment==='Positive'?'Clear and helpful support.':sentiment==='Neutral'?'Support was adequate; more detail would help.':'Resolution and follow-up need improvement.',source:'Dummy customer feedback'};}));
+  return xs.filter(isShowcaseAgent).flatMap(a=>Array.from({length:3},(_,j)=>{const i=Number(a.id.replace(/\D/g,'')),v=(i*3+j*7)%10,sentiment=sentiments[v<6?0:v<8?1:2],topic=topics[(i+j)%4];return {feedback_id:'VOC-'+a.id+'-'+j,agent_id:a.id,nik:a.nik||a.id,name:a.name,ctp:a.ctp,location:agentLocation(a),region:a.region,date:'2026-10-'+String(10+(i+j)%19).padStart(2,'0'),sentiment,topic,comment:sentiment==='Positive'?'Clear and helpful support.':sentiment==='Neutral'?'Support was adequate; more detail would help.':'Resolution and follow-up need improvement.',source:'Dummy customer feedback'};}));
 }
 let vocSentiment='All',vocTopic='All';
 function visibleVoc(xs){return vocRows(xs).filter(r=>(vocSentiment==='All'||r.sentiment===vocSentiment)&&(vocTopic==='All'||r.topic===vocTopic))}
@@ -61,6 +61,17 @@ let testDeepDiveMovement = '';
 let testDeepDiveProgram = '';
 let testDeepDiveSortKey = 'delta';
 let testDeepDiveSortDir = 'desc';
+let testDeepDiveOpen = true;
+let tryoutPanelOpen = true;
+let tryoutSelectedSession = 'ALL';
+let tryoutSelectedChannel = '';
+let tryoutAreaSortKey = 'average';
+let tryoutAreaSortDir = 'desc';
+let tryoutDrillFilter = null;
+let latestTryoutPanelArgs = null;
+function dashboardCurrentTryoutPanel() {
+ return latestTryoutPanelArgs ? dashboardTryoutAnalyticsPanel(latestTryoutPanelArgs) : '';
+}
 
 function setTestDeepDiveMovement(key) {
  if (!['naik','tetap','turun'].includes(key)) {
@@ -237,17 +248,22 @@ function dashboardTestDeepDive(training, breakdown) {
    }).join('')}</tbody>
   </table></div>` : '<p class="canvas-test-coverage" style="padding:12px 15px;margin:0">Rincian peserta belum tersedia untuk filter ini.</p>'}
  </section>`;
- return `<section class="canvas-test-deep-dive" aria-labelledby="canvas-test-deep-title">
-  <div class="canvas-test-deep-head">
+ return `<details class="canvas-test-deep-dive canvas-test-deep-disclosure canvas-executive-disclosure" aria-labelledby="canvas-test-deep-title"${testDeepDiveOpen?' open':''}>
+  <summary class="canvas-test-deep-toggle">
    <div>
     <h3 id="canvas-test-deep-title">Performance Pre/Post Test</h3>
     <p class="canvas-test-coverage">n = hasil lengkap per peserta per sesi. Jika tidak ada warna yang diklik, tabel menampilkan semua peserta.</p>
    </div>
-   <div class="canvas-test-program-filter" role="group" aria-label="Filter materi">${programTabs}</div>
+   <span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span>
+  </summary>
+  <div class="canvas-test-deep-body">
+   <div class="canvas-test-deep-head">
+    <div class="canvas-test-program-filter" role="group" aria-label="Filter materi">${programTabs}</div>
+   </div>
+   <div class="canvas-test-pie-layout">${donutSvg}<p class="canvas-test-donut-hint">Klik warna atau label <strong>Naik</strong>, <strong>Tetap</strong>, atau <strong>Turun</strong> untuk memfilter tabel; klik lagi untuk menampilkan semua.</p></div>
+   ${drillPanel}
   </div>
-  <div class="canvas-test-pie-layout">${donutSvg}<p class="canvas-test-donut-hint">Klik warna atau label <strong>Naik</strong>, <strong>Tetap</strong>, atau <strong>Turun</strong> untuk memfilter tabel; klik lagi untuk menampilkan semua.</p></div>
-  ${drillPanel}
- </section>`;
+ </details>`;
 }
 function dashboardEnrichment(xs){if(dashboardTab===1)return '';return `${dashboardTab===0?'':participantOverview(xs)}${extraCharts(xs)}${rankingPanel(rankDataset(xs))}${dashboardTab===0||(dashboardTab===4&&dashboardSub[4]!=='Reguler Try Out')?agentVocPanel(xs):''}`}
 function alignNumericTableCells(root=document) {
@@ -256,7 +272,85 @@ function alignNumericTableCells(root=document) {
   if (/^[+−-]?\d[\d.,\s]*(?:%|pp|poin|CSR|\/\s*100)?$/i.test(value)) cell.classList.add('numeric-data-cell');
  });
 }
-function bindInsights(){alignNumericTableCells();document.querySelectorAll('[data-insight-action]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.insightKey;if(b.dataset.insightAction==='region'){if(region!==k)dashboardUnit='';region=k}if(b.dataset.insightAction==='voc-sentiment')vocSentiment=k;if(b.dataset.insightAction==='voc-topic')vocTopic=k;render()}));document.querySelectorAll('[data-voc-reset]').forEach(b=>b.addEventListener('click',()=>{vocSentiment='All';vocTopic='All';render()}));document.querySelectorAll('.di-scatter [data-agent]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();modal={type:'agent',id:b.dataset.agent};render()}}));document.querySelectorAll('[data-download-page]').forEach(b=>b.addEventListener('click',()=>downloadPagePdf()));document.querySelectorAll('[data-download-excel]').forEach(b=>b.addEventListener('click',()=>downloadDashboardExcel()));}
+function bindTryoutAnalytics(root=document){
+ root.querySelectorAll('.canvas-test-deep-disclosure').forEach(d=>d.addEventListener('toggle',()=>{testDeepDiveOpen=d.open}));
+ root.querySelectorAll('.canvas-tryout-disclosure').forEach(d=>d.addEventListener('toggle',()=>{tryoutPanelOpen=d.open}));
+ root.querySelectorAll('[data-tryout-session]').forEach(b=>b.addEventListener('click',()=>{const s=b.dataset.tryoutSession;tryoutSelectedSession=(tryoutSelectedSession===s&&s!=='ALL')?'ALL':s;if(tryoutDrillFilter)tryoutDrillFilter.offset=0;render()}));
+ root.querySelectorAll('[data-tryout-channel]').forEach(b=>b.addEventListener('click',()=>{const c=b.dataset.tryoutChannel;tryoutSelectedChannel=tryoutSelectedChannel===c?'':c;if(tryoutDrillFilter){tryoutDrillFilter.channel=tryoutSelectedChannel;tryoutDrillFilter.offset=0}render()}));
+ root.querySelectorAll('[data-tryout-sort]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.tryoutSort;if(tryoutAreaSortKey===k){tryoutAreaSortDir=tryoutAreaSortDir==='asc'?'desc':'asc'}else{tryoutAreaSortKey=k;tryoutAreaSortDir=k==='label'?'asc':'desc'}render()}));
+ root.querySelectorAll('[data-tryout-drill-band],[data-tryout-drill-area]').forEach(b=>b.addEventListener('click',()=>{
+  const band=b.dataset.tryoutDrillBand??'';
+  const listArea=b.dataset.tryoutDrillArea??'';
+  const channel=b.dataset.tryoutDrillChannel??tryoutSelectedChannel;
+  const same=tryoutDrillFilter&&tryoutDrillFilter.band===band&&tryoutDrillFilter.listArea===listArea&&tryoutDrillFilter.channel===channel;
+  tryoutDrillFilter=same?null:{band,listArea,channel,listUnit:'',q:'',sort:'score-desc',offset:0};
+  render();
+ }));
+ const tryoutDrillBox=root.querySelector('[data-tryout-drill-mount]');
+ if(tryoutDrillBox&&tryoutDrillFilter){
+  const {band,listArea,listUnit,channel,q:dq,sort:dsort,offset}=tryoutDrillFilter;
+  const params=new URLSearchParams({
+   view:'tryout',
+   from:latestTryoutPanelArgs?.from||reportFrom,
+   to:latestTryoutPanelArgs?.to||reportTo,
+   session:tryoutSelectedSession==='ALL'?'ALL':tryoutSelectedSession,
+   band,listArea,listUnit:listUnit||'',channel:channel||'',q:dq,sort:dsort,offset:String(offset),
+   compare:'previous',
+  });
+  fetch('/api/local-ask-drilldown?'+params).then(r=>r.ok?r.json():null).then(res=>{
+   if(!tryoutDrillBox.isConnected)return;
+   if(!res){tryoutDrillBox.innerHTML='<p class="dw-empty">Daftar nama Try Out belum tersedia.</p>';return}
+   const fmt=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
+   const cnt=new Intl.NumberFormat('id-ID');
+   const end=res.offset+res.rows.length;
+   const areas=res.options?.areas||[];
+   const units=res.options?.units||[];
+   const momCell=r=>{
+    if(!Number.isFinite(r.previousScore))return `<span title="${res.comparison?.available?'Belum ada nilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`;
+    const d=r.tryoutScore-r.previousScore;
+    const sym=d>0.049?'▲':d<-0.049?'▼':'→';
+    return `<span class="canvas-ask-rank-move ${sym==='▲'?'is-up':sym==='▼'?'is-down':''}" title="Bulan lalu: ${fmt.format(r.previousScore)}">${sym} ${fmt.format(Math.abs(d))}</span>`;
+   };
+   tryoutDrillBox.innerHTML=`<div class="tryout-drill-head">
+    <div><strong>Daftar Nama CSR Try Out</strong><small>${cnt.format(res.total)} peserta${band?' · '+{high:'High (≥80)',mid:'Mid (70–<80)',low:'Low (<70)'}[band]:''}${listArea?' · '+el(listArea):''}</small></div>
+    <button type="button" class="btn" data-tryout-drill-close>Tutup</button>
+   </div>
+   <form class="canvas-ask-drill-search tryout-drill-filters">
+    <label class="field">Nama CSR / NIK<input type="search" name="tq" value="${el(dq)}" placeholder="Cari nama atau NIK…"></label>
+    <label class="field">CTP<select name="tchannel"><option value="">Semua CTP</option>${['GraPARI','Call Center','E-Care'].map(c=>`<option value="${c}"${channel===c?' selected':''}>${c}</option>`).join('')}</select></label>
+    <label class="field">Area / Site<select name="tarea"><option value="">Semua area / site</option>${areas.map(a=>`<option value="${el(a)}"${listArea===a?' selected':''}>${el(a)}</option>`).join('')}</select></label>
+    <label class="field">Unit<select name="tunit"><option value="">Semua unit</option>${units.map(u=>`<option value="${el(u)}"${listUnit===u?' selected':''}>${el(u)}</option>`).join('')}</select></label>
+    <label class="field">Urutkan<select name="tsort">
+     <option value="score-desc"${dsort==='score-desc'?' selected':''}>Nilai tertinggi</option>
+     <option value="score-asc"${dsort==='score-asc'?' selected':''}>Nilai terendah</option>
+     <option value="name-asc"${dsort==='name-asc'?' selected':''}>Nama A–Z</option>
+     <option value="name-desc"${dsort==='name-desc'?' selected':''}>Nama Z–A</option>
+    </select></label>
+    <button type="submit" class="btn">Cari</button>
+   </form>
+   ${res.rows.length?`<div class="canvas-training-tryout-table-wrap tryout-area-scroll"><table class="canvas-training-tryout-table"><thead><tr><th>NIK</th><th>Nama</th><th>CTP</th><th>Area / Site</th><th>Unit</th><th class="is-num">TO 1</th><th class="is-num">TO 2</th><th class="is-num">TO 3</th><th class="is-num">Avg</th><th class="is-num">MoM</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td>${el(r.id||'—')}</td><th scope="row">${el(r.name)}</th><td>${el(r.channel||'—')}</td><td>${el(r.areaSite||r.area||'—')}</td><td>${el(r.unit||'—')}</td><td class="is-num">${r.to1!=null?fmt.format(r.to1):'—'}</td><td class="is-num">${r.to2!=null?fmt.format(r.to2):'—'}</td><td class="is-num">${r.to3!=null?fmt.format(r.to3):'—'}</td><td class="is-num"><span class="tryout-band-pill is-${r.band}">${fmt.format(r.tryoutScore)}</span></td><td class="is-num">${momCell(r)}</td></tr>`).join('')}</tbody></table></div>
+   <div class="canvas-ask-drill-pager"><button type="button" class="btn" data-tryout-page="-20" ${res.offset===0?'disabled':''}>Sebelumnya</button><span>${cnt.format(res.offset+1)}–${cnt.format(end)} dari ${cnt.format(res.total)}</span><button type="button" class="btn" data-tryout-page="20" ${end>=res.total?'disabled':''}>Berikutnya</button></div>`:'<p class="dw-empty">Tidak ada peserta yang cocok.</p>'}`;
+   tryoutDrillBox.querySelector('[data-tryout-drill-close]')?.addEventListener('click',()=>{tryoutDrillFilter=null;render()});
+   const form=tryoutDrillBox.querySelector('.tryout-drill-filters');
+   const apply=()=>{
+    tryoutDrillFilter.q=form.tq.value.trim();
+    tryoutDrillFilter.channel=form.tchannel.value;
+    tryoutDrillFilter.listArea=form.tarea.value;
+    tryoutDrillFilter.listUnit=form.tunit.value;
+    tryoutDrillFilter.sort=form.tsort.value;
+    tryoutDrillFilter.offset=0;
+    render();
+   };
+   form?.addEventListener('submit',e=>{e.preventDefault();apply()});
+   form?.tchannel?.addEventListener('change',()=>{form.tarea.value='';form.tunit.value='';apply()});
+   form?.tarea?.addEventListener('change',()=>{form.tunit.value='';apply()});
+   form?.tunit?.addEventListener('change',apply);
+   form?.tsort?.addEventListener('change',apply);
+   tryoutDrillBox.querySelectorAll('[data-tryout-page]').forEach(btn=>btn.addEventListener('click',()=>{tryoutDrillFilter.offset=Math.max(0,tryoutDrillFilter.offset+Number(btn.dataset.tryoutPage));render()}));
+  }).catch(()=>{if(tryoutDrillBox.isConnected)tryoutDrillBox.innerHTML='<p class="dw-empty">Gagal memuat daftar nama Try Out.</p>'});
+ }
+}
+function bindInsights(){alignNumericTableCells();bindTryoutAnalytics(document);document.querySelectorAll('[data-insight-action]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.insightKey;if(b.dataset.insightAction==='region'){if(region!==k)dashboardUnit='';region=k}if(b.dataset.insightAction==='voc-sentiment')vocSentiment=k;if(b.dataset.insightAction==='voc-topic')vocTopic=k;render()}));document.querySelectorAll('[data-voc-reset]').forEach(b=>b.addEventListener('click',()=>{vocSentiment='All';vocTopic='All';render()}));document.querySelectorAll('.di-scatter [data-agent]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();modal={type:'agent',id:b.dataset.agent};render()}}));document.querySelectorAll('[data-download-page]').forEach(b=>b.addEventListener('click',()=>downloadPagePdf()));document.querySelectorAll('[data-download-excel]').forEach(b=>b.addEventListener('click',()=>downloadDashboardExcel()));}
 
 function participantOverview(xs){
  const ids=new Set(xs.map(a=>a.id));
@@ -442,20 +536,274 @@ function dashboardAskSnapshot(snapshot, ytd=false) {
  return {groups,areas,passLocations,csrCounts:counts.length ? csrCounts : null,csrSites:Object.keys(csrSites).length ? csrSites : null,quadrants,quadrantSegments,talentPool,tryout,parameters};
 }
 
-function dashboardTryoutSessionRows(snapshots) {
+function dashboardTryoutSessionRows(rawSnapshots) {
  const sessions = new Map();
- for (const snapshot of snapshots) {
-  for (const [session,group] of Object.entries(snapshot?.tryout || {})) {
-   const total = sessions.get(session) || {count:0,sum:0};
-   total.count += group.count || 0;
-   total.sum += group.sum || 0;
-   sessions.set(session,total);
+ const unit = page===0 ? dashboardUnit : '';
+ const localUnit = unit ? dashboardLocalUnit() : null;
+ const useGlobal = ctp==='All CTPs' && area==='All Areas' && region==='All Regions' && ctpScope==='All locations' && !unit && dashboardReportAreas===null;
+ const targetChannel = ctp==='Contact Center' ? 'Call Center' : ctp==='All CTPs' ? '' : ctp;
+ for (const snapshot of (rawSnapshots || [])) {
+  if (!snapshot) continue;
+  if (useGlobal && snapshot.tryoutScores) {
+   for (const [session, group] of Object.entries(snapshot.tryoutScores)) {
+    const total = sessions.get(session) || {count:0,sum:0,high:0,mid:0,low:0};
+    total.count += group.count || 0;
+    total.sum += group.sum || 0;
+    total.high += group.high || 0;
+    total.mid += group.mid || 0;
+    total.low += group.low || 0;
+    sessions.set(session, total);
+   }
+  } else if (snapshot.tryoutLocations) {
+   for (const [locKey, sessionsObj] of Object.entries(snapshot.tryoutLocations)) {
+    let parts;
+    try { parts = JSON.parse(locKey); } catch { continue; }
+    if (!Array.isArray(parts)) continue;
+    const [ch, areaName, regionName, unitId, unitName] = parts;
+    if (localUnit) {
+     if (parts.length < 5 || ch!==localUnit[0] || areaName!==localUnit[1] || regionName!==localUnit[2] || unitName!==localUnit[4]) continue;
+    } else if (region!=='All Regions') {
+     if (parts.length !== 3 || regionName!==region) continue;
+    } else if (ctpScope!=='All locations') {
+     if (parts.length !== 2) continue;
+     if (ch==='GraPARI' && areaName!==ctpScope) continue;
+     if (ch!=='GraPARI' && dashboardAskSiteLabel(regionName, unitName)!==ctpScope) continue;
+    } else {
+     if (parts.length !== 2) continue;
+    }
+    if (targetChannel && ch!==targetChannel) continue;
+    if (!dashboardMatchesReportArea(ch, areaName)) continue;
+    for (const [session, group] of Object.entries(sessionsObj || {})) {
+     const total = sessions.get(session) || {count:0,sum:0,high:0,mid:0,low:0};
+     total.count += group.count || 0;
+     total.sum += group.sum || 0;
+     total.high += group.high || 0;
+     total.mid += group.mid || 0;
+     total.low += group.low || 0;
+     sessions.set(session, total);
+    }
+   }
   }
  }
  return ['TO 1','TO 2','TO 3','iFest'].flatMap(session=>{
   const result = sessions.get(session);
-  return result?.count ? [{session,count:result.count,average:result.sum/result.count}] : [];
+  return result?.count ? [{session,count:result.count,sum:result.sum,high:result.high,mid:result.mid,low:result.low,average:result.sum/result.count}] : [];
  });
+}
+
+function dashboardTryoutAnalyticsPanel({currentSnapshots, priorSnapshots, rawSnapshots, priorRawSnapshots, askPeriod, multiMonth, priorShort}) {
+ const number = new Intl.NumberFormat('id-ID');
+ const fmt = (v,d=1)=>v==null||!Number.isFinite(v)?'—':new Intl.NumberFormat('id-ID',{maximumFractionDigits:d}).format(v);
+ const pct = (n,d)=>d?100*n/d:0;
+ const sessionRows = dashboardTryoutSessionRows(rawSnapshots);
+ if (!sessionRows.length) return '';
+ const priorSessionMap = new Map(dashboardTryoutSessionRows(priorRawSnapshots || []).map(r=>[r.session,r]));
+ const activeSession = sessionRows.some(r=>r.session===tryoutSelectedSession) ? tryoutSelectedSession : 'ALL';
+
+ const aggregateSessions = rows => rows.reduce((acc,r)=>{
+  acc.count += r.count; acc.sum += r.sum; acc.high += r.high; acc.mid += r.mid; acc.low += r.low;
+  return acc;
+ },{count:0,sum:0,high:0,mid:0,low:0});
+
+ const selectedRows = activeSession==='ALL' ? sessionRows : sessionRows.filter(r=>r.session===activeSession);
+ const totals = aggregateSessions(selectedRows);
+ const totalAvg = totals.count ? totals.sum/totals.count : null;
+ const priorSelectedRows = activeSession==='ALL'
+  ? [...priorSessionMap.values()]
+  : (priorSessionMap.has(activeSession) ? [priorSessionMap.get(activeSession)] : []);
+ const priorTotals = aggregateSessions(priorSelectedRows);
+ const priorAvg = priorTotals.count ? priorTotals.sum/priorTotals.count : null;
+ const deltaAvg = (!multiMonth && totalAvg!=null && priorAvg!=null) ? totalAvg - priorAvg : null;
+
+ const momBadge = (cur, prev) => {
+  if (multiMonth || cur==null || prev==null) return '<span class="tryout-mom is-muted">—</span>';
+  const d = cur - prev;
+  if (Math.abs(d) < 0.05) return '<span class="tryout-mom is-flat">→ 0,0</span>';
+  return `<span class="tryout-mom ${d>0?'is-up':'is-down'}">${d>0?'▲ +':'▼ '}${fmt(Math.abs(d))}</span>`;
+ };
+
+ // Breakdown per CTP & Area/Site from rawSnapshots.tryoutLocations
+ const channelBuckets = new Map();
+ const areaBuckets = new Map();
+ const priorAreaBuckets = new Map();
+ const addLocationBucket = (map, key, label, channel, metrics) => {
+  if (!metrics?.count) return;
+  const cur = map.get(key) || {key, label, channel, count:0, sum:0, high:0, mid:0, low:0};
+  cur.count += metrics.count || 0;
+  cur.sum += metrics.sum || 0;
+  cur.high += metrics.high || 0;
+  cur.mid += metrics.mid || 0;
+  cur.low += metrics.low || 0;
+  map.set(key, cur);
+ };
+ const collectFromSnapshots = (snaps, targetAreaMap, collectChannels=false) => {
+  for (const snap of (snaps || [])) {
+   for (const [locKey, sessionsObj] of Object.entries(snap?.tryoutLocations || {})) {
+    let parts;
+    try { parts = JSON.parse(locKey); } catch { continue; }
+    if (!Array.isArray(parts)) continue;
+    const [ch, areaName, regionName, , unitName] = parts;
+    if (parts.length !== 2) continue; // [channel, area/site] level summary
+    if (!dashboardMatchesReportArea(ch, areaName)) continue;
+    if (ctp!=='All CTPs' && ctp!==(ch==='Call Center'?'Contact Center':ch)) continue;
+    const areaLabel = ch==='GraPARI' ? (areaName || 'Area belum tercatat') : (areaName || ch);
+    const areaKey = `${ch}::${areaLabel}`;
+    const sessionEntries = activeSession==='ALL'
+     ? Object.values(sessionsObj || {})
+     : (sessionsObj?.[activeSession] ? [sessionsObj[activeSession]] : []);
+    for (const m of sessionEntries) {
+     if (collectChannels) addLocationBucket(channelBuckets, ch, ch, ch, m);
+     addLocationBucket(targetAreaMap, areaKey, areaLabel, ch, m);
+    }
+   }
+  }
+ };
+ collectFromSnapshots(rawSnapshots, areaBuckets, true);
+ collectFromSnapshots(priorRawSnapshots, priorAreaBuckets, false);
+
+ const channelList = ['GraPARI','Call Center','E-Care']
+  .map(ch=>channelBuckets.get(ch))
+  .filter(Boolean)
+  .map(r=>({...r, average:r.sum/r.count, highPct:pct(r.high,r.count), lowPct:pct(r.low,r.count)}));
+
+ let areaList = [...areaBuckets.values()]
+  .filter(r=>!tryoutSelectedChannel || r.channel===tryoutSelectedChannel)
+  .map(r=>{
+   const prev = priorAreaBuckets.get(r.key);
+   const average = r.sum/r.count;
+   const prevAvg = prev?.count ? prev.sum/prev.count : null;
+   return {...r, average, prevAvg, highPct:pct(r.high,r.count), lowPct:pct(r.low,r.count)};
+  });
+
+ const sortFactor = tryoutAreaSortDir==='asc' ? 1 : -1;
+ areaList.sort((a,b)=>{
+  if (tryoutAreaSortKey==='label') return sortFactor * a.label.localeCompare(b.label,'id-ID');
+  return sortFactor * ((a[tryoutAreaSortKey]||0) - (b[tryoutAreaSortKey]||0)) || b.count - a.count;
+ });
+
+ const sortHead = (key, label, num=true) => {
+  const active = tryoutAreaSortKey===key;
+  const arrow = active ? (tryoutAreaSortDir==='asc'?'▲':'▼') : '⇅';
+  return `<th scope="col"${num?' class="is-num"':''}><button type="button" class="canvas-test-sort-btn" data-tryout-sort="${key}">${label} <span aria-hidden="true">${arrow}</span></button></th>`;
+ };
+
+ const highPct = pct(totals.high, totals.count);
+ const midPct = pct(totals.mid, totals.count);
+ const lowPct = pct(totals.low, totals.count);
+
+ const tryoutIcon = path => `<span class="tryout-inline-icon">${dashboardChannelIcon(path)}</span>`;
+ const chartW = 360, chartH = 148, padL = 28, padR = 12, padT = 20, padB = 26;
+ const plotW = chartW - padL - padR, plotH = chartH - padT - padB;
+ const targetY = padT + plotH * (1 - 80 / 100);
+ const barW = Math.min(44, plotW / Math.max(1, sessionRows.length) * 0.56);
+ const tryoutSvgChart = `<svg class="tryout-bar-svg" viewBox="0 0 ${chartW} ${chartH}" role="img" aria-label="Grafik rata-rata skor Try Out per sesi">
+  <line x1="${padL}" y1="${targetY}" x2="${chartW-padR}" y2="${targetY}" stroke="#c8202e" stroke-dasharray="4 3" stroke-width="1.2"/>
+  <text x="${chartW-padR}" y="${targetY-4}" text-anchor="end" fill="#c8202e" font-size="9.5" font-weight="700">Target 80</text>
+  ${[0,50,100].map(v=>{const y=padT+plotH*(1-v/100);return `<line x1="${padL}" y1="${y}" x2="${chartW-padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/><text x="${padL-5}" y="${y+3}" text-anchor="end" fill="#64748b" font-size="9.5">${v}</text>`;}).join('')}
+  ${sessionRows.map((row,idx)=>{
+   const slot = plotW / sessionRows.length;
+   const x = padL + idx * slot + (slot - barW) / 2;
+   const h = Math.max(4, plotH * (Math.min(100, Math.max(0, row.average)) / 100));
+   const y = padT + plotH - h;
+   const isSel = activeSession === row.session;
+   const fill = row.average >= 80 ? (isSel ? '#0f5c36' : '#16804b') : (isSel ? '#9b1523' : '#2f6db5');
+   return `<g class="tryout-svg-bar" data-tryout-session="${el(row.session)}" tabindex="0" role="button" aria-label="${el(row.session)}: ${fmt(row.average)}">
+    <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${fill}" opacity="${activeSession==='ALL'||isSel?1:0.55}"/>
+    <text x="${x+barW/2}" y="${y-5}" text-anchor="middle" fill="#172b47" font-size="10.5" font-weight="800">${fmt(row.average)}</text>
+    <text x="${x+barW/2}" y="${chartH-8}" text-anchor="middle" fill="#334155" font-size="10.5" font-weight="700">${el(row.session)}</text>
+   </g>`;
+  }).join('')}
+ </svg>`;
+
+ return `<details class="canvas-panel canvas-training canvas-tryout-disclosure canvas-executive-disclosure"${tryoutPanelOpen?' open':''}>
+  <summary class="canvas-test-deep-toggle">
+   <div class="tryout-title-row">
+    ${tryoutIcon('M9 4H5v17h14V4h-4m-6-1h6v4H9zM8 14l2.5 2.5L16 11')}
+    <div>
+     <h3 id="canvas-training-tryout-title">Performance Try Out &amp; iFest</h3>
+     <p class="canvas-test-coverage">Data ASK ${el(askPeriod)} · ${activeSession==='ALL'?'Gabungan seluruh sesi':el(activeSession)}${tryoutSelectedChannel?' · '+el(tryoutSelectedChannel):''}</p>
+    </div>
+   </div>
+   <span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span>
+  </summary>
+  <div class="canvas-test-deep-body tryout-analytics-body">
+   <div class="tryout-kpi-strip">
+    <div class="tryout-kpi-box"><span>${tryoutIcon('M3 4v16h18M6 15l4-4 4 2 5-6')}Rata-rata skor</span><strong>${fmt(totalAvg)} <small>/100</small></strong>${deltaAvg!=null?`<small class="tryout-kpi-sub">${momBadge(totalAvg,priorAvg)} <span>${el(priorShort)}</span></small>`:'<small class="tryout-kpi-sub">Target benchmark ≥80</small>'}</div>
+    <div class="tryout-kpi-box"><span>${tryoutIcon('M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z')}Total nilai terisi</span><strong>${number.format(totals.count)}</strong><small class="tryout-kpi-sub">${selectedRows.length} sesi aktif</small></div>
+    <button type="button" class="tryout-kpi-box is-high is-clickable" data-tryout-drill-band="high"><span>${tryoutIcon('M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z')}High (≥80) · Klik nama</span><strong>${fmt(highPct)}%</strong><small class="tryout-kpi-sub">${number.format(totals.high)} peserta →</small></button>
+    <button type="button" class="tryout-kpi-box is-low is-clickable" data-tryout-drill-band="low"><span>${tryoutIcon('M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z')}Need Attention (&lt;70) · Klik nama</span><strong>${fmt(lowPct)}%</strong><small class="tryout-kpi-sub">${number.format(totals.low)} peserta →</small></button>
+   </div>
+
+   <div class="tryout-filter-bar" role="group" aria-label="Filter sesi Try Out">
+    <span class="tryout-filter-label">Pilih sesi:</span>
+    <button type="button" class="canvas-test-program-btn${activeSession==='ALL'?' is-active':''}" data-tryout-session="ALL">Semua Sesi</button>
+    ${sessionRows.map(r=>`<button type="button" class="canvas-test-program-btn${activeSession===r.session?' is-active':''}" data-tryout-session="${el(r.session)}">${el(r.session)} (${fmt(r.average)})</button>`).join('')}
+   </div>
+
+   <div class="tryout-grid-two">
+    <section class="tryout-subcard">
+     <header><h4>Visualisasi Skor per Sesi</h4><p>Klik batang chart atau baris tabel untuk memfilter sesi.</p></header>
+     ${tryoutSvgChart}
+     <div class="canvas-training-tryout-table-wrap">
+      <table class="canvas-training-tryout-table tryout-session-table">
+       <thead><tr><th>Sesi</th><th class="is-num">Peserta</th><th>Rata-rata</th><th class="is-num">High ≥80</th><th class="is-num">Low &lt;70</th><th class="is-num">MoM</th></tr></thead>
+       <tbody>${sessionRows.map(row=>{
+        const prev = priorSessionMap.get(row.session);
+        const isSelected = activeSession===row.session;
+        return `<tr class="tryout-clickable-row${isSelected?' is-selected':''}" data-tryout-session="${el(row.session)}" tabindex="0" role="button" aria-pressed="${isSelected}">
+         <th scope="row">${el(row.session)}</th>
+         <td class="is-num">${number.format(row.count)}</td>
+         <td><span class="canvas-training-tryout-score"><span class="canvas-training-tryout-track"><i style="width:${Math.max(0,Math.min(100,row.average))}%"></i></span><b>${fmt(row.average)}</b></span></td>
+         <td class="is-num"><span class="tryout-band-pill is-high">${fmt(pct(row.high,row.count))}%</span></td>
+         <td class="is-num"><span class="tryout-band-pill is-low">${fmt(pct(row.low,row.count))}%</span></td>
+         <td class="is-num">${momBadge(row.average,prev?.average)}</td>
+        </tr>`;
+       }).join('')}</tbody>
+      </table>
+     </div>
+    </section>
+
+    <section class="tryout-subcard">
+     <header><h4>Distribusi Skor · ${activeSession==='ALL'?'Semua Sesi':el(activeSession)}</h4><p>${number.format(totals.count)} penilaian terisi · Klik band untuk lihat nama CSR</p></header>
+     <div class="tryout-dist-stack" aria-label="Distribusi band skor Try Out">
+      <span class="is-high" style="width:${highPct}%" title="High ≥80: ${fmt(highPct)}%"></span>
+      <span class="is-mid" style="width:${midPct}%" title="Mid 70–<80: ${fmt(midPct)}%"></span>
+      <span class="is-low" style="width:${lowPct}%" title="Low <70: ${fmt(lowPct)}%"></span>
+     </div>
+     <div class="tryout-dist-cards">
+      <button type="button" class="tryout-dist-item is-high is-clickable" data-tryout-drill-band="high"><span>High (≥80)</span><strong>${fmt(highPct)}%</strong><small>${number.format(totals.high)} peserta →</small></button>
+      <button type="button" class="tryout-dist-item is-mid is-clickable" data-tryout-drill-band="mid"><span>Mid (70–&lt;80)</span><strong>${fmt(midPct)}%</strong><small>${number.format(totals.mid)} peserta →</small></button>
+      <button type="button" class="tryout-dist-item is-low is-clickable" data-tryout-drill-band="low"><span>Low (&lt;70)</span><strong>${fmt(lowPct)}%</strong><small>${number.format(totals.low)} peserta →</small></button>
+     </div>
+     ${channelList.length?`<div class="tryout-ctp-pills"><span class="tryout-filter-label">Filter CTP:</span>
+      <button type="button" class="canvas-test-program-btn${!tryoutSelectedChannel?' is-active':''}" data-tryout-channel="">Semua</button>
+      ${channelList.map(c=>`<button type="button" class="canvas-test-program-btn${tryoutSelectedChannel===c.channel?' is-active':''}" data-tryout-channel="${el(c.channel)}">${dashboardAskChannelIcon(c.channel)} ${el(c.channel)} · <b>${fmt(c.average)}</b></button>`).join('')}
+     </div>`:''}
+    </section>
+   </div>
+
+   ${tryoutDrillFilter?`<section class="tryout-subcard tryout-drill-panel" data-tryout-drill-mount><p class="dw-empty">Memuat daftar nama CSR Try Out…</p></section>`:''}
+
+   ${areaList.length?`<section class="tryout-subcard tryout-area-card">
+    <header><div><h4>Breakdown per Area / Site</h4><p>Klik header untuk urutkan · Klik baris Area untuk melihat daftar nama CSR.</p></div></header>
+    <div class="canvas-training-tryout-table-wrap tryout-area-scroll">
+     <table class="canvas-training-tryout-table">
+      <thead><tr>${sortHead('label','Area / Site',false)}<th>CTP</th>${sortHead('count','Peserta')}${sortHead('average','Rata-rata')}${sortHead('highPct','High ≥80')}${sortHead('lowPct','Low <70')}<th class="is-num">MoM</th></tr></thead>
+      <tbody>${areaList.map(r=>`<tr class="tryout-clickable-row" data-tryout-drill-area="${el(r.label)}" data-tryout-drill-channel="${el(r.channel)}" tabindex="0" role="button">
+       <th scope="row">${el(r.label)}</th>
+       <td>${dashboardAskChannelIcon(r.channel)} ${el(r.channel)}</td>
+       <td class="is-num">${number.format(r.count)}</td>
+       <td class="is-num"><strong>${fmt(r.average)}</strong></td>
+       <td class="is-num"><span class="tryout-band-pill is-high">${fmt(r.highPct)}%</span></td>
+       <td class="is-num"><span class="tryout-band-pill is-low">${fmt(r.lowPct)}%</span></td>
+       <td class="is-num">${momBadge(r.average,r.prevAvg)}</td>
+      </tr>`).join('')}</tbody>
+     </table>
+    </div>
+   </section>`:''}
+   <p class="canvas-training-tryout-note">TO 4 belum tersedia pada workbook ASK yang dicek. iFest ditampilkan sesuai periode pada sumber.</p>
+  </div>
+ </details>`;
 }
 
 const ASK_TALENT_BANDS = [
@@ -564,10 +912,10 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
 
 function dashboardAskListControls(roster=false) {
  return `<p class="canvas-ask-drill-breakdown" hidden></p>
-  <form class="canvas-ask-drill-search"><label class="field">Nama CSR<input type="search" name="q" maxlength="100" autocomplete="off"></label>
-   ${roster?`<label class="field">CTP<select name="channel"><option value="">${ctp==='All CTPs'?'Semua CTP':el(dashboardChannelLabel())}</option>${(ctp==='All CTPs'?['GraPARI','Call Center','E-Care']:[]).map(channel=>`<option value="${el(channel)}">${el(channel)}</option>`).join('')}</select></label>`:''}
-   ${roster?'<label class="field">Area / Site<select name="listArea"><option value="">Semua area / site</option></select></label><label class="field">Unit<select name="listUnit"><option value="">Semua unit</option></select></label>':''}
-   <label class="field">Urutkan<select name="sort"><option value="name-asc">Nama A–Z</option><option value="name-desc">Nama Z–A</option><option value="score-desc">Skor tertinggi</option><option value="score-asc">Skor terendah</option></select></label>
+  <form class="canvas-ask-drill-search"><label class="field">Nama CSR / NIK<input type="search" name="q" maxlength="100" autocomplete="off" placeholder="Cari nama atau NIK…"></label>
+   <label class="field">CTP<select name="channel"><option value="">${ctp==='All CTPs'?'Semua CTP':el(dashboardChannelLabel())}</option>${(ctp==='All CTPs'?['GraPARI','Call Center','E-Care']:[]).map(channel=>`<option value="${el(channel)}">${el(channel)}</option>`).join('')}</select></label>
+   <label class="field">Area / Site<select name="listArea"><option value="">Semua area / site</option></select></label><label class="field">Unit<select name="listUnit"><option value="">Semua unit</option></select></label>
+   <label class="field">Urutkan<select name="sort"><option value="name-asc">Nama A–Z</option><option value="name-desc">Nama Z–A</option><option value="score-desc">Terbesar ke terkecil</option><option value="score-asc">Terkecil ke terbesar</option></select></label>
    <button type="submit" class="btn">Cari</button></form>
   <div class="canvas-ask-drill-rows" aria-live="polite"></div>
   <nav class="canvas-ask-drill-pager" aria-label="Halaman daftar CSR">
@@ -1269,7 +1617,6 @@ function ctpExecutiveDashboard(agents, trial=false) {
  const range = trial && !ytd && reportFrom.slice(0,7)!==reportMonth;
  const multiMonth = ytd || range;
  const lastAsk = trial || fullMonth ? dashboardAskSnapshot(localAskReport?.[reportMonth]) : null;
- const tryoutSessionRows = dashboardTryoutSessionRows([lastAsk]);
  const previousAsk = trial || fullMonth ? dashboardAskSnapshot(localAskReport?.[priorMonth.slice(0,7)]) : null;
  const priorLabel = new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
   .format(new Date(priorMonth+'T00:00:00Z'));
@@ -1719,8 +2066,15 @@ function ctpExecutiveDashboard(agents, trial=false) {
   });
   const shortcuts = ctp==='All CTPs' ? dashboardNationalShortcuts() : '';
   const nationalMap = ctp==='All CTPs' && dashboardHasLocalMap() ? dashboardNationalMapPanel(csrMonth || reportMonth,askPeriod) : '';
-  return `${nationalMap}<div data-dashboard-executive-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${executiveSummaryPanel}</div>
-   ${mapDistribution}${shortcuts}<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
+  latestTryoutPanelArgs = {
+   currentSnapshots: multiMonth ? trialMonths.map(({data})=>data) : [lastAsk],
+   priorSnapshots: multiMonth ? [] : [previousAsk],
+   rawSnapshots: multiMonth ? trialMonths.map(({key})=>localAskReport?.[key]) : [localAskReport?.[reportMonth]],
+   priorRawSnapshots: multiMonth ? [] : [localAskReport?.[priorMonth.slice(0,7)]],
+   askPeriod, multiMonth, priorShort,
+   from: reportFrom, to: reportTo,
+  };
+  return `${nationalMap}${mapDistribution}${shortcuts}<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
    <section class="canvas-kpis" aria-label="KPI dashboard">
     ${multiMonth?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
     <div class="canvas-kpi-group is-core" role="group" aria-labelledby="canvas-kpi-core-title">
@@ -1732,6 +2086,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
      <div class="canvas-kpi-group-cards">${kpis.slice(2).join('')}</div>
     </div>
    </section>
+   <div class="canvas-exec-slot" data-dashboard-executive-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${executiveSummaryPanel}</div>
    <div class="canvas-report-tabs">
    <div class="canvas-report-tablist" role="tablist" aria-label="Laporan Training Dashboard">
     ${[['ask','Detail ASK'],['training','Detail Training']].map(([key,label])=>`
@@ -1743,7 +2098,6 @@ function ctpExecutiveDashboard(agents, trial=false) {
    </div>
    <div id="canvas-report-panel-training" role="tabpanel" aria-labelledby="canvas-report-tab-training"${dashboardReportTab==='training'?'':' hidden'}>
    <section class="canvas-learning-reports" aria-label="Distribusi Training">
-   ${tryoutSessionRows.length?`<article class="canvas-panel canvas-training"><section class="canvas-training-tryout" aria-labelledby="canvas-training-tryout-title"><header><h3 id="canvas-training-tryout-title">Nilai Tryout &amp; iFest</h3><p>Rata-rata peserta dengan nilai · Data ASK ${el(askPeriod)}</p></header><div class="canvas-training-tryout-table-wrap"><table class="canvas-training-tryout-table"><thead><tr><th>Sesi</th><th>Rata-rata nilai</th><th>Peserta bernilai</th><th>Periode nilai</th></tr></thead><tbody>${tryoutSessionRows.map(row=>`<tr><th scope="row">${el(row.session)}</th><td><span class="canvas-training-tryout-score"><span class="canvas-training-tryout-track"><i style="width:${Math.max(0,Math.min(100,row.average))}%"></i></span><b>${fmt(row.average)}</b></span></td><td>${number.format(row.count)}</td><td>${row.session==='iFest'?'Periode iFest pada sumber ASK':'Data ASK '+el(askPeriod)}</td></tr>`).join('')}</tbody></table></div><p class="canvas-training-tryout-note">TO 4 belum tersedia pada workbook ASK yang dicek. iFest ditampilkan sesuai periode pada sumber.</p></section></article>`:''}
    ${dashboardHardSkillSection([ctp==='All CTPs'?'':dashboardChannelLabel(),locationLabel].filter(Boolean).join(' · '))}
    </section>
    </div>

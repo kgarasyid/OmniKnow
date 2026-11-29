@@ -140,7 +140,7 @@ def talent_pool_band(row, weighted_score):
 
 def count_latest_bands(placements):
     talent_groups, talent_locations = {}, {}
-    for segment, _, location, _, _, talent in placements:
+    for segment, _, location, _, _, talent, *_ in placements:
         counts = talent_groups.setdefault(segment, {})
         counts[talent] = counts.get(talent, 0) + 1
         for key in location_keys(location):
@@ -242,6 +242,7 @@ def summarize(path, period, include_details):
             bucket = csr_locations.setdefault(key, {})
             bucket[csr_bucket] = bucket.get(csr_bucket, 0) + 1
         # TO is independent of ASK eligibility. Include valid scores from the full CSR roster.
+        agent_tryout = {}
         for column in tryout_columns:
             try:
                 score = float(field(column))
@@ -252,6 +253,7 @@ def summarize(path, period, include_details):
             result = {"count": 1, "sum": score, "high": 0, "mid": 0, "low": 0}
             result[band_for_score(score)] = 1
             session = "iFest" if column == "ifest okt" else f"TO {column.split()[1]}"
+            agent_tryout[session] = score
             for bucket in (tryout_scores, *(tryout_locations.setdefault(key, {}) for key in scoped_keys)):
                 group = bucket.setdefault(session, dict.fromkeys(result, 0))
                 for key, value in result.items():
@@ -275,7 +277,8 @@ def summarize(path, period, include_details):
         weighted_score = sum(Decimal(field(key)) * weight for key, weight in zip(DIMENSIONS, WEIGHTS)) / 10
         talent = talent_pool_band(row, weighted_score)
         placements[agent] = (segment, label, location, field("employee name") if include_details else "",
-                             scores if include_details else None, talent)
+                             scores if include_details else None, talent,
+                             agent_tryout if include_details else None)
         buckets = [groups[segment]]
         for key in scoped_keys:
             by_segment = locations.setdefault(key, {})
