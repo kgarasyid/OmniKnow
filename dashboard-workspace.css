@@ -3193,6 +3193,21 @@ button.canvas-quadrant-select::after {
 .canvas-executive-disclosure {margin-bottom:var(--canvas-executive-gap)}
 .canvas-test-deep-disclosure > summary {align-items:flex-start}
 .canvas-test-deep-disclosure > summary h3,.canvas-tryout-disclosure > summary h3 {margin:0;color:var(--channel-accent,var(--canvas-red-text));font-size:17px;font-weight:800}
+
+/* ASK quadrant reference based on the Skill, Knowledge and Attitude guide. */
+.ak-q-classification{display:block;font-size:10px;font-weight:800;line-height:1.4;color:#fff}
+.ak-quadrant-guide{background:#fff;border:1px solid #e8e8ef;border-radius:15px;margin:0 0 28px;padding:18px 20px}
+.ak-quadrant-guide>summary{cursor:pointer;font-size:14px;font-weight:800;color:#273244}
+.ak-quadrant-guide>p{font-size:11px;line-height:1.6;color:#687084;margin:12px 0}
+.ak-quadrant-guide-scroll{overflow-x:auto}
+.ak-quadrant-guide table{min-width:1050px;text-align:left}
+.ak-quadrant-guide th,.ak-quadrant-guide td{white-space:normal;vertical-align:middle;padding:11px 9px;line-height:1.45}
+.ak-quadrant-guide thead th{background:#fff8dc;color:#35321d}
+.ak-quadrant-guide tbody th{font-size:11px;color:#273244;background:#f8fafc}
+.ak-guide-category,.ak-guide-level,.ak-guide-note{display:inline-block;border-radius:6px;padding:5px 7px;font-size:10px;font-weight:750;white-space:nowrap}
+.ak-guide-category.high{background:#e3f3e6;color:#146b36}.ak-guide-category.low{background:#ffe8e8;color:#a52d37}
+.ak-guide-level.high{background:#d9f9f2;color:#006e5b}.ak-guide-level.low{background:#fff0f0;color:#bc1931}
+.ak-guide-note.positive{background:#e3f3e6;color:#146b36}.ak-guide-note.caution{background:#fff4ce;color:#805500}.ak-guide-note.warning{background:#fff0db;color:#9a4c00}.ak-guide-note.critical{background:#ffe3e5;color:#aa1727}
 .canvas-test-deep-body {padding-top:10px}
 .tryout-analytics-body {display:grid;gap:12px}
 .tryout-kpi-strip {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}

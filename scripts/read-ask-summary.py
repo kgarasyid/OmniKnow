@@ -186,7 +186,7 @@ def read_tryout_scores(row, columns):
 
 
 def band_for_score(score):
-    return "high" if score >= 90 else "mid" if score >= 80 else "low"
+    return "high" if score >= 80 else "mid" if score >= 70 else "low"
 
 
 def summarize(path, period, include_details):
@@ -194,8 +194,10 @@ def summarize(path, period, include_details):
     required = (*REQUIRED, "employee name") if include_details else REQUIRED
     suffixes = ["", *(f" {alias}" for alias, number in SOURCE_MONTHS.items() if number == month)]
     tryout_columns = tuple(f"to {slot}{suffix}" for slot in (1, 2, 3) for suffix in suffixes)
-    if month == 10:
-        tryout_columns += ("ifest okt",)
+    tryout_columns += tuple(f"ifest{suffix}" for suffix in suffixes)
+    # The September workbook labels its September iFest scores "iFest jul".
+    if period == "2026-09":
+        tryout_columns += ("ifest jul",)
     optional = ("skor akhir", "notes qa", "nilai to", *tryout_columns)
     groups = {name: empty_group() for name in SEGMENTS}
     csr_counts = dict.fromkeys((*SEGMENTS, "GraPARI model belum tercatat", "CTP belum terpetakan"), 0)
@@ -252,7 +254,9 @@ def summarize(path, period, include_details):
                 continue
             result = {"count": 1, "sum": score, "high": 0, "mid": 0, "low": 0}
             result[band_for_score(score)] = 1
-            session = "iFest" if column == "ifest okt" else f"TO {column.split()[1]}"
+            session = "iFest" if column.startswith("ifest") else f"TO {column.split()[1]}"
+            if session in agent_tryout:
+                continue
             agent_tryout[session] = score
             for bucket in (tryout_scores, *(tryout_locations.setdefault(key, {}) for key in scoped_keys)):
                 group = bucket.setdefault(session, dict.fromkeys(result, 0))

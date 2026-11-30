@@ -105,16 +105,16 @@ export function localAskDrilldown(data, query) {
     if (view === 'tryout') {
       const reqSession = query.get('session') || 'ALL';
       const reqBand = query.get('band') || '';
-      const entries = Object.entries(tryoutMap || {}).filter(([sess, val]) =>
-        (reqSession === 'ALL' || sess === reqSession) && Number.isFinite(val) && val >= 0 && val <= 100
-      );
+      const allEntries = Object.entries(tryoutMap || {}).filter(([, val]) => Number.isFinite(val) && val >= 0 && val <= 100);
+      const entries = allEntries.filter(([sess]) => reqSession === 'ALL' || sess === reqSession);
       if (!entries.length) return [];
-      const avgTryout = Number((entries.reduce((s, [, v]) => s + v, 0) / entries.length).toFixed(1));
+      const avgTryout = Number((entries.reduce((s, [, v]) => s + v, 0) / entries.length).toFixed(2));
+      const toIfest = Number((allEntries.reduce((s, [, v]) => s + v, 0) / allEntries.length).toFixed(2));
       const band = avgTryout >= 80 ? 'high' : avgTryout >= 70 ? 'mid' : 'low';
       if (reqBand && band !== reqBand) return [];
       return [{
         id, name: String(name ?? '').trim() || '—',
-        score: avgTryout, tryoutScore: avgTryout, band,
+        score: avgTryout, tryoutScore: avgTryout, toIfest, band,
         to1: tryoutMap?.['TO 1'] ?? null,
         to2: tryoutMap?.['TO 2'] ?? null,
         to3: tryoutMap?.['TO 3'] ?? null,
