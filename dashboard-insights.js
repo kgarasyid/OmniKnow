@@ -350,7 +350,7 @@ function bindTryoutAnalytics(root=document){
   }).catch(()=>{if(tryoutDrillBox.isConnected)tryoutDrillBox.innerHTML='<p class="dw-empty">Gagal memuat daftar nama Try Out.</p>'});
  }
 }
-function bindInsights(){alignNumericTableCells();bindTryoutAnalytics(document);document.querySelectorAll('[data-insight-action]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.insightKey;if(b.dataset.insightAction==='region'){if(region!==k)dashboardUnit='';region=k}if(b.dataset.insightAction==='voc-sentiment')vocSentiment=k;if(b.dataset.insightAction==='voc-topic')vocTopic=k;render()}));document.querySelectorAll('[data-voc-reset]').forEach(b=>b.addEventListener('click',()=>{vocSentiment='All';vocTopic='All';render()}));document.querySelectorAll('.di-scatter [data-agent]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();modal={type:'agent',id:b.dataset.agent};render()}}));document.querySelectorAll('[data-download-page]').forEach(b=>b.addEventListener('click',()=>downloadPagePdf()));document.querySelectorAll('[data-download-excel]').forEach(b=>b.addEventListener('click',()=>downloadDashboardExcel()));}
+function bindInsights(){alignNumericTableCells();bindTryoutAnalytics(document);document.querySelectorAll('[data-pass-loc-sort]').forEach(btn=>btn.addEventListener('click',()=>{const panel=btn.closest('.canvas-pass-donut-locations'),list=panel?.querySelector('ul'),mode=btn.dataset.passLocSort;if(!list)return;const items=[...list.children];items.sort((a,b)=>mode==='desc'?Number(b.dataset.locCount)-Number(a.dataset.locCount)||a.dataset.locLabel.localeCompare(b.dataset.locLabel,'id',{numeric:true}):mode==='asc'?Number(a.dataset.locCount)-Number(b.dataset.locCount)||a.dataset.locLabel.localeCompare(b.dataset.locLabel,'id',{numeric:true}):a.dataset.locLabel.localeCompare(b.dataset.locLabel,'id',{numeric:true}));items.forEach(li=>list.appendChild(li));panel.querySelectorAll('[data-pass-loc-sort]').forEach(b=>{const active=b===btn;b.classList.toggle('is-active',active);b.setAttribute('aria-pressed',String(active))})}));document.querySelectorAll('[data-insight-action]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.insightKey;if(b.dataset.insightAction==='region'){if(region!==k)dashboardUnit='';region=k}if(b.dataset.insightAction==='voc-sentiment')vocSentiment=k;if(b.dataset.insightAction==='voc-topic')vocTopic=k;render()}));document.querySelectorAll('[data-voc-reset]').forEach(b=>b.addEventListener('click',()=>{vocSentiment='All';vocTopic='All';render()}));document.querySelectorAll('.di-scatter [data-agent]').forEach(b=>b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();modal={type:'agent',id:b.dataset.agent};render()}}));document.querySelectorAll('[data-download-page]').forEach(b=>b.addEventListener('click',()=>downloadPagePdf()));document.querySelectorAll('[data-download-excel]').forEach(b=>b.addEventListener('click',()=>downloadDashboardExcel()));}
 
 function participantOverview(xs){
  const ids=new Set(xs.map(a=>a.id));
@@ -887,7 +887,7 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
      ${multiMonth?'':`<th scope="col">ASK ${el(shortMonth(priorPeriod))}</th>`}
      <th scope="col">Attitude</th><th scope="col">Skill</th><th scope="col">Knowledge</th>
      <th scope="col">${ytd?'ASK YTD':range?'ASK periode':`ASK ${el(shortMonth(period))}`}</th>
-     ${multiMonth?'':'<th scope="col">Selisih ASK</th>'}
+     ${multiMonth?'':'<th scope="col">MoM</th>'}
      <th scope="col">${multiMonth?'Penilaian CSR':'CSR dinilai'}</th>
     </tr></thead>
     <tbody>${rows.map(row=>{
@@ -1247,15 +1247,23 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
      label:[area,place].filter(Boolean).join(' · ') || label,
      count:passed ? metrics.high[index] : metrics.total-metrics.high[index],total:metrics.total,
      filters:{segment,locationArea:area,locationRegions:regions.length?JSON.stringify(regions):''},
-    })).sort((a,b)=>b.count-a.count || a.label.localeCompare(b.label,'id'));
-    const maximum = ranked[0]?.count || 1;
+    })).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true}));
+    const maximum = Math.max(1,...ranked.map(r=>r.count));
     return `<section class="canvas-pass-donut-locations${passed?' is-passed':''}" id="ask-donut-locations-${segmentIndex}-${index}${passed?'-passed':''}" tabindex="-1" hidden>
      <h4>${el(label)} · ${el(dimension)} · ${status}</h4>
-     <button type="button" class="canvas-link" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat nama CSR</button>
+     <div class="canvas-pass-loc-head">
+      <button type="button" class="canvas-link" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat nama CSR</button>
+      ${ranked.length>1?`<div class="canvas-pass-loc-sort" role="group" aria-label="Urutkan area">
+       <span>Urutkan:</span>
+       <button type="button" class="canvas-test-program-btn is-active" data-pass-loc-sort="area" aria-pressed="true">Area</button>
+       <button type="button" class="canvas-test-program-btn" data-pass-loc-sort="desc" aria-pressed="false">Terbanyak</button>
+       <button type="button" class="canvas-test-program-btn" data-pass-loc-sort="asc" aria-pressed="false">Tersedikit</button>
+      </div>`:''}
+     </div>
      ${locationTotal && locationTotal<total?`<p>Rincian lokasi mencakup ${number.format(locationTotal)} dari ${number.format(total)} ${multiMonth?'penilaian':'CSR'}.</p>`:''}
-     ${ranked.length?`<ul>${ranked.map(({label:location,count,total,filters})=>`<li><button type="button" class="canvas-link canvas-ask-location-names"
+     ${ranked.length?`<ul>${ranked.map(({label:location,count,total,filters})=>`<li data-loc-label="${el(location)}" data-loc-count="${count}"><button type="button" class="canvas-link canvas-ask-location-names"
       ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension} · ${location}`,filters)}>${el(location)}</button>
-      <span class="canvas-pass-location-bar" aria-hidden="true"><i style="width:${100*count/maximum}%"></i></span>
+      <button type="button" class="canvas-pass-location-bar-btn" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension} · ${location}`,filters)} aria-label="Lihat nama CSR ${el(location)}: ${number.format(count)} dari ${number.format(total)}"><span class="canvas-pass-location-bar" aria-hidden="true"><i style="width:${100*count/maximum}%"></i></span></button>
       <strong>${number.format(count)} dari ${number.format(total)} (${number.format(100*count/total)}%)</strong>
      </li>`).join('')}</ul>`:'<p>Rincian lokasi belum tersedia untuk channel ini.</p>'}
     </section>`;

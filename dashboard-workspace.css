@@ -3248,6 +3248,10 @@ button.canvas-quadrant-select::after {
 .tryout-drill-form input {border:1px solid var(--canvas-line);border-radius:7px;padding:6px 10px;font-size:12px}
 .tryout-ctp-pills .canvas-test-program-btn {display:inline-flex;align-items:center;gap:5px}
 .tryout-ctp-pills .dw-channel-icon {width:14px;height:14px}
+.canvas-pass-loc-head {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.canvas-pass-loc-sort {display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11px;color:var(--canvas-muted)}
+.canvas-pass-location-bar-btn {display:block;width:100%;padding:4px 0;border:0;background:transparent;cursor:pointer}
+.canvas-pass-location-bar-btn:hover .canvas-pass-location-bar i {filter:brightness(1.18)}
 @media (max-width:960px) {
   .tryout-kpi-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
   .tryout-grid-two {grid-template-columns:1fr}
