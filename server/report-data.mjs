@@ -3,7 +3,8 @@ import {gunzipSync} from 'node:zlib';
 import {localLearningReport} from '../scripts/local-learning.mjs';
 import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
-const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-grapari','/api/local-grapari-locations']);
+import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
+const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
 export async function reportData(request,{root=new URL('../deployment-data/',import.meta.url)}={}) {
  const url=new URL(request.url),path=url.pathname;
@@ -22,7 +23,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const ask=await read('ask');
-   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
    const learning=await read('learning');
    data=path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams);

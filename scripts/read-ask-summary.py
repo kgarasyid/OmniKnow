@@ -191,7 +191,7 @@ def band_for_score(score):
 
 def summarize(path, period, include_details):
     year, month = map(int, period.split("-"))
-    required = (*REQUIRED, "employee name") if include_details else REQUIRED
+    required = (*REQUIRED, "employee name", "skor akhir") if include_details else REQUIRED
     suffixes = ["", *(f" {alias}" for alias, number in SOURCE_MONTHS.items() if number == month)]
     tryout_columns = tuple(f"to {slot}{suffix}" for slot in (1, 2, 3) for suffix in suffixes)
     tryout_columns += tuple(f"ifest{suffix}" for suffix in suffixes)
@@ -204,6 +204,7 @@ def summarize(path, period, include_details):
     excluded = incomplete = unassigned = 0
     seen = set()
     placements = {}
+    ranking_extras = {}
     roster = {}
     locations = {}
     csr_locations = {}
@@ -272,8 +273,19 @@ def summarize(path, period, include_details):
         if len(scores) != 3 or not all(math.isfinite(score) and 0 <= score <= 100 for score in scores):
             incomplete += 1
             continue
+        source_final = None
+        if include_details:
+            try:
+                candidate = Decimal(field("skor akhir").replace(",", "."))
+                if candidate.is_finite() and 0 <= candidate <= 100:
+                    source_final = float(candidate)
+            except InvalidOperation:
+                pass
         if segment is None:
             unassigned += 1
+            if include_details and source_final is not None and mapped_ctp:
+                ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
+                                         scores, "unclassified", agent_tryout, field("job"), source_final)
             continue
         label = quadrant.upper()
         if not re.fullmatch(r"(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)", label):
@@ -282,7 +294,8 @@ def summarize(path, period, include_details):
         talent = talent_pool_band(row, weighted_score)
         placements[agent] = (segment, label, location, field("employee name") if include_details else "",
                              scores if include_details else None, talent,
-                             agent_tryout if include_details else None)
+                             agent_tryout if include_details else None,
+                             field("job") if include_details else "", source_final)
         buckets = [groups[segment]]
         for key in scoped_keys:
             by_segment = locations.setdefault(key, {})
@@ -303,7 +316,8 @@ def summarize(path, period, include_details):
     return {"groups": groups, "locations": locations, "csrCounts": csr_counts, "csrLocations": csr_locations,
             "tryoutScores": tryout_scores, "tryoutLocations": tryout_locations,
             "tappingParameters": tapping_parameters(path, period, roster), "excluded": excluded,
-            "incomplete": incomplete, "unassigned": unassigned}, placements
+            "incomplete": incomplete, "unassigned": unassigned,
+            "rankingExtras": ranking_extras}, placements
 
 
 def read_months(folder, include_details=False):
