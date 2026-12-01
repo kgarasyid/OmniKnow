@@ -3313,9 +3313,11 @@ button.canvas-quadrant-select::after {
 .ask-four-month #askFourMonthClear:hover{background:#172b47;color:#fff;border-color:#172b47}
 .ask-four-month-tabs button{font-size:14px}
 .ask-four-month-table{overflow-x:auto;overflow-y:visible;max-height:none;border:1px solid #dfe5ed;border-radius:10px}
-.ask-four-month-table table{min-width:1240px;font-size:14px}
-.ask-four-month-table th,.ask-four-month-table td{white-space:nowrap;border-color:#dfe5ed!important;padding:12px 11px}
-.ask-four-month-table thead th{background:#172b47;color:#fff;font-size:12px;text-align:center;border-bottom:3px solid #c8002e!important}
+.ask-four-month-table table{width:100%;min-width:0;font-size:12.5px}
+.ask-four-month-table th,.ask-four-month-table td{border-color:#dfe5ed!important;padding:9px 7px;line-height:1.35}
+.ask-four-month-table thead th{background:#172b47;color:#fff;font-size:11.5px;text-align:center;border-bottom:3px solid #c8002e!important;white-space:normal}
+.ask-four-month-table tbody th,.ask-four-month-table tbody td:nth-child(5),.ask-four-month-table tbody td:nth-child(6),.ask-four-month-table tbody td:nth-child(7){white-space:normal;overflow-wrap:anywhere}
+.ask-four-month-table tbody td:nth-child(1),.ask-four-month-table tbody td:nth-child(2),.ask-four-month-table tbody td:nth-child(4),.ask-four-month-table tbody td.is-num,.ask-four-month-table tbody td:nth-child(13){white-space:nowrap}
 .ask-four-month-table tbody tr:nth-child(even){background:#f8fafc}
 .ask-four-month-table tbody tr:hover{background:#fff5f7}
 .ask-four-month-table tbody td:nth-child(12){color:#c8002e;font-weight:750}
