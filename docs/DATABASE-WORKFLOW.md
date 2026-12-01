@@ -2,7 +2,27 @@
 
 PostgreSQL menyimpan status impor, hasil validasi, dan versi report yang aktif. File sumber disimpan di penyimpanan privat. Setiap angka yang dipublikasikan terikat ke versi report dan periode data yang dipakai. Perubahan setelah bulan ditutup menghasilkan revisi baru.
 
-Migrasi [001_reporting_workflow.sql](../database/001_reporting_workflow.sql) menyiapkan tabel kontrol impor, manifest sumber, hasil KPI per rilis, dan fungsi publikasi atomik. Tabel data detail dan pembaca Excel per sumber mengikuti kontrak di bawah.
+Migrasi [001_reporting_workflow.sql](../database/001_reporting_workflow.sql) menyiapkan tabel kontrol impor, manifest sumber, hasil KPI per rilis, dan fungsi publikasi atomik. Migrasi [002_ask_detail.sql](../database/002_ask_detail.sql) menambahkan penampungan baris sumber, identitas SIAD, dan detail ASK per batch. Tabel detail Training, Tryout, tapping, dan Bad Ticket masih mengikuti rancangan kontrak di bawah dan belum dibuat.
+
+## Pembagian pekerjaan Python dan PostgreSQL
+
+Python membaca workbook menggunakan pembaca di `scripts/xlsx_rows.py`, mengidentifikasi header, menormalkan label, dan memvalidasi nilai. PostgreSQL menyimpan asal data, identitas, hasil cleaning, dan versi laporan. Pembaca Python yang ada menjadi referensi aturan perhitungan. Loader PostgreSQL dan koneksi API ke database masih perlu diimplementasikan.
+
+Mulai dari sumber ASK dengan `source_key = 'ask'`. Setiap file dan versi parser menghasilkan batch yang bisa dilacak. Semua baris data masuk ke `source_row.cells` dengan nama sheet dan nomor baris Excel sebenarnya. Header dan baris kosong struktural tidak dihitung sebagai baris data. Payload JSON menyimpan label kolom dan nilai sumber sebelum normalisasi. File Excel asli tetap diarsipkan secara privat agar formula, format, dan tipe sel dapat diperiksa ulang.
+
+Aturan cleaning tahap pertama mengikuti kebutuhan berikut.
+
+- NIK SIAD disimpan sebagai teks. NIK kosong atau duplikat dicatat sebagai temuan, dan identitas berbeda tidak digabung hanya karena namanya mirip.
+- Nilai kosong tetap `NULL`. Nilai nol tetap nol. Nilai nonnumerik, tak hingga, dan di luar 0–100 menjadi temuan validasi sebelum detail disimpan.
+- CTP dikenal dipetakan ke GraPARI, Call Center, atau E-Care. Label yang belum dikenal tetap tersimpan pada baris sumber dan hasil mapping diisi `NULL`.
+- Model GraPARI yang kosong tetap belum terklasifikasi. Record dipertahankan dengan `eligible = false` dan alasan pengecualian skor ASK.
+- Nama, role, unit, area, dan region disimpan pada observasi per batch agar perpindahan agen tidak mengubah riwayat laporan.
+- Baris berstatus `accepted` berarti berhasil masuk detail. Flag `eligible` menentukan apakah observasi tersebut masuk perhitungan skor. Keduanya memiliki fungsi berbeda.
+- Batch ASK dapat divalidasi setelah seluruh baris diputuskan, jumlah baris cocok, detail tersedia untuk setiap baris accepted, dan seluruh temuan blocking diselesaikan. Batch final beserta baris dan detailnya dikunci oleh trigger.
+
+Loader harus memasukkan batch, baris, identitas, detail, dan hasil validasi dalam transaksi. Untuk retry, gunakan keunikan `(report_month, source_key, sha256, parser_version)` dan ambil batch yang sudah ada. File koreksi menghasilkan batch baru, lalu dipilih pada revisi laporan baru. Jangan menghitung semua batch sekaligus karena koreksi akan terhitung ganda. View `active_ask_observations` memilih detail dari sumber ASK pada rilis aktif.
+
+Database ini menyimpan identitas individu. Berikan akses detail kepada backend yang berwenang. Konfigurasi akun database dan izin pembaca mengikuti kebutuhan deployment. Kedua migrasi belum menyambungkan dashboard atau memindahkan data produksi.
 
 ## Siklus penutupan bulan
 
@@ -61,7 +81,10 @@ Jalankan migrasi di database PostgreSQL yang dipilih untuk lingkungan pengembang
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/001_reporting_workflow.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/002_ask_detail.sql
 ```
+
+Jalankan migrasi sesuai urutan, masing-masing satu kali pada database pengembangan. Jika migrasi pertama sudah diterapkan, lanjutkan dengan migrasi kedua.
 
 Setelah loader mengisi batch, temuan validasi, manifest, dan KPI draft, akun reviewer menjalankan fungsi publikasi dengan identitas reviewer dari sesi autentikasi. Contoh `42` mewakili ID rilis yang sudah direkonsiliasi.
 

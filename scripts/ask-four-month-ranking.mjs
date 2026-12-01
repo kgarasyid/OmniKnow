@@ -17,8 +17,9 @@ export function askFourMonthRanking(data,query) {
  const areaSite=query.get('areaSite')||'';
  const unit=query.get('unit')||'';
  const sort=query.get('sort')||'desc';
+ const status=query.get('status')||'active';
  const page=Number(query.get('page')||'1');
- if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['asc','desc'].includes(sort)||!Number.isSafeInteger(page)||page<1)return null;
+ if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['asc','desc'].includes(sort)||!['active','inactive'].includes(status)||!Number.isSafeInteger(page)||page<1)return null;
  const agents=new Map();
  for(const month of months)for(const [id,placement] of [
   ...Object.entries(data.placements[month]),
@@ -40,14 +41,26 @@ export function askFourMonthRanking(data,query) {
  const inArea=row=>!areaSite||row.areaSite===areaSite;
  const inUnit=row=>!unit||row.unit===unit;
  const options={areas:[...new Set(all.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),units:[...new Set(all.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),jobs:[...new Set(all.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)};
- const rows=all.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job)&&(!search||norm(row.name).includes(search)||norm(row.id).includes(search)));
- const complete=rows.filter(row=>row.monthCount===4).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
+ const cohort=all.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job));
+ const rows=cohort.filter(row=>!search||norm(row.name).includes(search)||norm(row.id).includes(search));
+ const matchingIds=new Set(rows.map(row=>row.id));
+ const lastMonth=months[months.length-1];
+ const hasLastMonth=row=>Number.isFinite(row.scores[lastMonth]);
+ const completeCohort=cohort.filter(hasLastMonth).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const ranks=new Map();
  let priorScore,priorRank=0;
- complete.forEach((row,index)=>{if(row.average!==priorScore){priorScore=row.average;priorRank=index+1}ranks.set(row.id,priorRank)});
- const incomplete=rows.filter(row=>row.monthCount<4).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
+ completeCohort.forEach(row=>{if(row.average!==priorScore){priorScore=row.average;priorRank+=1}ranks.set(row.id,priorRank)});
+ const incompleteCohort=cohort.filter(row=>!hasLastMonth(row)).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
+ const complete=completeCohort.filter(row=>matchingIds.has(row.id));
+ const incomplete=incompleteCohort.filter(row=>matchingIds.has(row.id));
+ const fullComplete=sort==='asc'?[...completeCohort].reverse():completeCohort;
+ const fullIncomplete=sort==='asc'?[...incompleteCohort].reverse():incompleteCohort;
  if(sort==='asc'){complete.reverse();incomplete.reverse()}
- const ranked=[...complete,...incomplete];
- const size=25,start=(page-1)*size;
- return {available:true,months,total:rows.length,complete:complete.length,incomplete:incomplete.length,page,pages:Math.max(1,Math.ceil(rows.length/size)),options,rows:ranked.slice(start,start+size).map(row=>({...row,rank:ranks.get(row.id)??null}))};
+ const fullList=status==='inactive'?fullIncomplete:fullComplete;
+ const globalNumbers=new Map(fullList.map((row,index)=>[row.id,index+1]));
+ const ranked=status==='inactive'?incomplete:complete;
+ const exportAll=query.get('export')==='all';
+ const size=100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
+ const visible=exportAll?ranked:ranked.slice(start,end);
+ return {available:true,months,status,total:ranked.length,complete:complete.length,incomplete:incomplete.length,page:exportAll?1:page,pages:Math.max(1,Math.ceil(ranked.length/size)),start:exportAll?(ranked.length?1:0):start+1,end:exportAll?ranked.length:end,options,rows:visible.map(row=>({...row,average:status==='inactive'?null:row.average,no:globalNumbers.get(row.id)??null,rank:ranks.get(row.id)??null}))};
 }

@@ -1330,10 +1330,10 @@ function localAskSlideTwo() {
  <details class="ak-panel ask-report-extra"><summary>Detail cakupan data nasional</summary><p>${num(current.excluded)} Non Kuadran · ${num(current.incomplete)} skor belum valid · ${num(current.unassigned)} belum terpetakan ke channel. Perubahan persentase ditampilkan dalam poin persentase (pp).</p></details>`}</section>`;
 }
 
-const askFourMonthState={q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',page:1};
-function askFourMonthPanel(){return `<section class="ak-dashboard ak-panel ask-four-month" aria-labelledby="ask-four-month-title"><div class="ak-section-head"><div><span class="ak-eyebrow">PERINGKAT AGENT</span><h3 id="ask-four-month-title">Ranking ASK Juli–Oktober 2026</h3><p>ASK bulanan diambil dari kolom Skor Akhir pada masing-masing workbook. AVG adalah rata-rata nilai Skor Akhir yang tersedia. Rank hanya untuk agent dengan empat bulan lengkap; nilai hilang ditampilkan sebagai —. Skor 0/0/0 dihitung sebagai nilai 0 sesuai konfirmasi pemilik data.</p></div></div><div class="ask-four-month-tabs" role="tablist" aria-label="CTP ranking ASK">${[['','All CTP'],['GraPARI','GraPARI'],['Call Center','Call Center'],['E-Care','E-Care']].map(([value,label])=>`<button type="button" role="tab" data-ask-four-channel="${value}" aria-selected="${askFourMonthState.channel===value}" aria-controls="askFourMonthResult" class="${askFourMonthState.channel===value?'active':''}">${label}</button>`).join('')}</div><form id="askFourMonthFilters" class="ask-four-month-filters"><label>Search nama / NIK<input name="q" type="search" value="${el(askFourMonthState.q)}" placeholder="Cari nama atau NIK"></label><label>JOB<select name="job"><option value="">Semua JOB</option></select></label><label>Area / Site<select name="areaSite"><option value="">Semua area / site</option></select></label><label>Unit<select name="unit"><option value="">Semua unit</option></select></label><label>Urutkan AVG<select name="sort"><option value="desc">Terbesar ke terkecil</option><option value="asc">Terkecil ke terbesar</option></select></label><button class="btn" type="submit">Terapkan</button></form><div id="askFourMonthResult" aria-live="polite"><p class="ak-empty">Memuat ranking…</p></div></section>`}
+const askFourMonthState={q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:'active',page:1};
+function askFourMonthPanel(){return `<section class="ak-dashboard ak-panel ask-four-month" aria-labelledby="ask-four-month-title"><div class="ak-section-head"><div><span class="ak-eyebrow">PERINGKAT AGENT</span><h3 id="ask-four-month-title">Performance ASK July - Oktober 2026</h3><p>ASK bulanan diambil dari kolom Skor Akhir pada masing-masing workbook. AVG adalah rata-rata nilai Skor Akhir yang tersedia (dibagi jumlah bulan yang terisi). Rank diberikan untuk agent yang masih ada di bulan terakhir (Oktober); jika Oktober — maka tidak masuk Rank. Skor 0 dihitung sebagai nilai 0.</p></div><button class="btn" type="button" id="askFourMonthExcel">↓ Download Excel</button></div><div class="ask-four-month-tabs" role="tablist" aria-label="CTP ranking ASK">${[['','All CTP'],['GraPARI','GraPARI'],['Call Center','Call Center'],['E-Care','E-Care']].map(([value,label])=>`<button type="button" role="tab" data-ask-four-channel="${value}" aria-selected="${askFourMonthState.channel===value}" aria-controls="askFourMonthResult" class="${askFourMonthState.channel===value?'active':''}">${label}</button>`).join('')}</div><form id="askFourMonthFilters" class="ask-four-month-filters"><label>Search nama / NIK<input name="q" type="search" value="${el(askFourMonthState.q)}" placeholder="Cari nama atau NIK"></label><label>JOB<select name="job"><option value="">Semua JOB</option></select></label><label>Area / Site<select name="areaSite"><option value="">Semua area / site</option></select></label><label>Unit<select name="unit"><option value="">Semua unit</option></select></label><label>Urutkan AVG<select name="sort"><option value="desc">Terbesar ke terkecil</option><option value="asc">Terkecil ke terbesar</option></select></label><button class="btn" type="button" id="askFourMonthClear">Clear</button></form><div id="askFourMonthResult" aria-live="polite"><p class="ak-empty">Memuat ranking…</p></div></section>`}
 function bindAskFourMonthRanking(){
- const form=document.getElementById('askFourMonthFilters'),mount=document.getElementById('askFourMonthResult'),tabs=[...document.querySelectorAll('[data-ask-four-channel]')];
+ const form=document.getElementById('askFourMonthFilters'),mount=document.getElementById('askFourMonthResult'),tabs=[...document.querySelectorAll('[data-ask-four-channel]')],clearButton=document.getElementById('askFourMonthClear'),excelButton=document.getElementById('askFourMonthExcel');
  if(!form||!mount)return;
  let request=0;
  const select=(name,values,selected,all)=>{const field=form.elements[name];field.innerHTML=`<option value="">${all}</option>`+values.map(value=>`<option value="${el(value)}"${value===selected?' selected':''}>${el(value)}</option>`).join('')};
@@ -1353,13 +1353,82 @@ function bindAskFourMonthRanking(){
    select('job',data.options.jobs,askFourMonthState.job,'Semua JOB');
    form.elements.sort.value=askFourMonthState.sort;
    const fmt=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
-   mount.innerHTML=`<p class="small">${fmt.format(data.total)} agent cocok · ${fmt.format(data.complete)} lengkap empat bulan · ${fmt.format(data.incomplete)} belum lengkap. Rank dihitung dalam hasil filter yang aktif.</p><div class="tablewrap ask-four-month-table" tabindex="0" aria-label="Ranking ASK Juli sampai Oktober 2026"><table><thead><tr>${['Rank','NIK','Nama','JOB','CTP','Area / Site','Unit','ASK Jul','ASK Aug','ASK Sept','ASK Okt','AVG'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map(row=>`<tr><td>${row.rank??'—'}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}</th><td>${el(row.job||'—')}</td><td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td>${data.months.map(month=>`<td class="is-num">${Number.isFinite(row.scores[month])?fmt.format(row.scores[month]):'—'}</td>`).join('')}<td class="is-num"><strong>${fmt.format(row.average)}</strong></td></tr>`).join('')||'<tr><td colspan="12">Tidak ada agent yang cocok.</td></tr>'}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>Halaman ${data.page} / ${data.pages}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
+   const pageSize=100,start=(askFourMonthState.page-1)*pageSize+1,end=start+data.rows.length-1;
+   const statusNote=askFourMonthState.status==='inactive'
+    ? `Menampilkan ${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.incomplete)} agent <strong>resign / tidak aktif di Oktober</strong> (Okt —, AVG &amp; Rank —). <button type="button" class="ak-link" data-ask-four-status="active">← Kembali ke ${fmt.format(data.complete)} agent aktif Oktober</button>`
+    : `Menampilkan ${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.complete)} agent aktif Oktober.${data.incomplete?` <button type="button" class="ak-link" data-ask-four-status="inactive">Lihat ${fmt.format(data.incomplete)} agent resign / tidak aktif Okt (—) →</button>`:''}`;
+   mount.innerHTML=`<p class="small">${statusNote}</p><div class="tablewrap ask-four-month-table" tabindex="0" aria-label="Ranking ASK Juli sampai Oktober 2026"><table><thead><tr>${['NO','NIK','Nama','JOB','CTP','Area / Site','Unit','ASK Jul','ASK Aug','ASK Sept','ASK Okt','AVG','Rank'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td>${row.no??start+index}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}</th><td>${el(row.job||'—')}</td><td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td>${data.months.map(month=>`<td class="is-num">${Number.isFinite(row.scores[month])?fmt.format(row.scores[month]):'—'}</td>`).join('')}<td class="is-num"><strong>${Number.isFinite(row.average)?fmt.format(row.average):'—'}</strong></td><td>${row.rank??'—'}</td></tr>`).join('')||'<tr><td colspan="13">Tidak ada agent yang cocok.</td></tr>'}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
+   mount.querySelectorAll('[data-ask-four-status]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.status=button.dataset.askFourStatus;askFourMonthState.page=1;load()}));
    mount.querySelectorAll('[data-ask-four-page]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.page+=Number(button.dataset.askFourPage);load()}));
   }catch{if(ticket===request&&mount.isConnected)mount.innerHTML='<p class="ak-empty">Ranking belum dapat dimuat. Periksa sumber ASK dan coba lagi.</p>'}
  };
  form.addEventListener('submit',event=>{event.preventDefault();Object.assign(askFourMonthState,{q:form.elements.q.value.trim(),job:form.elements.job.value,areaSite:form.elements.areaSite.value,unit:form.elements.unit.value,sort:form.elements.sort.value,page:1});load()});
+ clearButton?.addEventListener('click',()=>{Object.assign(askFourMonthState,{q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:'active',page:1});form.elements.q.value='';form.elements.job.value='';form.elements.areaSite.value='';form.elements.unit.value='';form.elements.sort.value='desc';load()});
+ excelButton?.addEventListener('click',async()=>{
+  const previousText=excelButton.textContent;
+  excelButton.disabled=true;
+  excelButton.textContent='Menyiapkan Excel…';
+  try{
+   const monthLabels={'2026-07':'ASK Jul','2026-08':'ASK Aug','2026-09':'ASK Sept','2026-10':'ASK Okt'};
+   const formatRows=(rows,months)=>rows.map((row,index)=>{
+    const item={NO:row.no??index+1,NIK:row.id,Nama:row.name,JOB:row.job||'—',CTP:row.channel,'Area / Site':row.areaSite,Unit:row.unit};
+    months.forEach(month=>{item[monthLabels[month]||month]=Number.isFinite(row.scores[month])?row.scores[month]:'—'});
+    item.AVG=Number.isFinite(row.average)?row.average:'—';
+    item.Rank=row.rank??'—';
+    return item;
+   });
+   const params=new URLSearchParams(Object.entries(askFourMonthState).map(([key,value])=>[key,String(value)]));
+   params.set('export','all');
+   const response=await fetch('/api/local-ask-four-month-ranking?'+params);
+   if(!response.ok)throw new Error('Ranking tidak tersedia');
+   const data=await response.json();
+   if(!data.available){
+    if(typeof notify==='function')notify('Data ranking ASK belum tersedia');
+    return;
+   }
+   const sheets=[];
+   if(askFourMonthState.status==='inactive'){
+    if(!data.rows.length){if(typeof notify==='function')notify('Tidak ada agent resign / tidak aktif Okt pada filter ini');return}
+    sheets.push({name:'Resign - Tidak Aktif Okt',rows:formatRows(data.rows,data.months)});
+   }else{
+    if(!data.rows.length&&!data.incomplete){if(typeof notify==='function')notify('Tidak ada data ranking ASK untuk diunduh');return}
+    if(data.rows.length)sheets.push({name:'ASK Ranking Jul-Okt',rows:formatRows(data.rows,data.months)});
+    if(data.incomplete){
+     const inactiveParams=new URLSearchParams(params);
+     inactiveParams.set('status','inactive');
+     const inactiveRes=await fetch('/api/local-ask-four-month-ranking?'+inactiveParams);
+     if(inactiveRes.ok){
+      const inactiveData=await inactiveRes.json();
+      if(inactiveData.rows?.length)sheets.push({name:'Resign - Tidak Aktif Okt',rows:formatRows(inactiveData.rows,inactiveData.months)});
+     }
+    }
+   }
+   sheets.push({name:'Scope',rows:[{
+    Tampilan:askFourMonthState.status==='inactive'?'Resign / Tidak Aktif Okt':'Aktif Oktober',
+    CTP:askFourMonthState.channel||'All CTP',
+    Pencarian:askFourMonthState.q||'Semua',
+    JOB:askFourMonthState.job||'Semua JOB',
+    'Area / Site':askFourMonthState.areaSite||'Semua area / site',
+    Unit:askFourMonthState.unit||'Semua unit',
+    'Urutkan AVG':askFourMonthState.sort==='asc'?'Terkecil ke terbesar':'Terbesar ke terkecil',
+    Masuk_Rank_Aktif_Okt:data.complete,
+    Resign_Tidak_Aktif_Okt:data.incomplete,
+    Generated:new Date().toISOString()
+   }]});
+   const blob=makeDashboardWorkbook(sheets);
+   const stamp=new Date().toISOString().slice(0,10);
+   savePdfBlob(blob,`OmniKnow-ASK-Ranking-${stamp}.xlsx`);
+   if(typeof notify==='function')notify('Excel ranking ASK berhasil diunduh');
+  }catch{
+   if(typeof notify==='function')notify('Gagal mengunduh Excel ranking ASK');
+  }finally{
+   excelButton.disabled=false;
+   excelButton.textContent=previousText;
+  }
+ });
  const selectChannel=button=>{Object.assign(askFourMonthState,{q:form.elements.q.value.trim(),channel:button.dataset.askFourChannel,job:'',areaSite:'',unit:'',sort:form.elements.sort.value,page:1});load()};
  tabs.forEach((button,index)=>{button.addEventListener('click',()=>selectChannel(button));button.addEventListener('keydown',event=>{const next={ArrowRight:(index+1)%tabs.length,ArrowLeft:(index+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[event.key];if(next===undefined)return;event.preventDefault();tabs[next].focus();selectChannel(tabs[next])})});
+ form.elements.q.addEventListener('search',()=>{if(!form.elements.q.value.trim()&&askFourMonthState.q)form.requestSubmit()});
  form.elements.job.addEventListener('change',()=>form.requestSubmit());
  form.elements.areaSite.addEventListener('change',()=>{form.elements.unit.value='';form.elements.job.value='';form.requestSubmit()});
  form.elements.unit.addEventListener('change',()=>{form.elements.job.value='';form.requestSubmit()});
