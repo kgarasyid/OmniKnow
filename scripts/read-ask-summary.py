@@ -219,7 +219,7 @@ def summarize(path, period, include_details):
             raise ValueError("Duplicate ASK ID")
         seen.add(agent)
         quadrant = field("kuadran ask")
-        if field("job").casefold() in {"non agent", "cs sar"}:
+        if field("job").casefold() in {"non agent"}:
             excluded += 1
             continue
         ctp = field("ctp").casefold()
@@ -265,6 +265,14 @@ def summarize(path, period, include_details):
                     group[key] += value
         if quadrant.casefold() == "non kuadran":
             excluded += 1
+            if include_details and field("job").casefold() == "cs sar" and mapped_ctp:
+                try:
+                    candidate = Decimal(field("skor akhir").replace(",", "."))
+                    if candidate.is_finite() and 0 <= candidate <= 100:
+                        ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
+                                                 [], "unclassified", agent_tryout, field("job"), float(candidate))
+                except InvalidOperation:
+                    pass
             continue
         try:
             scores = [float(field(key)) for key in DIMENSIONS]
