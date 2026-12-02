@@ -59,7 +59,7 @@ function cleanCellValue(col, rawVal) {
     return Number.isFinite(n) ? Math.round(n) : null;
   }
   if (NUMERIC_COLS.has(col)) {
-    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+    if (s.includes(',') && s.includes('.')) return Number(s.replace(/\./g, '').replace(',', '.'));
     if (/^\d+,\d+$/.test(s)) return Number(s.replace(',', '.'));
     const n = Number(s);
     return Number.isFinite(n) ? n : null;

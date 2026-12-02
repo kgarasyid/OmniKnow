@@ -1,4 +1,4 @@
-const months=['2026-07','2026-08','2026-09','2026-10'];
+const defaultMonths=['2026-07','2026-08','2026-09','2026-10'];
 const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
 const dashboardExcludedJobs=new Set(['agent','cs sar']);
@@ -11,8 +11,37 @@ const site=(channel,area,region,unit)=>{
  return 'Site belum tercatat';
 };
 
+function prevCalendarMonth(ym){
+ const [y,m]=ym.split('-').map(Number);
+ if(!y||!m)return null;
+ return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`;
+}
+
 export function askFourMonthRanking(data,query) {
- if(!months.every(month=>data.placements?.[month]))return {available:false,months:months.filter(month=>data.placements?.[month])};
+ const availableMonths=Object.keys(data.placements||{}).sort();
+ const rawMonths=(query.get('months')||'').split(',').map(s=>s.trim()).filter(Boolean);
+ let from=query.get('from')||'';
+ let to=query.get('to')||'';
+ let months;
+ if(rawMonths.length){
+  const availSet=new Set(availableMonths);
+  months=[...new Set(rawMonths)].filter(m=>availSet.has(m)).sort();
+  if(!months.length)return {available:false,availableMonths,months:[]};
+ }else if(from||to){
+  if(!from)from=to;
+  if(!to)to=from;
+  if(from>to)[from,to]=[to,from];
+  months=availableMonths.filter(m=>m>=from&&m<=to);
+  if(!months.length)return {available:false,availableMonths,months:[]};
+ }else{
+  months=defaultMonths.every(m=>data.placements?.[m])?defaultMonths:availableMonths.slice(-4);
+  if(!months.length)return {available:false,availableMonths,months:[]};
+ }
+
+ const singleMonth=months.length===1;
+ const previousMonth=singleMonth?prevCalendarMonth(months[0]):null;
+ const hasPrevData=Boolean(previousMonth&&data.placements?.[previousMonth]);
+
  const search=norm(query.get('q'));
  const channel=query.get('channel')||'';
  const job=query.get('job')||'';
@@ -22,29 +51,51 @@ export function askFourMonthRanking(data,query) {
  const status=query.get('status')||'active';
  const page=Number(query.get('page')||'1');
  if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['asc','desc'].includes(sort)||!['active','inactive'].includes(status)||!Number.isSafeInteger(page)||page<1)return null;
+
+ const prevScores=new Map();
+ if(hasPrevData){
+  for(const [id,placement] of [
+   ...Object.entries(data.placements[previousMonth]),
+   ...Object.entries(data.summary?.[previousMonth]?.rankingExtras||{}),
+  ]){
+   const score=placement[8];
+   if(Number.isFinite(score)&&score>=0&&score<=100)prevScores.set(id,score);
+  }
+ }
+
  const agents=new Map();
  for(const month of months)for(const [id,placement] of [
   ...Object.entries(data.placements[month]),
   ...Object.entries(data.summary?.[month]?.rankingExtras||{}),
  ]){
-  const [segment,,[ctp,area,region,unitId,unitName],name,,,,job,score]=placement;
+  const [segment,,[ctp,area,region,unitId,unitName],name,,,,jobTitle,score]=placement;
   if(!Number.isFinite(score)||score<0||score>100)continue;
-  const row=agents.get(id)||{id,name,job,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment,scores:{}};
-  // The latest month's roster supplies the displayed name and location.
-  Object.assign(row,{name,job,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment});
+  const row=agents.get(id)||{id,name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment,scores:{}};
+  Object.assign(row,{name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment});
   row.scores[month]=score;
   agents.set(id,row);
  }
+
  const all=[...agents.values()].map(row=>{
   const values=months.map(month=>row.scores[month]).filter(Number.isFinite);
-  return {...row,average:Number((values.reduce((sum,value)=>sum+value,0)/values.length).toFixed(2)),monthCount:values.length};
+  const average=Number((values.reduce((sum,value)=>sum+value,0)/values.length).toFixed(2));
+  const prevScore=hasPrevData&&prevScores.has(row.id)?prevScores.get(row.id):null;
+  const momDelta=singleMonth&&Number.isFinite(prevScore)&&Number.isFinite(row.scores[months[0]])
+   ? Number((row.scores[months[0]]-prevScore).toFixed(2))
+   : null;
+  return {...row,average,previousScore:prevScore,momDelta,monthCount:values.length};
  });
+
  const inChannel=row=>!channel||row.channel===channel;
  const inArea=row=>!areaSite||row.areaSite===areaSite;
  const inUnit=row=>!unit||row.unit===unit;
  const exportAll=query.get('export')==='all';
  const displayRows=exportAll?all:all.filter(isDashboardEligible);
- const options={areas:[...new Set(displayRows.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),jobs:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)};
+ const options={
+  areas:[...new Set(displayRows.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),
+  units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),
+  jobs:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)
+ };
  const cohort=displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job));
  const rows=cohort.filter(row=>!search||norm(row.name).includes(search)||norm(row.id).includes(search));
  const matchingIds=new Set(rows.map(row=>row.id));
@@ -65,5 +116,11 @@ export function askFourMonthRanking(data,query) {
  const ranked=status==='inactive'?incomplete:complete;
  const size=100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
  const visible=exportAll?ranked:ranked.slice(start,end);
- return {available:true,months,status,total:ranked.length,complete:complete.length,incomplete:incomplete.length,page:exportAll?1:page,pages:Math.max(1,Math.ceil(ranked.length/size)),start:exportAll?(ranked.length?1:0):start+1,end:exportAll?ranked.length:end,options,rows:visible.map(row=>({...row,average:status==='inactive'?null:row.average,no:globalNumbers.get(row.id)??null,rank:ranks.get(row.id)??null}))};
+ return {
+  available:true,availableMonths,months,singleMonth,previousMonth:hasPrevData?previousMonth:null,status,
+  total:ranked.length,complete:complete.length,incomplete:incomplete.length,
+  page:exportAll?1:page,pages:Math.max(1,Math.ceil(ranked.length/size)),
+  start:exportAll?(ranked.length?1:0):start+1,end:exportAll?ranked.length:end,options,
+  rows:visible.map(row=>({...row,average:status==='inactive'?null:row.average,no:globalNumbers.get(row.id)??null,rank:ranks.get(row.id)??null}))
+ };
 }

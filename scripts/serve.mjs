@@ -10,6 +10,8 @@ import { askUnitDetails, localAskDrilldown } from './local-ask-drilldown.mjs';
 import { askFourMonthRanking } from './ask-four-month-ranking.mjs';
 import { trainingResults } from '../server/training-results.mjs';
 import { handleCmsRequest } from '../server/cms.mjs';
+import { reportData } from '../server/report-data.mjs';
+import { getSupabaseConfig } from '../server/supabase-data.mjs';
 
 const args = process.argv.slice(2);
 const isPreview = args.includes('--dist');
@@ -98,6 +100,14 @@ const server = createServer(async (request, response) => {
     const out = Buffer.from(await res.arrayBuffer());
     response.writeHead(res.status, { ...Object.fromEntries(res.headers.entries()), 'Content-Length': out.length });
     return response.end(request.method === 'HEAD' ? undefined : out);
+  }
+  if (getSupabaseConfig() && (path === '/api/local-learning' || path === '/api/local-hard-skill' || path.startsWith('/api/local-ask-'))) {
+    const sbRes = await reportData(new Request(url, { method: request.method, headers: request.headers }));
+    if (sbRes) {
+      const out = Buffer.from(await sbRes.arrayBuffer());
+      response.writeHead(sbRes.status, { ...Object.fromEntries(sbRes.headers.entries()), 'Content-Length': out.length });
+      return response.end(request.method === 'HEAD' ? undefined : out);
+    }
   }
   if (path === '/api/training-results') {
     const demoResults = [

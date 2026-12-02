@@ -1,0 +1,422 @@
+const MONTHS_ID = {
+  jan: '01', feb: '02', mar: '03', apr: '04', mei: '05', may: '05',
+  jun: '06', jul: '07', agu: '08', ags: '08', agt: '08', aug: '08',
+  sep: '09', okt: '10', oct: '10', nov: '11', des: '12', dec: '12'
+};
+
+const CACHE = { ask: null, learning: null, ts: 0 };
+const CACHE_TTL_MS = 60_000;
+
+export function invalidateReportCache() {
+  CACHE.ask = null;
+  CACHE.learning = null;
+  CACHE.ts = 0;
+}
+
+export function getSupabaseConfig(env = process.env) {
+  const url = (env.SUPABASE_URL || '').replace(/\/+$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  return url && key ? { url, key } : null;
+}
+
+async function fetchAllRows(cfg, table, selectCols, fetcher = fetch) {
+  const headers = {
+    apikey: cfg.key,
+    Authorization: `Bearer ${cfg.key}`,
+    Prefer: 'count=exact'
+  };
+  const pageSize = 1000;
+  const firstRes = await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=0`, {
+    headers,
+    signal: AbortSignal.timeout(20000)
+  });
+  if (!firstRes.ok) throw new Error(`Supabase ${table} error: ${firstRes.status}`);
+  const firstRows = await firstRes.json();
+  const range = firstRes.headers.get('content-range') || '';
+  const total = Number(range.split('/')[1]);
+  if (!Number.isFinite(total) || total <= pageSize) return firstRows;
+
+  const offsets = [];
+  for (let off = pageSize; off < total; off += pageSize) offsets.push(off);
+  const all = [...firstRows];
+  for (let i = 0; i < offsets.length; i += 6) {
+    const batch = offsets.slice(i, i + 6);
+    const pages = await Promise.all(
+      batch.map(async off => {
+        const res = await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=${off}`, {
+          headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+          signal: AbortSignal.timeout(20000)
+        });
+        if (!res.ok) throw new Error(`Supabase ${table} offset ${off}: ${res.status}`);
+        return res.json();
+      })
+    );
+    for (const rows of pages) all.push(...rows);
+  }
+  return all;
+}
+
+function locKeys(loc) {
+  return [
+    JSON.stringify(loc.slice(0, 2)),
+    JSON.stringify(loc.slice(0, 3)),
+    JSON.stringify(loc.slice(0, 5))
+  ];
+}
+
+function emptyGroup() {
+  return { total: 0, scoreSum: 0, dimensionSums: [0, 0, 0], high: [0, 0, 0], quadrants: {}, talentPool: {} };
+}
+
+function mapTalentBand(rawBand, finalScore) {
+  const s = String(rawBand || '').toLowerCase();
+  if (s.includes('excellent')) return 'excellent';
+  if (s.includes('good')) return 'good';
+  if (s.includes('core')) return 'core';
+  if (s.includes('growth')) return 'growth';
+  if (finalScore >= 90) return 'excellent';
+  if (finalScore >= 80) return 'good';
+  if (finalScore >= 70) return 'core';
+  return 'growth';
+}
+
+function mapSegmentAndChannel(row) {
+  const ctp = String(row.ctp || '').trim().toLowerCase();
+  const model = String(row.business_model || '').trim().toLowerCase();
+  let segment = null;
+  if (ctp === 'grapari') {
+    if (model === 'momo') segment = 'Walk In Mitra';
+    else if (model === 'tomo') segment = 'Walk In TOMO';
+  } else if (ctp === 'call center') segment = 'Call In';
+  else if (ctp === 'ecare' || ctp === 'e-care') segment = 'E-Care';
+
+  const channel = ctp === 'grapari' ? 'GraPARI' : ctp === 'call center' ? 'Call Center' : 'E-Care';
+  const mappedCtp = ctp === 'grapari' || ctp === 'call center' || ctp === 'ecare' || ctp === 'e-care';
+  const csrBucket = segment || (ctp === 'grapari' ? 'GraPARI model belum tercatat' : 'CTP belum terpetakan');
+  return { segment, channel, mappedCtp, csrBucket };
+}
+
+function buildAskSummaryAndPlacements(rows, fallbackAsk) {
+  const byMonth = new Map();
+  for (const r of rows) {
+    const m = String(r.periode_date || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(m)) continue;
+    if (!byMonth.has(m)) byMonth.set(m, []);
+    byMonth.get(m).push(r);
+  }
+
+  const summary = {};
+  const placements = {};
+  const roster = new Map();
+  const sortedMonths = [...byMonth.keys()].sort();
+
+  for (const month of sortedMonths) {
+    const monthRows = byMonth.get(month);
+    const fbSummary = fallbackAsk?.summary?.[month] || {};
+    const groups = {};
+    const locations = {};
+    const csrCounts = { 'Walk In Mitra': 0, 'Walk In TOMO': 0, 'Call In': 0, 'E-Care': 0, 'GraPARI model belum tercatat': 0, 'CTP belum terpetakan': 0 };
+    const csrLocations = {};
+    const tryoutScores = {};
+    const tryoutLocations = {};
+    const rankingExtras = {};
+    const latestQuadrants = { quarter: {} };
+    const latestLocationQuadrants = { quarter: {} };
+    const latestTalentPool = {};
+    const latestLocationTalentPool = {};
+    const monthPlacements = {};
+    let excluded = 0, incomplete = 0, unassigned = 0;
+
+    for (const r of monthRows) {
+      const agent = String(r.nik_siad || '').trim();
+      if (!agent) continue;
+      const job = String(r.job || '').trim();
+      if (job.toLowerCase() === 'non agent') {
+        excluded++;
+        continue;
+      }
+
+      const { segment, channel, mappedCtp, csrBucket } = mapSegmentAndChannel(r);
+      csrCounts[csrBucket] = (csrCounts[csrBucket] || 0) + 1;
+      const area = channel === 'GraPARI' ? (String(r.area || '').trim() || 'Area belum tersedia') : '';
+      const region = String(r.regional || '').trim() || 'Region belum tersedia';
+      const unitId = r.unit_id != null ? String(r.unit_id).trim() : '';
+      const unitName = String(r.unit_name || '').trim() || 'Unit belum tersedia';
+      const loc = [channel, area, region, unitId, unitName];
+      const keys = mappedCtp ? locKeys(loc) : [];
+
+      if (keys.length) {
+        roster.set(agent, {
+          name: String(r.employee_name || '').trim(),
+          channel,
+          area,
+          region,
+          unit: unitName,
+          unitId,
+          model: String(r.business_model || '').trim()
+        });
+        for (const k of keys) {
+          csrLocations[k] ??= {};
+          csrLocations[k][csrBucket] = (csrLocations[k][csrBucket] || 0) + 1;
+        }
+      }
+
+      const agentTryout = {};
+      for (const [col, label] of [['to_1', 'TO 1'], ['to_2', 'TO 2'], ['to_3', 'TO 3'], ['ifest', 'iFest']]) {
+        const val = r[col];
+        if (val == null || val === '') continue;
+        const score = Number(val);
+        if (!Number.isFinite(score) || score < 0 || score > 100) continue;
+        agentTryout[label] = score;
+        const band = score >= 80 ? 'high' : score >= 60 ? 'mid' : 'low';
+        for (const bucket of [tryoutScores, ...keys.map(k => (tryoutLocations[k] ??= {}))]) {
+          const g = (bucket[label] ??= { count: 0, sum: 0, high: 0, mid: 0, low: 0 });
+          g.count += 1;
+          g.sum += score;
+          g[band] += 1;
+        }
+      }
+
+      const quadrantRaw = String(r.kuadran_ask || '').trim();
+      if (quadrantRaw.toLowerCase() === 'non kuadran') {
+        excluded++;
+        const sf = Number(r.skor_akhir);
+        if (job.toLowerCase() === 'cs sar' && mappedCtp && Number.isFinite(sf) && sf >= 0 && sf <= 100) {
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), [0, 0, 0], 'unclassified', agentTryout, job, sf];
+        }
+        continue;
+      }
+
+      const att = Number(r.attitude), ski = Number(r.skill), kno = Number(r.knowledge);
+      if (![att, ski, kno].every(v => Number.isFinite(v) && v >= 0 && v <= 100)) {
+        incomplete++;
+        continue;
+      }
+      const scores = [att, ski, kno];
+      const weighted = (att * 4 + ski * 3 + kno * 3) / 10;
+      const skorAkhir = r.skor_akhir != null && Number.isFinite(Number(r.skor_akhir)) ? Number(r.skor_akhir) : weighted;
+
+      if (!segment) {
+        unassigned++;
+        if (mappedCtp) {
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), scores, 'unclassified', agentTryout, job, skorAkhir];
+        }
+        continue;
+      }
+
+      let label = quadrantRaw.toUpperCase();
+      if (!/^(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)$/.test(label)) label = 'BELUM TERSEDIA';
+      const talent = mapTalentBand(r.talent_pool, skorAkhir);
+
+      monthPlacements[agent] = [segment, label, loc, String(r.employee_name || ''), scores, talent, agentTryout, job, skorAkhir];
+
+      const g = (groups[segment] ??= emptyGroup());
+      g.total += 1;
+      g.scoreSum += weighted;
+      for (let i = 0; i < 3; i++) {
+        g.dimensionSums[i] += scores[i];
+        if (scores[i] >= 80) g.high[i] += 1;
+      }
+      g.quadrants[label] = (g.quadrants[label] || 0) + 1;
+      g.talentPool[talent] = (g.talentPool[talent] || 0) + 1;
+
+      latestQuadrants.quarter[segment] ??= {};
+      latestQuadrants.quarter[segment][label] = (latestQuadrants.quarter[segment][label] || 0) + 1;
+      latestTalentPool[segment] ??= {};
+      latestTalentPool[segment][talent] = (latestTalentPool[segment][talent] || 0) + 1;
+
+      for (const k of keys) {
+        const lg = ((locations[k] ??= {})[segment] ??= emptyGroup());
+        lg.total += 1;
+        lg.scoreSum += weighted;
+        for (let i = 0; i < 3; i++) {
+          lg.dimensionSums[i] += scores[i];
+          if (scores[i] >= 80) lg.high[i] += 1;
+        }
+        lg.quadrants[label] = (lg.quadrants[label] || 0) + 1;
+        lg.talentPool[talent] = (lg.talentPool[talent] || 0) + 1;
+
+        latestLocationQuadrants.quarter[k] ??= {};
+        latestLocationQuadrants.quarter[k][segment] ??= {};
+        latestLocationQuadrants.quarter[k][segment][label] = (latestLocationQuadrants.quarter[k][segment][label] || 0) + 1;
+
+        latestLocationTalentPool[k] ??= {};
+        latestLocationTalentPool[k][segment] ??= {};
+        latestLocationTalentPool[k][segment][talent] = (latestLocationTalentPool[k][segment][talent] || 0) + 1;
+      }
+    }
+
+    summary[month] = {
+      groups,
+      locations,
+      csrCounts,
+      csrLocations,
+      tryoutScores,
+      tryoutLocations,
+      tappingParameters: fbSummary.tappingParameters || {},
+      excluded,
+      incomplete,
+      unassigned,
+      rankingExtras,
+      latestQuadrants,
+      latestLocationQuadrants,
+      latestTalentPool,
+      latestLocationTalentPool
+    };
+    placements[month] = monthPlacements;
+  }
+
+  return { ask: { summary, placements }, roster };
+}
+
+function parsePeriodeInput(val) {
+  const m = String(val || '').trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
+  if (!m) return '';
+  const mon = MONTHS_ID[m[1].toLowerCase()];
+  return mon ? `${m[2]}-${mon}` : '';
+}
+
+function inferMaterial(title, file) {
+  const s = `${title || ''} ${file || ''}`.toLowerCase();
+  if (s.includes('bad ticket')) return 'Bad Ticket';
+  if (s.includes('product')) return 'Product';
+  return String(title || 'Training').trim();
+}
+
+function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning) {
+  const training = [];
+  const hardSkill = [];
+  const agentFirstTrainingDate = new Map();
+
+  for (const [rows, defaultMethod] of [[trOnline, 'Online'], [trOffline, 'Offline']]) {
+    for (const r of rows) {
+      const id = String(r.nik_siad || '').trim();
+      const date = String(r.tanggal || '').slice(0, 10);
+      if (!id || !date) continue;
+      if (!agentFirstTrainingDate.has(id) || date < agentFirstTrainingDate.get(id)) {
+        agentFirstTrainingDate.set(id, date);
+      }
+
+      const info = roster.get(id);
+      const rawArea = String(r.area || '').trim();
+      const channel = info?.channel || (rawArea.toLowerCase().includes('contact center')
+        ? (String(r.unit_type || '').toLowerCase().includes('ecare') ? 'E-Care' : 'Call Center')
+        : 'GraPARI');
+      const area = channel === 'GraPARI' ? (rawArea || info?.area || '') : '';
+      const region = String(r.regional || '').trim() || info?.region || '';
+      const unit = String(r.unit_grapari || '').trim() || info?.unit || '';
+      const model = info?.model || '';
+      const unitId = info?.unitId || '';
+      const title = String(r.training || '').trim() || 'Training';
+      const batch = r.batch != null ? String(r.batch) : '';
+      const method = String(r.metode || defaultMethod).trim();
+      const material = inferMaterial(r.training, r.file);
+      const pre = r.nilai_pre_test != null ? Number(r.nilai_pre_test) : null;
+      const post = r.nilai_post_test != null ? Number(r.nilai_post_test) : null;
+
+      training.push({
+        id, date,
+        session: [date, title.toLowerCase(), batch, method.toLowerCase()],
+        title,
+        type: String(r.jenis_training || 'Hard Skill').trim(),
+        program: material,
+        channel, area, region, unit, pre, post, model, unitId
+      });
+
+      hardSkill.push({
+        id, date,
+        session: [date, title.toLowerCase(), method.toLowerCase(), batch],
+        name: String(r.nama || info?.name || '').trim(),
+        material, title, batch, method, channel, area,
+        site: '', region, unit,
+        function: String(r.fungsi_kerja || '').trim(),
+        surveySubmitted: String(r.submit_survey || '').trim().toUpperCase() === 'V',
+        pre, post, model, unitId
+      });
+    }
+  }
+
+  const btMap = new Map();
+  const btAgentMap = new Map();
+
+  for (const [rows, isGrapari] of [[btGrapari, true], [btNonGrapari, false]]) {
+    for (const r of rows) {
+      const month = parsePeriodeInput(r.periode_input);
+      if (!month) continue;
+      const agent = String(r.siad_creator || '').trim();
+      const info = roster.get(agent);
+      const klas = String(r.klasifikasi_unit_creator || '').toLowerCase();
+      const channel = isGrapari ? 'GraPARI' : (klas.includes('care') ? 'E-Care' : 'Call Center');
+      const area = isGrapari ? (String(r.area || '').trim() || info?.area || '') : '';
+      const region = isGrapari ? (String(r.region || '').trim() || info?.region || '') : (info?.region || '');
+      const unit = String(r.unit_name_creator || '').trim() || info?.unit || '';
+      const category = String(r.kategori_bad_tiket || '').trim() || 'Lainnya';
+      const symptom = String(r.kip_symptomp || '').trim();
+      const src = String(r.source_bad_ticket || '').toLowerCase();
+      const service = src.includes('mobile') ? 'Mobile' : 'Fixed';
+
+      const btKey = `${month}|${channel}|${area}|${region}|${unit}|${category}|${symptom}|${service}`;
+      let btEntry = btMap.get(btKey);
+      if (!btEntry) {
+        btEntry = { month, channel, area, region, unit, site: '', category, symptom, service, count: 0 };
+        btMap.set(btKey, btEntry);
+      }
+      btEntry.count += 1;
+
+      if (agent) {
+        const trainDate = agentFirstTrainingDate.get(agent);
+        const matched = Boolean(trainDate);
+        const createMonth = String(r.create_date || '').slice(0, 7);
+        const after = matched && createMonth ? createMonth > trainDate.slice(0, 7) : false;
+        const agKey = `${month}|${channel}|${area}|${region}|${unit}|${agent}|${service}|${after}`;
+        let agEntry = btAgentMap.get(agKey);
+        if (!agEntry) {
+          agEntry = {
+            month, channel, area, region, unit, site: '',
+            agent, name: info?.name || '', matched, after, service, count: 0
+          };
+          btAgentMap.set(agKey, agEntry);
+        }
+        agEntry.count += 1;
+      }
+    }
+  }
+
+  return {
+    ...(fallbackLearning || {}),
+    training,
+    hardSkill,
+    badTickets: [...btMap.values()],
+    badTicketAgents: [...btAgentMap.values()],
+    hasTraining: training.length > 0,
+    hasTryout: Boolean(fallbackLearning?.tryout?.length)
+  };
+}
+
+export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch } = {}) {
+  const now = Date.now();
+  if (CACHE.ask && CACHE.learning && now - CACHE.ts < CACHE_TTL_MS) {
+    return { ask: CACHE.ask, learning: CACHE.learning };
+  }
+
+  const askSelect = 'periode_date,nik_siad,employee_name,job,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool';
+  const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
+  const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
+  const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
+
+  const [askRows, trOnline, trOffline, btGrapari, btNonGrapari] = await Promise.all([
+    fetchAllRows(cfg, 'ask_employees', askSelect, fetcher),
+    fetchAllRows(cfg, 'training_online', trSelect, fetcher),
+    fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
+    fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
+    fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher)
+  ]);
+
+  const { ask, roster } = buildAskSummaryAndPlacements(askRows, fallbackAsk);
+  const learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning);
+
+  CACHE.ask = ask;
+  CACHE.learning = learning;
+  CACHE.ts = Date.now();
+  return { ask, learning };
+}

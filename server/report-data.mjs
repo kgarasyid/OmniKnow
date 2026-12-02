@@ -4,8 +4,11 @@ import {localLearningReport} from '../scripts/local-learning.mjs';
 import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
+import {getSupabaseConfig, getSupabaseDatasets} from './supabase-data.mjs';
+
 const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
+
 export async function reportData(request,{root=new URL('../deployment-data/',import.meta.url)}={}) {
  const url=new URL(request.url),path=url.pathname;
  if(!reportPaths.has(path)&&path!=='/local-hard-skill-documentation.png')return null;
@@ -22,12 +25,14 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   if(path==='/api/local-grapari')data=await read('grapari-units');
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
-   const ask=await read('ask');
+   const cfg=getSupabaseConfig();
+   const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).ask:await read('ask');
    data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
-   const learning=await read('learning');
+   const cfg=getSupabaseConfig();
+   const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');
    data=path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams);
   }
   return data==null?Response.json({error:'Invalid report scope'},{status:400,headers}):new Response(request.method==='HEAD'?null:JSON.stringify(data),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
- }catch{return Response.json({error:'Reporting snapshot unavailable'},{status:503,headers})}
+ }catch(err){console.error('reportData error:',err);return Response.json({error:'Reporting snapshot unavailable'},{status:503,headers})}
 }

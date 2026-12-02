@@ -1,3 +1,4 @@
+import { invalidateReportCache } from './supabase-data.mjs';
 const TABLES = {
   ask_employees: { pk: 'id', searchCols: ['nik_siad', 'employee_name', 'unit_name', 'regional', 'area'] },
   training_online: { pk: 'id', searchCols: ['nik_siad', 'nama', 'area', 'fungsi_kerja'] },
@@ -158,6 +159,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
       signal: AbortSignal.timeout(30000)
     });
     if (!insRes.ok) return json({ error: `Gagal insert batch ${batchIndex + 1}: ${await insRes.text()}` }, insRes.status);
+    invalidateReportCache();
     return json({ ok: true, inserted: rows.length, batchIndex });
   }
 
@@ -178,6 +180,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
         signal: AbortSignal.timeout(15000)
       });
       if (!res.ok) return json({ error: await res.text() }, res.status);
+      invalidateReportCache();
       return json({ ok: true, row: (await res.json())[0] || null });
     }
 
@@ -188,6 +191,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
         signal: AbortSignal.timeout(15000)
       });
       if (!res.ok) return json({ error: await res.text() }, res.status);
+      invalidateReportCache();
       return json({ ok: true });
     }
 
