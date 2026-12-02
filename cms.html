@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OmniKnow · CMS Training &amp; ASK Data</title>
+  <link rel="stylesheet" href="/cms.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <span class="brand-badge">OmniKnow CMS</span>
+        <h1>Manajemen Data Training, ASK &amp; Bad Ticket</h1>
+      </div>
+      <div class="topbar-actions">
+        <a href="/" class="btn btn-ghost">← Kembali ke Dashboard</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="statusBanner" class="banner banner-info">Memeriksa koneksi Supabase...</section>
+
+    <nav class="tabs" id="tableTabs" aria-label="Pilih Tabel"></nav>
+    <section id="monthsBar" class="months-bar hidden"></section>
+
+    <section class="card upload-card">
+      <div class="card-head">
+        <div>
+          <h2 id="activeTableTitle">ask_employees</h2>
+          <p id="activeTableDesc" class="muted">Upload file .xlsx atau .csv untuk memperbarui data di Supabase.</p>
+        </div>
+        <div class="mode-wrap">
+          <label for="uploadMode">Mode Upload:</label>
+          <select id="uploadMode">
+            <option value="replace_period">Replace per Bulan (Anti Double-Insert)</option>
+            <option value="replace">Replace All (Timpa Semua)</option>
+            <option value="upsert">Upsert (Update/Insert by PK)</option>
+            <option value="append">Append (Tambah di Bawah)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="upload-row">
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" class="file-input">
+        <div id="sheetPickerWrap" class="sheet-picker hidden">
+          <label for="sheetSelect">Sheet Excel:</label>
+          <select id="sheetSelect"></select>
+        </div>
+        <button id="uploadBtn" class="btn btn-primary" disabled>Upload ke Supabase</button>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        <span id="progressText" class="muted">0%</span>
+      </div>
+
+      <div id="previewWrap" class="preview-wrap hidden">
+        <div class="preview-meta" id="previewMeta"></div>
+        <div class="table-scroll">
+          <table id="previewTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card data-card">
+      <div class="card-head">
+        <h2>Isi Tabel Saat Ini</h2>
+        <div class="search-wrap">
+          <input type="search" id="searchInput" placeholder="Cari NIK, Nama, Ticket ID, Unit...">
+          <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table id="dataTable"></table>
+      </div>
+
+      <div class="pagination">
+        <button id="prevPage" class="btn btn-ghost" disabled>← Sebelumnya</button>
+        <span id="pageInfo" class="muted">Halaman 1</span>
+        <button id="nextPage" class="btn btn-ghost" disabled>Berikutnya →</button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="editModal" class="modal">
+    <form method="dialog" id="editForm" class="modal-box">
+      <div class="modal-head">
+        <h3>Edit Baris</h3>
+        <button type="button" id="closeModal" class="btn btn-ghost">✕</button>
+      </div>
+      <div id="editFields" class="edit-fields"></div>
+      <div class="modal-actions">
+        <button type="button" id="saveEditBtn" class="btn btn-primary">Simpan Perubahan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/cms.js" type="module"></script>
+</body>
+</html>

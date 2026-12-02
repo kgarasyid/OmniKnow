@@ -9,6 +9,7 @@ import { hardSkillReport } from './hard-skill-report.mjs';
 import { askUnitDetails, localAskDrilldown } from './local-ask-drilldown.mjs';
 import { askFourMonthRanking } from './ask-four-month-ranking.mjs';
 import { trainingResults } from '../server/training-results.mjs';
+import { handleCmsRequest } from '../server/cms.mjs';
 
 const args = process.argv.slice(2);
 const isPreview = args.includes('--dist');
@@ -76,7 +77,7 @@ const server = createServer(async (request, response) => {
     const result = await handleSurveyRequest(new Request(`http://127.0.0.1:${port}/api/survey-feed`, {method:'POST',headers:request.headers,body}));
     response.writeHead(result.status,Object.fromEntries(result.headers));return response.end(await result.text());
   }
-  if (!['GET', 'HEAD'].includes(request.method)) {
+  if (!['GET', 'HEAD'].includes(request.method) && !String(request.url || '').startsWith('/api/cms/')) {
     response.writeHead(405, { Allow: 'GET, HEAD' });
     return response.end('Method not allowed');
   }
@@ -88,6 +89,16 @@ const server = createServer(async (request, response) => {
     return response.end('Bad request');
   }
   const path = url.pathname;
+  if (path.startsWith('/api/cms/')) {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const body = chunks.length ? Buffer.concat(chunks) : undefined;
+    const req = new Request(url, { method: request.method, headers: request.headers, body: ['GET','HEAD'].includes(request.method) ? undefined : body });
+    const res = await handleCmsRequest(req);
+    const out = Buffer.from(await res.arrayBuffer());
+    response.writeHead(res.status, { ...Object.fromEntries(res.headers.entries()), 'Content-Length': out.length });
+    return response.end(request.method === 'HEAD' ? undefined : out);
+  }
   if (path === '/api/training-results') {
     const demoResults = [
       {synthetic:true,name:'Demo Agent Alpha',score:92,result:'Pass',submittedAt:'2026-11-26T02:00:00Z'},
@@ -164,12 +175,18 @@ const server = createServer(async (request, response) => {
   assets['/manrope-OFL.txt'] = 'text/plain; charset=utf-8';
   assets['/dashboard-hard-skill.js'] = 'text/javascript; charset=utf-8';
   assets['/training-results.html'] = 'text/html; charset=utf-8';
+  assets['/cms.html'] = 'text/html; charset=utf-8';
+  assets['/cms.js'] = 'text/javascript; charset=utf-8';
+  assets['/cms.css'] = 'text/css; charset=utf-8';
+  if (path === '/cms') assets['/cms'] = 'text/html; charset=utf-8';
   if (path !== '/' && path !== '/index.html' && !assets[path]) {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return response.end('Not found');
   }
   try {
-    const served = await readFile(assets[path] ? new URL('.' + path, new URL(isPreview ? '../dist/' : '../', import.meta.url)) : entry);
+    const resolvedPath = path === '/cms' ? '/cms.html' : path;
+  if (path === '/cms') assets['/cms'] = 'text/html; charset=utf-8';
+  const served = await readFile(assets[resolvedPath] ? new URL('.' + resolvedPath, new URL(isPreview ? '../dist/' : '../', import.meta.url)) : entry);
     response.writeHead(200, {
       'Content-Type': assets[path] || 'text/html; charset=utf-8',
       'Content-Length': served.length,
