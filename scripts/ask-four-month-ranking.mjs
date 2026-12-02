@@ -1,6 +1,8 @@
 const months=['2026-07','2026-08','2026-09','2026-10'];
 const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
+const dashboardExcludedJobs=new Set(['agent','cs sar']);
+const isDashboardEligible=row=>!dashboardExcludedJobs.has(norm(row.job));
 const site=(channel,area,region,unit)=>{
  if(channel==='GraPARI')return area||'Area belum tercatat';
  const location=norm(`${region} ${unit}`);
@@ -40,8 +42,10 @@ export function askFourMonthRanking(data,query) {
  const inChannel=row=>!channel||row.channel===channel;
  const inArea=row=>!areaSite||row.areaSite===areaSite;
  const inUnit=row=>!unit||row.unit===unit;
- const options={areas:[...new Set(all.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),units:[...new Set(all.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),jobs:[...new Set(all.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)};
- const cohort=all.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job));
+ const exportAll=query.get('export')==='all';
+ const displayRows=exportAll?all:all.filter(isDashboardEligible);
+ const options={areas:[...new Set(displayRows.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),jobs:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)};
+ const cohort=displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job));
  const rows=cohort.filter(row=>!search||norm(row.name).includes(search)||norm(row.id).includes(search));
  const matchingIds=new Set(rows.map(row=>row.id));
  const lastMonth=months[months.length-1];
@@ -59,7 +63,6 @@ export function askFourMonthRanking(data,query) {
  const fullList=status==='inactive'?fullIncomplete:fullComplete;
  const globalNumbers=new Map(fullList.map((row,index)=>[row.id,index+1]));
  const ranked=status==='inactive'?incomplete:complete;
- const exportAll=query.get('export')==='all';
  const size=100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
  const visible=exportAll?ranked:ranked.slice(start,end);
  return {available:true,months,status,total:ranked.length,complete:complete.length,incomplete:incomplete.length,page:exportAll?1:page,pages:Math.max(1,Math.ceil(ranked.length/size)),start:exportAll?(ranked.length?1:0):start+1,end:exportAll?ranked.length:end,options,rows:visible.map(row=>({...row,average:status==='inactive'?null:row.average,no:globalNumbers.get(row.id)??null,rank:ranks.get(row.id)??null}))};
