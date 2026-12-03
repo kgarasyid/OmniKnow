@@ -1294,7 +1294,7 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
  </article>`;
 }
 
-function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth}) {
+function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth,comparisonPeriod}) {
  const groups = new Map();
  for (const [key,metrics] of rows) {
   if (!metrics.total) continue;
@@ -1308,8 +1308,8 @@ function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPer
  const number = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const rate = (value,total)=>100*value/total;
  const count = total=>number.format(total);
- const monthName = key=>dashboardShortMonth(key);
- const comparisonLabel = multiMonth ? null : dashboardCompareMonths(currentMonth,priorMonth);
+ const monthName = key=>/^\d{4}-\d{2}$/.test(key) ? dashboardShortMonth(key) : key;
+ const comparisonLabel = multiMonth ? null : (comparisonPeriod || dashboardCompareMonths(currentMonth,priorMonth));
  const measure = (label,percent,amount)=>`<span><span class="canvas-ask-pass-status">${label}</span>
   <strong>${number.format(percent)}%</strong> <span class="canvas-ask-pass-count">(${count(amount)} CSR)</span></span>`;
  const passBar = (metrics,index,label,fullLabel)=>{
@@ -1615,15 +1615,60 @@ function ctpExecutiveDashboard(agents, trial=false) {
  const iso = (year,month,day)=>new Date(Date.UTC(year,month,day)).toISOString().slice(0,10);
  const fullMonth = reportFrom.endsWith('-01') && reportTo===iso(year,month,0);
  const priorMonth = iso(year,month-2,1);
+ const quarter = trial && dashboardTrialWindow==='quarter';
  const ytd = trial && dashboardTrialWindow==='ytd';
- const range = trial && !ytd && reportFrom.slice(0,7)!==reportMonth;
- const multiMonth = ytd || range;
+ const range = trial && !ytd && !quarter && reportFrom.slice(0,7)!==reportMonth;
+ const multiMonth = ytd || range || quarter;
+ const noComparison = ytd || range;
+ const currentQ = Math.ceil(month/3);
+ const prevQ = currentQ===1 ? 4 : currentQ-1;
+ const prevQYear = currentQ===1 ? year-1 : year;
+ const prevQFirstMonth = (prevQ-1)*3+1;
+ const prevQMonthKeys = quarter ? Array.from({length:3},(_,i)=>iso(prevQYear,prevQFirstMonth-1+i,1).slice(0,7)) : [];
+ const prevQFrom = quarter ? prevQMonthKeys[0]+'-01' : '';
+ const prevQTo = quarter ? iso(prevQYear,prevQFirstMonth+2,0) : '';
+ const currentQuarterLabel = `Q${currentQ} ${year}`;
+ const previousQuarterLabel = `Q${prevQ} ${prevQYear}`;
+ const aggregateAskSnapshots = snapshots => {
+  const agg = {groups:{},areas:Object.create(null),passLocations:new Map(),parameters:{},tryout:{count:0,sum:0,high:0,mid:0,low:0}};
+  let latestWithCsr = null, latestWithTalent = null;
+  for (const data of snapshots) {
+   if (!data) continue;
+   if (data.csrCounts!=null) latestWithCsr = data;
+   if (data.talentPool || data.quadrants) latestWithTalent = data;
+   for (const key of Object.keys(agg.tryout)) agg.tryout[key] += data?.tryout?.[key] || 0;
+   addDashboardAskParameters(agg.parameters,data?.parameters);
+   for (const [key,group] of Object.entries(data?.groups || {})) {
+    addDashboardAskMetrics(agg.groups[key] ||= emptyDashboardAskMetrics(),group);
+   }
+   for (const [name,metrics] of Object.entries(data?.areas || {})) {
+    addDashboardAskMetrics(agg.areas[name] ||= emptyDashboardAskMetrics(),metrics);
+   }
+   for (const [key,metrics] of data?.passLocations || []) {
+    if (!agg.passLocations.has(key)) agg.passLocations.set(key,emptyDashboardAskMetrics());
+    const total = agg.passLocations.get(key);
+    addDashboardAskMetrics(total,metrics);
+    for (const name of metrics.regions || []) (total.regions ||= new Set()).add(name);
+    const segments = total.segments ||= {};
+    for (const [segment,group] of Object.entries(metrics.segments || {})) {
+     addDashboardAskMetrics(segments[segment] ||= emptyDashboardAskMetrics(),group);
+    }
+   }
+  }
+  agg.csrCounts = latestWithCsr?.csrCounts || null;
+  agg.talentPool = latestWithTalent?.talentPool || null;
+  agg.quadrants = latestWithTalent?.quadrants || null;
+  return agg;
+ };
  const lastAsk = trial || fullMonth ? dashboardAskSnapshot(localAskReport?.[reportMonth]) : null;
- const previousAsk = trial || fullMonth ? dashboardAskSnapshot(localAskReport?.[priorMonth.slice(0,7)]) : null;
- const priorLabel = new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
+ const priorQuarterSnapshots = quarter ? prevQMonthKeys.map(key=>dashboardAskSnapshot(localAskReport?.[key])).filter(Boolean) : [];
+ const previousAsk = quarter ? (priorQuarterSnapshots.length ? aggregateAskSnapshots(priorQuarterSnapshots) : null)
+  : (trial || fullMonth ? dashboardAskSnapshot(localAskReport?.[priorMonth.slice(0,7)]) : null);
+ const priorLabel = quarter ? previousQuarterLabel : new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
   .format(new Date(priorMonth+'T00:00:00Z'));
- const comparisonPeriod = dashboardCompareMonths(reportMonth,priorMonth.slice(0,7));
- const priorShort = dashboardShortComparison(priorMonth.slice(0,7));
+ const comparisonPeriod = quarter ? `Comparison Period: ${currentQuarterLabel} vs ${previousQuarterLabel} (QoQ)`
+  : dashboardCompareMonths(reportMonth,priorMonth.slice(0,7));
+ const priorShort = quarter ? `vs ${previousQuarterLabel}` : dashboardShortComparison(priorMonth.slice(0,7));
  const monthLabel = key=>new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
   .format(new Date(key+'-01T00:00:00Z'));
  const [hard,soft,acs,bad,tryout] = DASH_PROGRAMS;
@@ -1663,7 +1708,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
   : 'Belum ada pasangan tes reguler dalam cakupan ini.');
  const askRates = (high,total)=>high.map(value=>total ? 100*value/total : null);
  const locationLabel = dashboardLocationLabel();
- const [firstYear,firstMonth] = (ytd ? `${year}-01` : range ? reportFrom.slice(0,7) : reportMonth).split('-').map(Number);
+ const [firstYear,firstMonth] = (ytd ? `${year}-01` : range||quarter ? reportFrom.slice(0,7) : reportMonth).split('-').map(Number);
  const trialMonths = trial ? Array.from({length:(year-firstYear)*12+month-firstMonth+1},(_,index)=>{
   const key = iso(firstYear,firstMonth-1+index,1).slice(0,7);
   return {key,data:key===reportMonth && !ytd ? lastAsk : dashboardAskSnapshot(localAskReport?.[key],ytd)};
@@ -1699,29 +1744,8 @@ function ctpExecutiveDashboard(agents, trial=false) {
     : `Data Talent Pool belum tersedia untuk cakupan ${monthLabel(reportMonth)}.`,
   },
  );
- const workbook = trial ? {groups:{},areas:Object.create(null),passLocations:new Map(),parameters:{}} : fullMonth && locationLabel==='Nasional' &&
-  category==='All Categories' && !q ? localAskReport?.[reportMonth] : null;
- if (trial) {
-  for (const {data} of trialMonths) {
-   addDashboardAskParameters(workbook.parameters,data?.parameters);
-   for (const [key,group] of Object.entries(data?.groups || {})) {
-    addDashboardAskMetrics(workbook.groups[key] ||= emptyDashboardAskMetrics(),group);
-   }
-   for (const [name,metrics] of Object.entries(data?.areas || {})) {
-    addDashboardAskMetrics(workbook.areas[name] ||= emptyDashboardAskMetrics(),metrics);
-   }
-   for (const [key,metrics] of data?.passLocations || []) {
-    if (!workbook.passLocations.has(key)) workbook.passLocations.set(key,emptyDashboardAskMetrics());
-    const total = workbook.passLocations.get(key);
-    addDashboardAskMetrics(total,metrics);
-    for (const name of metrics.regions || []) (total.regions ||= new Set()).add(name);
-    const segments = total.segments ||= {};
-    for (const [segment,group] of Object.entries(metrics.segments || {})) {
-     addDashboardAskMetrics(segments[segment] ||= emptyDashboardAskMetrics(),group);
-    }
-   }
-  }
- }
+ const workbook = trial ? aggregateAskSnapshots(trialMonths.map(({data})=>data))
+  : fullMonth && locationLabel==='Nasional' && category==='All Categories' && !q ? localAskReport?.[reportMonth] : null;
  const workbookTotals = workbook ? dashboardAskTotals(Object.values(workbook.groups)) : null;
  const rosterAsk = workbook ? null : askStats(agents);
  const covered = workbookTotals ? workbookTotals.total : rosterAsk.n;
@@ -1824,14 +1848,14 @@ function ctpExecutiveDashboard(agents, trial=false) {
  const siteColors = ctp==='E-Care'
   ? ['var(--canvas-ecare-blue)','#60a5fa']
   : ['var(--canvas-contact-center-green)','#52b788'];
- const csrMom = !multiMonth && Number.isFinite(difference)
+ const csrMom = !noComparison && Number.isFinite(difference)
   ? `<p class="canvas-csr-pie-mom"><b class="ak-delta ${tone}" aria-label="${direction} ${fmt(Math.abs(difference),'CSR')}">${symbol} ${fmt(Math.abs(difference),'CSR')}</b> ${el(priorShort)}</p>` : '';
  const csrBreakdown = singleCsrChannel ? (siteEntries.length
   ? `${dashboardCsrPie(siteEntries.map(([label,value],index)=>({label,value,color:siteColors[index % siteColors.length]})))}${csrMom}`
   : `<div class="canvas-csr-count">
   <dl>
-   <div><dt>${multiMonth?'Posisi terakhir':el(monthLabel(reportMonth))}</dt><dd>${csrAmount(total)}</dd></div>
-   ${multiMonth?'':`<div><dt>${el(priorLabel)}</dt><dd>${csrAmount(prior)}</dd></div>`}
+   <div><dt>${quarter?el(currentQuarterLabel):multiMonth?'Posisi terakhir':el(monthLabel(reportMonth))}</dt><dd>${csrAmount(total)}</dd></div>
+   ${noComparison?'':`<div><dt>${el(priorLabel)}</dt><dd>${csrAmount(prior)}</dd></div>`}
   </dl>
   ${csrMom}
  </div>`) : dashboardCsrPie(csrGroups);
@@ -1882,25 +1906,25 @@ function ctpExecutiveDashboard(agents, trial=false) {
   const detailsButton = (id,label)=>`<button type="button" class="canvas-link" data-canvas-dialog="${id}" aria-haspopup="dialog">${label}</button>`;
   const averageAsk = dashboardAskAverage(workbookTotals);
   const priorAsk = dashboardAskAverage(previous);
-  const priorTraining = multiMonth ? null : withPreviousPeriod(()=>{
-   reportFrom = priorMonth;
-   reportTo = iso(year,month-1,0);
+  const priorTraining = noComparison ? null : withPreviousPeriod(()=>{
+   reportFrom = quarter ? prevQFrom : priorMonth;
+   reportTo = quarter ? prevQTo : iso(year,month-1,0);
    const priorAgents = filtered();
    const priorPrograms = Object.fromEntries(DASH_PROGRAMS.map(key=>[key,dashboardProgramRows(priorAgents,key)]));
    const ids = new Set(Object.values(priorPrograms).flat().map(row=>row.agent_id));
    return {programs:priorPrograms,pairs:regularTrainingTestPairs(state.agents.filter(agent=>ids.has(agent.id)))};
   });
   const mom = (value,previous,unit='',options)=>{
-   if (multiMonth || !Number.isFinite(value)) return '';
+   if (noComparison || !Number.isFinite(value)) return '';
    const movement = dashboardMoMChange(value,previous,options);
    if (!movement) return '<span class="canvas-kpi-mom">Pembanding belum tersedia</span>';
    const change = fmt(movement.amount,unit);
    return `<span class="canvas-kpi-mom" title="${el(priorLabel)} · ${fmt(previous)}"><b class="dashboard-mom-value ${movement.tone}" aria-label="${movement.direction} ${change}">${movement.symbol} ${change}</b><span>${el(priorShort)}</span></span>`;
   };
-  const datedComparison = (current,previous,unit='')=>!multiMonth && Number.isFinite(current) && Number.isFinite(previous)
+  const datedComparison = (current,previous,unit='')=>!noComparison && Number.isFinite(current) && Number.isFinite(previous)
    ? `<p>Pembanding ${priorLabel} · ${fmt(previous,unit)}</p>` : '';
   const momColor = (value,prior,options)=>{
-   const movement = multiMonth ? null : dashboardMoMChange(value,prior,options);
+   const movement = noComparison ? null : dashboardMoMChange(value,prior,options);
    return movement?.tone ? ` dashboard-mom-value ${movement.tone}` : '';
   };
   const headline = (value,unit='',prior,options)=>Number.isFinite(value)
@@ -1916,7 +1940,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
   const testGain = (pre,post)=> (Math.round(post*10)-Math.round(pre*10))/10;
   const pairedGain = Number.isFinite(pairedPre) && Number.isFinite(pairedPost) ? testGain(pairedPre,pairedPost) : null;
   const pairedCountNote = pairCount ? `${number.format(pairCount)} pasangan tes` : '';
-  const pairedComparisons = multiMonth || pairedGain==null ? '' : `<p>Pembanding ${priorLabel}</p><dl class="canvas-kpi-test-comparisons">${[
+  const pairedComparisons = noComparison || pairedGain==null ? '' : `<p>Pembanding ${priorLabel}</p><dl class="canvas-kpi-test-comparisons">${[
    ['Pre-test','pre','pairPre'],['Post-test','post','pairPost'],
   ].map(([label,key,summaryKey])=>{
    const previous = trainingLocal ? learning?.priorTraining?.[summaryKey] : average(priorTraining?.pairs || [],key);
@@ -1979,7 +2003,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
   const mapDistribution = selectedMapUnit ? `<section class="canvas-map-distribution canvas-ask-overview" aria-labelledby="dashboard-map-distribution-title">
    <header class="canvas-map-distribution-head">
     <h2 id="dashboard-map-distribution-title" tabindex="-1">Distribusi ASK · ${el(selectedMapUnit[4])}</h2>
-    <p>${[...selectedMapUnit.slice(0,3),multiMonth?askPeriod:comparisonPeriod].filter(Boolean).map(el).join(' · ')}</p>
+    <p>${[...selectedMapUnit.slice(0,3),noComparison?askPeriod:comparisonPeriod].filter(Boolean).map(el).join(' · ')}</p>
    </header>
    <div class="canvas-map-distribution-body">
     <dl class="canvas-map-metrics">
@@ -1989,12 +2013,12 @@ function ctpExecutiveDashboard(agents, trial=false) {
       ${mom(averageAsk,priorAsk,'pts')}</div>
      <div><dt>${multiMonth?'Penilaian CSR':'CSR dinilai'}</dt><dd>${number.format(covered)}</dd></div>
     </dl>
-    ${dashboardAskOverviewDistribution(talentPool,previousAsk?.talentPool,{multiMonth,comparisonPeriod,priorShort,distributionPeriod,panelClass:'canvas-map-score-distribution'})}
+    ${dashboardAskOverviewDistribution(talentPool,previousAsk?.talentPool,{multiMonth:noComparison,comparisonPeriod,priorShort,distributionPeriod,panelClass:'canvas-map-score-distribution'})}
    </div>
   </section>`:'';
   const analysisScale = (suffix='')=>`<div class="canvas-analysis-scale" aria-hidden="true"><span>0${suffix}</span><span>50${suffix}</span><span>100${suffix}</span></div>`;
   const nationalAsk = ctp==='All CTPs' && locationLabel==='Nasional';
-  const priorSummaryAsk = !multiMonth
+  const priorSummaryAsk = !noComparison
    ? dashboardAskTotals(Object.values(previousAsk?.groups || {})) : null;
   const csrOverview = `<article class="canvas-panel canvas-ctp"><header><h3>${el(csrTitle)}</h3>${detailsButton('canvas-ctp-detail',singleCsrChannel?'Rincian CSR':'Rincian CTP')}</header>
     <p>${el(singleCsrChannel&&!multiMonth?'CSR unik · Perbandingan bulanan':csrNote)}</p>
@@ -2023,11 +2047,11 @@ function ctpExecutiveDashboard(agents, trial=false) {
     }).join('')}</ul>`:'<p>Data belum tersedia</p>'}
    </article>`;
   const segmentDetails = `${dashboardAskSegmentPass(workbook.groups,{
-   dimensions,period:askPeriod,multiMonth,locations:workbook.passLocations,national:nationalAsk,
+   dimensions,period:askPeriod,multiMonth:noComparison,locations:workbook.passLocations,national:nationalAsk,
    previousGroups:previousAsk?.groups,priorPeriod:priorLabel,priorShort,comparisonPeriod,
   })}
   ${dashboardAskPassDetails(workbook.passLocations,previousAsk?.passLocations,{
-   dimensions,scope:locationLabel,period:askPeriod,priorPeriod:priorLabel,multiMonth,currentMonth:reportMonth,priorMonth:priorMonth.slice(0,7),
+   dimensions,scope:locationLabel,period:askPeriod,priorPeriod:priorLabel,multiMonth:noComparison,currentMonth:quarter?currentQuarterLabel:reportMonth,priorMonth:quarter?previousQuarterLabel:priorMonth.slice(0,7),comparisonPeriod,
   })}`;
   const {report:askReport,executive:executiveSummaryPanel} = dashboardAskReport({
    scope:locationLabel,
@@ -2053,7 +2077,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
    segmentDetails,
    channelTrend,
    quadrants:dashboardAskQuadrants(latest?.quadrants,previousAsk?.quadrants,{
-    scope:detailScope,comparisonPeriod,priorPeriod:priorLabel,priorShort,ytd,multiMonth,dimensions,bySegment:latest?.quadrantSegments,
+    scope:detailScope,comparisonPeriod,priorPeriod:priorLabel,priorShort,ytd,multiMonth:noComparison,dimensions,bySegment:latest?.quadrantSegments,
    }),
    ranking:`<section class="canvas-panel canvas-ask-rankings" aria-labelledby="canvas-ask-ranking-title">
     <div class="canvas-ask-section-heading"><h3 id="canvas-ask-ranking-title" tabindex="-1">${shortUnitRanking?'Peringkat ASK per Unit':`Top &amp; Bottom ${rankingLimit} ASK per ${rankingLevel}`}</h3>
@@ -2070,7 +2094,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
   const nationalMap = ctp==='All CTPs' && dashboardHasLocalMap() ? dashboardNationalMapPanel(csrMonth || reportMonth,askPeriod) : '';
   return `${nationalMap}${mapDistribution}${shortcuts}<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
    <section class="canvas-kpis" aria-label="KPI dashboard">
-    ${multiMonth?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
+    ${noComparison?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
     <div class="canvas-kpi-group is-core" role="group" aria-labelledby="canvas-kpi-core-title">
      <h2 class="canvas-kpi-group-title" id="canvas-kpi-core-title">CSR &amp; ASK</h2>
      <div class="canvas-kpi-group-cards">${kpis.slice(0,2).join('')}</div>
