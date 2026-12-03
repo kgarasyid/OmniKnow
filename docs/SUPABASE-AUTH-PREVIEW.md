@@ -14,7 +14,7 @@ This feature is implemented for the Vercel Preview deployment only. Keep `AUTH_M
 - Use the existing OmniKnow Supabase project (`xypuhvuthmtgvlpbnmtv`), or a separate Preview project if real records must be isolated. This code does not create or alter database tables or RLS policies.
 - In **Authentication → Sign In / Providers**, keep the Email provider enabled and disable **Allow new users to sign up**. Only administrators should create users through the Supabase dashboard. Do not give users the `service_role` key.
 - For the no-SMTP flow, use **Authentication → Users → Add user → Create new user**, set a strong unique password, and confirm the email as an explicit admin action after verifying that the address belongs to the intended person through an existing trusted channel. Share the initial password directly with that person through a trusted channel, never in Git or this chat. Password recovery emails will not work for non-team mailboxes without custom SMTP; an administrator must reset forgotten passwords manually.
-- Copy each created user's **User UID**, not an organization slug, project ref, email address, or API key. A single initial Admin UID may appear in both allowlists; add User UIDs later.
+- Copy each created user's **User UID**, not an organization slug, project ref, email address, or API key. Start with a User-only allowlist if no Admin has been approved. Once designated, an Admin UID must appear in both allowlists.
 - Use a Supabase **publishable key** for `SUPABASE_AUTH_KEY`. This is distinct from the existing server-only `SUPABASE_SERVICE_ROLE_KEY`. Never place the service-role key in browser code or in this Auth setting.
 
 ### Email-code option for later
@@ -35,7 +35,7 @@ Open the existing Vercel project `omniknow` → **Settings → Environment Varia
 | `SUPABASE_AUTH_KEY` | Project publishable key (`sb_publishable_...`) |
 | `AUTH_SESSION_SECRET` | Fresh random secret of at least 43 characters; generate at least 32 random bytes |
 | `AUTH_ALLOWED_USER_IDS` | Comma-separated Supabase Auth User UUIDs allowed to see the site |
-| `AUTH_ADMIN_USER_IDS` | Comma-separated subset of those UUIDs allowed to manage CMS |
+| `AUTH_ADMIN_USER_IDS` | Comma-separated subset of those UUIDs allowed to manage CMS; omit until an Admin is approved |
 
 The app checks the allowed IDs on every request; changing the Vercel variables needs a new Preview deployment to take effect. Rotate `AUTH_SESSION_SECRET` to invalidate all existing cookies. Sessions last one hour. `AUTH_ORIGIN` must match the hostname used to submit login forms; a different Preview deployment URL needs its own origin setting or a stable Preview alias. The existing Supabase service-role key remains server-only for CMS and report reads.
 

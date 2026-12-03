@@ -22,6 +22,8 @@ try {
   assert.throws(() => supabaseAuthConfig({ ...env, SUPABASE_AUTH_KEY: env.SUPABASE_SERVICE_ROLE_KEY }));
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_SESSION_SECRET: 'short' }));
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_LOGIN_METHOD: 'unknown' }));
+  const userOnlyConfig = supabaseAuthConfig({ ...env, AUTH_ADMIN_USER_IDS: '' });
+  assert.deepEqual(userOnlyConfig.admins, []);
 
   for (const path of ['/', '/dashboard-insights.js', '/api/local-ask-summary', '/cms', '/api/cms/status']) {
     const result = await gateway(request(path), { fetcher: () => { throw Error('Anonymous request reached data'); } });
@@ -51,6 +53,7 @@ try {
   assert.match(setCookie, /; Secure/);
   const userCookie = setCookie.split(';')[0];
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).role, 'user');
+  assert.equal(supabaseSession(request('/', { cookie: userCookie }), userOnlyConfig).role, 'user');
   assert.equal((await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) })).status, 200);
   for (const path of ['/cms', '/cms.html', '/api/cms/status', '/api/cms/rows?table=ask_employees']) {
     assert.equal((await gateway(request(path, { cookie: userCookie }), { fetcher: () => { throw Error('User reached CMS'); } })).status, 403, path);

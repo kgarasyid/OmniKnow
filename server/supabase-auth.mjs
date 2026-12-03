@@ -24,7 +24,7 @@ export function supabaseAuthConfig(env = process.env) {
   if (!/^https:\/\/[^/]+$/.test(url) || !key || key === env.SUPABASE_SERVICE_ROLE_KEY || key.startsWith('sb_secret_') || secret.length < 43 || !['otp','password'].includes(loginMethod) ||
       parsedOrigin.pathname !== '/' || parsedOrigin.search || parsedOrigin.hash || parsedOrigin.username || parsedOrigin.password ||
       !(parsedOrigin.protocol === 'https:' || (parsedOrigin.protocol === 'http:' && ['localhost','127.0.0.1'].includes(parsedOrigin.hostname) && env.VERCEL !== '1')) ||
-      !allowed.length || !admins.length || allowed.some(id => !guid.test(id)) || admins.some(id => !guid.test(id) || !allowed.includes(id)) ||
+      !allowed.length || allowed.some(id => !guid.test(id)) || admins.some(id => !guid.test(id) || !allowed.includes(id)) ||
       new Set(allowed).size !== allowed.length || new Set(admins).size !== admins.length) throw Error('AUTH_NOT_CONFIGURED');
   return { url, key, secret, origin: parsedOrigin.origin, secure: parsedOrigin.protocol === 'https:', allowed, admins, loginMethod };
 }
