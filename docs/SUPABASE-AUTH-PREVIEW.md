@@ -1,12 +1,12 @@
-# User/Admin login with Supabase Auth (Preview)
+# User/Admin login with Supabase Auth
 
-This feature is implemented for the Vercel Preview deployment only. Keep `AUTH_MODE` unset on Production. The existing public site is unchanged until a separate Production release. Use `AUTH_LOGIN_METHOD=password` while SMTP is unavailable; the email-code option remains available for later.
+This feature was tested on Vercel Preview and can be enabled on Production with environment-specific variables. Use `AUTH_LOGIN_METHOD=password` while SMTP is unavailable; the email-code option remains available for later.
 
 ## Flow
 
-1. An administrator manually creates an email user with a strong password and confirmed email in **Supabase → Authentication → Users**. Do not use the invitation option for this no-SMTP Preview flow.
-2. The administrator adds that user's immutable Supabase Auth UUID to the Preview allowlist. Add the UUID to the admin list only if that person should manage the CMS.
-3. The user opens the Preview URL and enters their email and password. There is no public registration form. Supabase Auth verifies the password; OmniKnow never stores it.
+1. An administrator manually creates an email user with a strong password and confirmed email in **Supabase → Authentication → Users**. Do not use the invitation option for this no-SMTP flow.
+2. The administrator adds that user's immutable Supabase Auth UUID to the allowlist for the intended Vercel environment. Add the UUID to the admin list only if that person should manage the CMS.
+3. The user opens the OmniKnow URL and enters their email and password. There is no public registration form. Supabase Auth verifies the password; OmniKnow never stores it.
 4. A User can view the dashboard and its report APIs. An Admin can also open `/cms` and use its API. All application pages and assets require a session. Logout clears the browser cookie.
 
 ## Supabase setup
@@ -22,31 +22,31 @@ This feature is implemented for the Vercel Preview deployment only. Keep `AUTH_M
 - Set `AUTH_LOGIN_METHOD=otp` once custom SMTP is configured and email delivery works. In **Authentication → Email Templates**, make the Magic Link template deliver `{{ .Token }}` as the one-time code. Supabase restricts template editing for new Free-tier projects using its default mail sender.
 - Supabase's default email sender is restricted to project team addresses and rate-limited. For email addresses outside the project team or any real rollout, configure custom SMTP in Supabase Auth first.
 
-## Vercel Preview variables
+## Vercel environment variables
 
-Open the existing Vercel project `omniknow` → **Settings → Environment Variables**. Scope these variables to **Preview** (preferably the `manda` branch). The secret key and session secret must use type **Secret**. The others can use **Config**. Set all variables before setting `AUTH_MODE=supabase`, since incomplete configuration denies all access with HTTP 503.
+Open the existing Vercel project `omniknow` → **Settings → Environment Variables**. Scope these variables to the intended environment: **Preview** for the `manda` branch or **Production** for `https://omniknow.vercel.app`. The key and session secret must use type **Secret**. The others can use **Config**. Set all variables before setting `AUTH_MODE=supabase`, since incomplete configuration denies all access with HTTP 503.
 
 | Variable | Value |
 | --- | --- |
 | `AUTH_MODE` | `supabase` |
-| `AUTH_LOGIN_METHOD` | `password` for Preview without SMTP; `otp` after SMTP and email templates are ready |
-| `AUTH_ORIGIN` | Exact HTTPS origin of the Preview URL that users will open, with no path or trailing slash |
+| `AUTH_LOGIN_METHOD` | `password` without SMTP; `otp` after SMTP and email templates are ready |
+| `AUTH_ORIGIN` | Exact HTTPS origin of the site users will open, with no path or trailing slash |
 | `SUPABASE_URL` | Existing project URL, `https://xypuhvuthmtgvlpbnmtv.supabase.co` |
 | `SUPABASE_AUTH_KEY` | Project publishable key (`sb_publishable_...`) |
 | `AUTH_SESSION_SECRET` | Fresh random secret of at least 43 characters; generate at least 32 random bytes |
 | `AUTH_ALLOWED_USER_IDS` | Comma-separated Supabase Auth User UUIDs allowed to see the site |
 | `AUTH_ADMIN_USER_IDS` | Comma-separated subset of those UUIDs allowed to manage CMS; omit until an Admin is approved |
 
-The app checks the allowed IDs on every request; changing the Vercel variables needs a new Preview deployment to take effect. Rotate `AUTH_SESSION_SECRET` to invalidate all existing cookies. Sessions last one hour. On Vercel Preview, login forms accept the exact origin of the deployment URL being visited, including its immutable deployment URL or stable branch alias. `AUTH_ORIGIN` remains the configured default origin. The existing Supabase service-role key remains server-only for CMS and report reads.
+The app checks the allowed IDs on every request; changing the Vercel variables needs a new deployment to take effect. Rotate `AUTH_SESSION_SECRET` to invalidate all existing cookies. Sessions last one hour. Login forms accept the exact origin of the deployment URL being visited, including its immutable Vercel URL or stable alias. `AUTH_ORIGIN` remains the configured default origin. The existing Supabase service-role key remains server-only for CMS and report reads.
 
-## Verify Preview
+## Verify the deployment
 
-Run `npm run test:supabase-auth`, `npm run test:auth`, `npm run test:cms-auth`, `npm run build`, and `npm run check` locally. Then redeploy Preview and check directly in a private browser window:
+Run `npm run test:supabase-auth`, `npm run test:auth`, `npm run test:cms-auth`, `npm run build`, and `npm run check` locally. Then deploy the intended environment and check directly in a private browser window:
 
 - Anonymous `/`, an asset URL, `/cms`, and report API return a login page or 401.
 - Listed User signs in with a password and opens dashboard but receives 403 for `/cms` and `/api/cms/status`.
 - Listed Admin opens dashboard and CMS; an unlisted user cannot enter even with a valid Supabase password.
-- Logout removes access; confirm the Production URL still behaves as before.
+- Logout removes access; for a Production rollout, confirm the main URL also requires login.
 
 The tests use fictional accounts and mocked Supabase responses. They cannot prove real-user access or Vercel routing. Supabase Auth protects the Vercel app only: the repository's `deployment-data/` snapshots are still publicly downloadable while the GitHub repository is public. Before treating Production data as private, remove public copies and change repository access as appropriate.
 
