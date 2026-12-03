@@ -1,8 +1,15 @@
 import {gateway} from '../server/gateway.mjs';
 export function gatewayOrigin(headers, configuredOrigin=process.env.AUTH_ORIGIN||'http://127.0.0.1:5173'){
- const host=String(headers.host||'').toLowerCase();
  const configured=new URL(configuredOrigin);
- if(process.env.AUTH_MODE==='supabase'&&process.env.VERCEL==='1'&&/^[a-z0-9-]+\.vercel\.app$/.test(host))return `https://${host}`;
+ const submitted=String(headers.origin||'');
+ if(submitted===configured.origin)return configured.origin;
+ if(process.env.AUTH_MODE==='supabase'&&process.env.VERCEL==='1'){
+  try{
+   const candidate=new URL(submitted);
+   const hosts=[headers.host,headers['x-forwarded-host'],process.env.VERCEL_URL].map(x=>String(x||'').toLowerCase());
+   if(candidate.protocol==='https:'&&candidate.origin===submitted&&/^[a-z0-9-]+\.vercel\.app$/.test(candidate.hostname)&&hosts.includes(candidate.host))return candidate.origin;
+  }catch{ /* Reject unrecognized origins in the route handler. */ }
+ }
  return configured.origin;
 }
 export default async function handler(req,res){
