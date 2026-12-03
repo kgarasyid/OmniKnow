@@ -83,8 +83,9 @@ try {
   process.env.AUTH_ALLOWED_USER_IDS = env.AUTH_ALLOWED_USER_IDS;
   process.env.AUTH_LOGIN_METHOD = 'password';
   process.env.VERCEL = '1';
-  assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app'}, origin), 'https://omniknow-new-preview.vercel.app');
-  assert.equal(gatewayOrigin({host:'other.example.test'}, origin), origin);
+  assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app',origin}, origin), origin);
+  assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app',origin:'https://omniknow-new-preview.vercel.app'}, origin), 'https://omniknow-new-preview.vercel.app');
+  assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app',origin:'https://other.example.test'}, origin), origin);
   delete process.env.VERCEL;
   const passwordLogin = await gateway(request('/auth/login'));
   assert.match(await passwordLogin.text(), /type="password"/);
