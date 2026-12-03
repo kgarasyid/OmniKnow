@@ -21,6 +21,7 @@ try {
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_ADMIN_USER_IDS: outsider }));
   assert.throws(() => supabaseAuthConfig({ ...env, SUPABASE_AUTH_KEY: env.SUPABASE_SERVICE_ROLE_KEY }));
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_SESSION_SECRET: 'short' }));
+  assert.throws(() => supabaseAuthConfig({ ...env, AUTH_LOGIN_METHOD: 'unknown' }));
 
   for (const path of ['/', '/dashboard-insights.js', '/api/local-ask-summary', '/cms', '/api/cms/status']) {
     const result = await gateway(request(path), { fetcher: () => { throw Error('Anonymous request reached data'); } });
@@ -76,6 +77,26 @@ try {
   process.env.AUTH_ALLOWED_USER_IDS = admin;
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()), null);
   process.env.AUTH_ALLOWED_USER_IDS = env.AUTH_ALLOWED_USER_IDS;
+  process.env.AUTH_LOGIN_METHOD = 'password';
+  const passwordLogin = await gateway(request('/auth/login'));
+  assert.match(await passwordLogin.text(), /type="password"/);
+  assert.equal((await gateway(request('/auth/request', { method: 'POST', body: { email: 'user@example.test' } }))).status, 404);
+  let passwordCall;
+  const passwordFetcher = async (url, options) => {
+    passwordCall = {url, body: JSON.parse(options.body)};
+    return Response.json({user:{id:user,email:'user@example.test'}});
+  };
+  const passwordResult = await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'fictional-test-password'}}), {fetcher:passwordFetcher});
+  assert.equal(passwordResult.status, 303);
+  assert.match(passwordCall.url, /\/auth\/v1\/token\?grant_type=password$/);
+  assert.deepEqual(passwordCall.body, {email:'user@example.test',password:'fictional-test-password'});
+  assert.equal(supabaseSession(request('/', {cookie:passwordResult.headers.get('set-cookie').split(';')[0]}), supabaseAuthConfig()).role, 'user');
+  assert.equal((await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'fictional-test-password'},requestOrigin:'https://other.example.test'}), {fetcher:passwordFetcher})).status, 403);
+  const badPassword = await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'wrong-password'}}), {fetcher:async()=>new Response(null,{status:400})});
+  assert.equal(badPassword.status, 403);
+  assert.equal(badPassword.headers.get('set-cookie'), null);
+  const outsiderPassword = await gateway(request('/auth/password', {method:'POST',body:{email:'outsider@example.test',password:'fictional-test-password'}}), {fetcher:async()=>Response.json({user:{id:outsider,email:'outsider@example.test'}})});
+  assert.equal(outsiderPassword.status, 403);
   process.env.SUPABASE_AUTH_KEY = '';
   assert.equal((await gateway(request('/'))).status, 503);
 } finally {
@@ -83,4 +104,4 @@ try {
   Object.assign(process.env, previous);
 }
 
-console.log('PASS: Supabase email OTP login, invite-only request, CSRF, session cookie, user/admin roles and CMS/API access checks.');
+console.log('PASS: Supabase email OTP and password login, CSRF, session cookie, user/admin roles and CMS/API access checks.');
