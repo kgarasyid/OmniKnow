@@ -1732,7 +1732,6 @@ function ctpExecutiveDashboard(agents, trial=false) {
  const monthsAvailable = trialMonths.filter(({data})=>Object.values(data?.groups || {}).some(group=>group.total)).length;
  const monthCoverage = `Data ${monthsAvailable}/${trialMonths.length} bulan`;
  const askCoverage = `${number.format(covered)} ${multiMonth?'penilaian CSR':'CSR dinilai'}${multiMonth?' · '+monthCoverage:''}`;
- const scoredTryout = programs[tryout].filter(row=>validAssessmentScore(row.score));
  const askTryout = (multiMonth ? trialMonths.map(({data})=>data) : [lastAsk]).reduce((total,snapshot)=>{
   for (const key of Object.keys(total)) total[key] += snapshot?.tryout?.[key] || 0;
   return total;
@@ -1747,16 +1746,8 @@ function ctpExecutiveDashboard(agents, trial=false) {
    return total;
   },{count:0,sum:0});
  const nationalTryoutAverage = nationalTryout.count ? nationalTryout.sum/nationalTryout.count : null;
- const tryoutAverage = useAskTryout ? askTryout.sum/askTryout.count
-  : tryoutLocal ? practice.score : average(scoredTryout,'score');
- const tryoutCoverage = (practice.coverage || []).map(coverage=>{
-  const [month,week] = coverage.split(' ');
-  return `${week} ${monthLabel(month)}`;
- }).join(', ');
- const tryoutNote = tryoutLocal ? loadingMessage || (practice.attempts
-  ? `${tryoutCoverage} · Susulan · ${number.format(practice.attempts)} percobaan terisi`
-  : 'Belum ada hasil Tryout lokal dalam cakupan ini.') : source(programs[tryout]);
- const askTryoutNote = `Workbook ASK · ${number.format(askTryout.count)} nilai TO`;
+ const tryoutAverage = useAskTryout ? askTryout.sum/askTryout.count : null;
+ const askTryoutNote = `Data ASK · ${number.format(askTryout.count)} nilai TO 1–3 dan iFest`;
  const card = (title,body,foot='')=>`<article class="dw-card ctp-kpi"><h3>${title}</h3>${body}${foot?'<p>'+foot+'</p>':''}</article>`;
  const values = items=>`<dl class="ctp-kpi-values">${items.map(([label,value,unit])=>
   `<div><dt>${label}</dt><dd>${fmt(value,unit)}</dd></div>`).join('')}</dl>`;
@@ -1771,10 +1762,8 @@ function ctpExecutiveDashboard(agents, trial=false) {
    `${askSource} · ${askCoverage} · High = skor minimal 80`),
   card('Training Hard Skill',values([['Peserta unik',programCount([hard]),'CSR']])+
    (trainingLocal?'':programDetail('Rincian training',2)),trainingLocal?trainingNote:source(programs[hard])),
-  card('Tryout',values([[useAskTryout?'Nilai TO terisi':tryoutLocal?'Percobaan terisi':'Peserta',
-   useAskTryout?askTryout.count:programCount([tryout]),useAskTryout||tryoutLocal?'':'peserta'],
-   [tryoutLocal&&!useAskTryout?'Rata-rata akurasi':'Rata-rata nilai',tryoutAverage,'/ 100']])+
-   (useAskTryout||tryoutLocal?'':programDetail('Rincian Tryout',4,tryout)),useAskTryout?askTryoutNote:tryoutNote),
+  card('Tryout',values([['Nilai TO terisi',askTryout.count,''],
+   ['Rata-rata nilai',tryoutAverage,'/ 100']]),askTryoutNote),
   card('Training Reguler',values([['Peserta unik',programCount([acs,bad]),'peserta'],['ACS Booster',programCount([acs]),'peserta'],['Bad Ticket',programCount([bad]),'peserta']])+
    (trainingLocal?'':programDetail('Rincian training reguler',3)),trainingLocal?trainingNote:source([...programs[acs],...programs[bad]])),
   card('Pre-test & Post-test Reguler',values([['Pre-test',pairAverage('pre'),'/ 100'],['Post-test',pairAverage('post'),'/ 100']]),pairNote),
@@ -1860,15 +1849,6 @@ function ctpExecutiveDashboard(agents, trial=false) {
       ? group.training.pairPre : average(group.pairs,'pre')],['Post-test',group=>trainingLocal
       ? group.training.pairPost : average(group.pairs,'post')]],'/ 100',100)
   : dashCard(testTitle,'Rata-rata nilai dari pasangan tes di aktivitas reguler yang sama.',`<p>${pairNote}</p>`);
- const tryoutDetail = practice.attempts ? dashCard('Tryout per level',
-  `${tryoutNote} · Nilai dari kolom Accuracy.`,dashTable(practice.levels.map(level=>({
-   Level:level.level,'Percobaan terisi':number.format(level.attempts),'Rata-rata akurasi':fmt(level.score,'/ 100'),
-  })),['Level','Percobaan terisi','Rata-rata akurasi'])+(practice.unmapped
-   ? `<p>${number.format(practice.unmapped)} percobaan belum terpetakan ke CTP.</p>` : ''))+
-  compare('Rata-rata akurasi Tryout per CTP','Percobaan terisi per CTP.',
-   learningGroups.filter(group=>group.tryout.attempts).map(group=>({
-    ...group,label:`${group.label} · ${number.format(group.tryout.attempts)} percobaan`,
-   })),[['Akurasi',group=>group.tryout.score]],'/ 100',100) : '';
  if (trial) {
   const trendChannels = Object.entries(LOCAL_ASK_CHANNELS).filter(([label])=>ctp==='All CTPs'||label===dashboardChannelLabel());
   const trendRows = trialMonths.map(({key,data})=>({
@@ -1907,9 +1887,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
    ? `<strong class="canvas-kpi-value${momColor(value,prior,options)}">${score.format(value)}${unit?` <small>${unit}</small>`:''}</strong>`
    : '<strong class="canvas-kpi-value is-unavailable">Data belum tersedia</strong>';
   const priorAskTryout = previousAsk?.tryout;
-  const priorTryoutAverage = useAskTryout ? (priorAskTryout?.count ? priorAskTryout.sum/priorAskTryout.count : null)
-   : tryoutLocal ? learning?.priorTryout?.score
-   : average((priorTraining?.programs[tryout] || []).filter(row=>validAssessmentScore(row.score)),'score');
+  const priorTryoutAverage = priorAskTryout?.count ? priorAskTryout.sum/priorAskTryout.count : null;
   const pairedPre = pairAverage('pre') ?? null;
   const pairedPost = pairAverage('post') ?? null;
   // Match the difference between the two one-decimal scores shown on the dashboard.
@@ -2108,7 +2086,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
    <dialog class="canvas-dialog" id="canvas-training-detail" aria-labelledby="canvas-training-title">
     <div class="canvas-dialog-top"><h3 id="canvas-training-title">Training &amp; Evaluasi</h3><form method="dialog"><button class="btn">Tutup</button></form></div>
     <div class="ctp-kpis">${cards.slice(2).join('')}</div>
-    <div class="dw-grid">${trainingChart}${testChart}${tryoutDetail}</div>
+    <div class="dw-grid">${trainingChart}${testChart}</div>
    </dialog>
   </section>`;
  }
@@ -2117,7 +2095,7 @@ function ctpExecutiveDashboard(agents, trial=false) {
   <div class="ctp-kpis">${cards.join('')}</div>
   <section class="ctp-comparisons" aria-label="Perbandingan antar CTP"><h3>Perbandingan antar CTP</h3>
    <div class="dw-grid">${csrChart}${askChart}${localAskReport ? dashCard('Distribusi skor ASK',distribution.subtitle,distribution.body) : ''}
-    ${trainingChart}${testChart}${tryoutDetail}</div>
+    ${trainingChart}${testChart}</div>
   </section>
  </section>`;
 }

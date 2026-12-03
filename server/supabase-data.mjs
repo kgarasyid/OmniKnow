@@ -386,10 +386,13 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
     ...(fallbackLearning || {}),
     training,
     hardSkill,
+    // Monthly TO 1–3 and iFest scores come from ASK. The older weekly
+    // attempt/level snapshot cannot be inferred from those four scores.
+    tryout: [],
     badTickets: [...btMap.values()],
     badTicketAgents: [...btAgentMap.values()],
     hasTraining: training.length > 0,
-    hasTryout: Boolean(fallbackLearning?.tryout?.length)
+    hasTryout: false
   };
 }
 

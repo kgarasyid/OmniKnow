@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { reportData } from '../server/report-data.mjs';
+import { getSupabaseDatasets, invalidateReportCache } from '../server/supabase-data.mjs';
 
 const old = { ...process.env };
 const directory = await mkdtemp(join(tmpdir(), 'omniknow-report-source-'));
@@ -38,6 +39,32 @@ try {
     } finally {
       console.error = oldError;
     }
+
+    invalidateReportCache();
+    const rows = {
+      ask_employees: [{ periode_date: '2026-10-01', nik_siad: 'FIC-001', employee_name: 'Fictional CSR', job: 'CSR', ctp: 'GraPARI', business_model: 'MOMO', area: 'Area 1', regional: 'Fictional Region', unit_name: 'Fictional Unit', attitude: 80, skill: 85, knowledge: 90, to_1: 0, to_2: 85, to_3: null, ifest: 100 }],
+      training_online: [{ nik_siad: 'FIC-001', tanggal: '2026-10-12', training: 'Fictional Training', jenis_training: 'Hard Skill', nilai_pre_test: 60, nilai_post_test: 75 }],
+      training_offline: [],
+      bad_tickets_grapari: [{ periode_input: 'OKT 2026', source_bad_ticket: 'Mobile', siad_creator: 'FIC-001', unit_name_creator: 'Fictional Unit', kategori_bad_tiket: 'Fictional Category' }],
+      bad_tickets_non_grapari: []
+    };
+    const fetcher = async url => {
+      const table = new URL(url).pathname.split('/').at(-1);
+      const data = rows[table];
+      assert.ok(data, `Unexpected table ${table}`);
+      return Response.json(data, { headers: { 'content-range': `0-${Math.max(0, data.length - 1)}/${data.length}` } });
+    };
+    const dataset = await getSupabaseDatasets({ url: 'https://fictional.supabase.test', key: 'fictional-key' }, {
+      fallbackLearning: { tryout: [{ id: 'OLD-001', date: '2026-10-02', score: 99 }], hasTryout: true },
+      fetcher
+    });
+    assert.deepEqual(dataset.ask.summary['2026-10'].tryoutScores['TO 1'], { count: 1, sum: 0, high: 0, mid: 0, low: 1 });
+    assert.equal(dataset.ask.summary['2026-10'].tryoutScores['TO 2'].sum, 85);
+    assert.equal(dataset.ask.summary['2026-10'].tryoutScores.iFest.sum, 100);
+    assert.equal(dataset.learning.training.length, 1);
+    assert.equal(dataset.learning.badTickets.reduce((sum, row) => sum + row.count, 0), 1);
+    assert.deepEqual(dataset.learning.tryout, []);
+    assert.equal(dataset.learning.hasTryout, false);
   } finally {
     globalThis.fetch = originalFetch;
   }
