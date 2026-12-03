@@ -1,5 +1,7 @@
 # Current access mode
 
+For the new invite-only Supabase email-code User/Admin flow in Preview, see [SUPABASE-AUTH-PREVIEW.md](SUPABASE-AUTH-PREVIEW.md). Production currently uses the open mode described below.
+
 Microsoft login is temporarily disabled at the user's request. With `AUTH_MODE` unset, the application and survey API open without a Microsoft account. Only the allowlisted built browser assets are served; local private-data files remain excluded from deployment.
 
 To restore Microsoft sign-in, set `AUTH_MODE=microsoft`, configure all settings below, and redeploy. In Microsoft mode, missing settings still deny access.
