@@ -20,6 +20,7 @@ let currentWorkbook = null;
 let editingPkVal = null;
 
 const $ = id => document.getElementById(id);
+const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
 function normalizeColName(name) {
   const s = String(name || '')
@@ -166,7 +167,7 @@ async function loadMonths() {
       return;
     }
     bar.innerHTML = '<span class="months-title">Bulan sudah ter-upload:</span>' +
-      data.months.map(m => `<span class="month-pill">${m.bulan} (${Number(m.jumlah).toLocaleString('id-ID')})</span>`).join('');
+      data.months.map(m => `<span class="month-pill">${escapeHtml(m.bulan)} (${Number(m.jumlah).toLocaleString('id-ID')})</span>`).join('');
     bar.classList.remove('hidden');
   } catch {
     bar.classList.add('hidden');
@@ -197,7 +198,7 @@ async function loadRows() {
     const res = await fetch(`/api/cms/rows?${qs.toString()}`);
     const data = await res.json();
     if (!res.ok) {
-      tableEl.innerHTML = `<tr><td>Error: ${data.error || res.status}</td></tr>`;
+      tableEl.innerHTML = `<tr><td>Error: ${escapeHtml(data.error || res.status)}</td></tr>`;
       return;
     }
     currentRows = data.rows || [];
@@ -207,7 +208,7 @@ async function loadRows() {
     $('prevPage').disabled = data.page <= 1;
     $('nextPage').disabled = data.page >= totalPages;
   } catch (err) {
-    tableEl.innerHTML = `<tr><td>Gagal memuat data: ${err.message}</td></tr>`;
+    tableEl.innerHTML = `<tr><td>Gagal memuat data: ${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -218,9 +219,9 @@ function renderDataTable(rows, pk) {
     return;
   }
   const cols = Object.keys(rows[0]).slice(0, 10);
-  const thead = `<thead><tr><th>Aksi</th>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead>`;
+  const thead = `<thead><tr><th>Aksi</th>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
   const tbody = rows.map((row, idx) => {
-    const cells = cols.map(c => `<td title="${String(row[c] ?? '')}">${row[c] ?? ''}</td>`).join('');
+    const cells = cols.map(c => `<td title="${escapeHtml(row[c])}">${escapeHtml(row[c])}</td>`).join('');
     return `<tr><td><button class="btn btn-ghost btn-sm" data-edit="${idx}">Edit</button> <button class="btn btn-danger btn-sm" data-del="${idx}">Hapus</button></td>${cells}</tr>`;
   }).join('');
   tableEl.innerHTML = thead + `<tbody>${tbody}</tbody>`;
@@ -231,8 +232,8 @@ function renderDataTable(rows, pk) {
 function renderPreview(rows) {
   $('previewMeta').textContent = `Siap upload: ${rows.length.toLocaleString('id-ID')} baris (menampilkan 5 baris pertama)`;
   const cols = rows.length ? Object.keys(rows[0]).slice(0, 10) : [];
-  const head = `<thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead>`;
-  const body = rows.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${r[c] ?? ''}</td>`).join('')}</tr>`).join('');
+  const head = `<thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
+  const body = rows.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('');
   $('previewTable').innerHTML = head + `<tbody>${body}</tbody>`;
   $('previewWrap').classList.remove('hidden');
   $('uploadBtn').disabled = rows.length === 0;
@@ -259,7 +260,7 @@ $('fileInput').addEventListener('change', async e => {
       const buf = await file.arrayBuffer();
       currentWorkbook = XLSX.read(buf, { type: 'array' });
       const sel = $('sheetSelect');
-      sel.innerHTML = currentWorkbook.SheetNames.map(n => `<option value="${n}">${n}</option>`).join('');
+      sel.innerHTML = currentWorkbook.SheetNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
       if (currentWorkbook.SheetNames.length > 1) $('sheetPickerWrap').classList.remove('hidden');
       loadSheetFromWorkbook(currentWorkbook.SheetNames[0]);
     } catch (err) {
@@ -284,7 +285,7 @@ $('uploadBtn').addEventListener('click', async () => {
       const chunk = parsedUploadRows.slice(i * CHUNK, (i + 1) * CHUNK);
       const res = await fetch('/api/cms/upload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-OmniKnow-CMS': '1' },
         body: JSON.stringify({ table: activeTable, mode, batchIndex: i, rows: chunk, periods: i === 0 && mode === 'replace_period' ? [...new Set(parsedUploadRows.map(r => r.periode_date).filter(Boolean))] : [] })
       });
       const data = await res.json();
@@ -312,7 +313,7 @@ function openEditModal(row, pk) {
     if (k === pk) continue;
     const div = document.createElement('div');
     div.className = 'field-row';
-    div.innerHTML = `<label>${k}</label><input type="text" name="${k}" value="${String(v ?? '').replace(/"/g, '&quot;')}">`;
+    div.innerHTML = `<label>${escapeHtml(k)}</label><input type="text" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`;
     wrap.appendChild(div);
   }
   $('editModal').showModal();
@@ -326,7 +327,7 @@ $('saveEditBtn').onclick = async () => {
   });
   const res = await fetch('/api/cms/row', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-OmniKnow-CMS': '1' },
     body: JSON.stringify({ table: activeTable, pkVal: editingPkVal, patch })
   });
   const data = await res.json();
@@ -339,7 +340,7 @@ async function deleteRow(pkVal) {
   if (!confirm(`Hapus baris dengan PK=${pkVal}?`)) return;
   const res = await fetch('/api/cms/row', {
     method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-OmniKnow-CMS': '1' },
     body: JSON.stringify({ table: activeTable, pkVal })
   });
   const data = await res.json();
