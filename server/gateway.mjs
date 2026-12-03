@@ -19,7 +19,7 @@ function cmsBasicAuthorized(request,password){
  return timingSafeEqual(actual,expected);
 }
 export async function gateway(request,{root=new URL('../dist/',import.meta.url),fetcher=fetch}={}){
- const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'?'SAMEORIGIN':'DENY'};
+ const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':process.env.AUTH_MODE==='supabase'?'same-origin':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'?'SAMEORIGIN':'DENY'};
  const requireMicrosoft=process.env.AUTH_MODE==='microsoft';
  const requireSupabase=process.env.AUTH_MODE==='supabase';
  if(process.env.AUTH_MODE&&!requireMicrosoft&&!requireSupabase)return new Response('Authentication mode is invalid',{status:503,headers:base});

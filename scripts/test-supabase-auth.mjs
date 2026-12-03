@@ -32,7 +32,9 @@ try {
   }
   const login = await gateway(request('/auth/login'));
   assert.equal(login.status, 200);
+  assert.equal(login.headers.get('referrer-policy'), 'same-origin');
   assert.match(await login.text(), /Kirim kode login/);
+  assert.equal((await gateway(request('/'))).headers.get('referrer-policy'), 'same-origin');
 
   const calls = [];
   const fetcher = async (url, options) => {
@@ -56,6 +58,7 @@ try {
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).role, 'user');
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), userOnlyConfig).role, 'user');
   assert.equal((await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) })).status, 200);
+  assert.equal((await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) })).headers.get('referrer-policy'), 'same-origin');
   for (const path of ['/cms', '/cms.html', '/api/cms/status', '/api/cms/rows?table=ask_employees']) {
     assert.equal((await gateway(request(path, { cookie: userCookie }), { fetcher: () => { throw Error('User reached CMS'); } })).status, 403, path);
   }
@@ -100,6 +103,7 @@ try {
   assert.match(passwordCall.url, /\/auth\/v1\/token\?grant_type=password$/);
   assert.deepEqual(passwordCall.body, {email:'user@example.test',password:'fictional-test-password'});
   assert.equal(supabaseSession(request('/', {cookie:passwordResult.headers.get('set-cookie').split(';')[0]}), supabaseAuthConfig()).role, 'user');
+  assert.equal((await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'fictional-test-password'},requestOrigin:'null'}), {fetcher:passwordFetcher})).status, 403);
   const deploymentOrigin = 'https://omniknow-new-preview.vercel.app';
   const deploymentLogin = await gateway(request('/auth/password', {method:'POST',urlOrigin:deploymentOrigin,body:{email:'user@example.test',password:'fictional-test-password'}}), {fetcher:passwordFetcher});
   assert.equal(deploymentLogin.status, 303);
