@@ -13,8 +13,8 @@ This feature is implemented for the Vercel Preview deployment only. Keep `AUTH_M
 
 - Use the existing OmniKnow Supabase project (`xypuhvuthmtgvlpbnmtv`), or a separate Preview project if real records must be isolated. This code does not create or alter database tables or RLS policies.
 - In **Authentication → Providers → Email**, disable new-user signups. Create/invite users through the Supabase dashboard. Do not give users the `service_role` key.
-- In **Authentication → Email Templates**, make the Magic Link template deliver `{{ .Token }}` as the one-time code. Confirm the template actually reaches a test mailbox before inviting others.
-- Supabase's default email sender is restricted and rate-limited. For email addresses outside the project team or any real rollout, configure custom SMTP in Supabase Auth first. SMTP is not yet configured for this Preview task.
+- In **Authentication → Email Templates**, make the Magic Link template deliver `{{ .Token }}` as the one-time code. Confirm the template actually reaches a test mailbox before inviting others. Supabase restricts template editing for new Free-tier projects using its default mail sender; if the template is locked, custom SMTP is required before this code-based flow can be activated.
+- Supabase's default email sender is restricted to project team addresses and rate-limited. For email addresses outside the project team or any real rollout, configure custom SMTP in Supabase Auth first. SMTP is not yet configured for this Preview task.
 - Copy each invited user's **User UID**, not an organization slug, project ref, email address, or API key.
 - Use a Supabase **publishable key** for `SUPABASE_AUTH_KEY`. This is distinct from the existing server-only `SUPABASE_SERVICE_ROLE_KEY`. Never place the service-role key in browser code or in this Auth setting.
 
@@ -45,4 +45,4 @@ Run `npm run test:supabase-auth`, `npm run test:auth`, `npm run test:cms-auth`, 
 
 The tests use fictional accounts and mocked Supabase responses. They cannot prove email delivery, Vercel routing, or real-user access. Supabase Auth protects the Vercel app only: the repository's `deployment-data/` snapshots are still publicly downloadable while the GitHub repository is public. Before treating Production data as private, remove public copies and change repository access as appropriate.
 
-References: [Supabase passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless), [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [Vercel environment variables](https://vercel.com/docs/environment-variables).
+References: [Supabase passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless), [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [Free-tier email template restriction](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier), [Vercel environment variables](https://vercel.com/docs/environment-variables).
