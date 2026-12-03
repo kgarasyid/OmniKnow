@@ -758,43 +758,41 @@ function dashboardTryoutAnalyticsPanel({currentSnapshots, priorSnapshots, rawSna
      </div>
     </section>
 
-    <section class="tryout-subcard">
-     <header><h4>Distribusi Skor · ${el(tryoutSelectedChannel||'Semua CTP')}</h4><p>${number.format(distributionTotals.count)} penilaian dari semua sesi · Filter CTP ini berdiri sendiri</p></header>
-     <div class="tryout-dist-stack" aria-label="Distribusi band skor Try Out">
-      <span class="is-high" style="width:${distributionHighPct}%" title="High ≥80: ${fmt(distributionHighPct)}%"></span>
-      <span class="is-mid" style="width:${distributionMidPct}%" title="Mid 70–<80: ${fmt(distributionMidPct)}%"></span>
-      <span class="is-low" style="width:${distributionLowPct}%" title="Low <70: ${fmt(distributionLowPct)}%"></span>
-     </div>
-     <div class="tryout-dist-cards">
-      <button type="button" class="tryout-dist-item is-high is-clickable" data-tryout-drill-band="high" data-tryout-drill-scope="distribution"><span>High (≥80)</span><strong>${fmt(distributionHighPct)}%</strong><small>${number.format(distributionTotals.high)} penilaian →</small></button>
-      <button type="button" class="tryout-dist-item is-mid is-clickable" data-tryout-drill-band="mid" data-tryout-drill-scope="distribution"><span>Mid (70–&lt;80)</span><strong>${fmt(distributionMidPct)}%</strong><small>${number.format(distributionTotals.mid)} penilaian →</small></button>
-      <button type="button" class="tryout-dist-item is-low is-clickable" data-tryout-drill-band="low" data-tryout-drill-scope="distribution"><span>Low (&lt;70)</span><strong>${fmt(distributionLowPct)}%</strong><small>${number.format(distributionTotals.low)} penilaian →</small></button>
-     </div>
-     ${channelList.length?`<div class="tryout-ctp-pills"><span class="tryout-filter-label">Filter CTP:</span>
-      <button type="button" class="canvas-test-program-btn${!tryoutSelectedChannel?' is-active':''}" data-tryout-channel="">Semua</button>
-      ${channelList.map(c=>`<button type="button" class="canvas-test-program-btn${tryoutSelectedChannel===c.channel?' is-active':''}" data-tryout-channel="${el(c.channel)}">${dashboardAskChannelIcon(c.channel)} ${el(c.channel)} · <b>${fmt(c.average)}</b></button>`).join('')}
-     </div>`:''}
-    </section>
+    <div class="tryout-right-stack">
+     <section class="tryout-subcard">
+      <header><h4>Distribusi Skor · Semua CTP</h4><p>${number.format(distributionTotals.count)} penilaian dari semua sesi</p></header>
+      <div class="tryout-dist-stack" aria-label="Distribusi band skor Try Out">
+       <span class="is-high" style="width:${distributionHighPct}%" title="High ≥80: ${fmt(distributionHighPct)}%"></span>
+       <span class="is-mid" style="width:${distributionMidPct}%" title="Mid 70–<80: ${fmt(distributionMidPct)}%"></span>
+       <span class="is-low" style="width:${distributionLowPct}%" title="Low <70: ${fmt(distributionLowPct)}%"></span>
+      </div>
+      <div class="tryout-dist-cards">
+       <button type="button" class="tryout-dist-item is-high is-clickable" data-tryout-drill-band="high" data-tryout-drill-scope="distribution"><span>High (≥80)</span><strong>${fmt(distributionHighPct)}%</strong><small>${number.format(distributionTotals.high)} penilaian →</small></button>
+       <button type="button" class="tryout-dist-item is-mid is-clickable" data-tryout-drill-band="mid" data-tryout-drill-scope="distribution"><span>Mid (70–&lt;80)</span><strong>${fmt(distributionMidPct)}%</strong><small>${number.format(distributionTotals.mid)} penilaian →</small></button>
+       <button type="button" class="tryout-dist-item is-low is-clickable" data-tryout-drill-band="low" data-tryout-drill-scope="distribution"><span>Low (&lt;70)</span><strong>${fmt(distributionLowPct)}%</strong><small>${number.format(distributionTotals.low)} penilaian →</small></button>
+      </div>
+     </section>
+
+     ${channelBreakdown.length?`<section class="tryout-subcard tryout-area-card">
+      <header><div><h4>Breakdown per CTP</h4><p>GraPARI, Call Center, dan E-Care. Klik baris untuk membuka tab CTP.</p></div></header>
+      <div class="canvas-training-tryout-table-wrap tryout-area-scroll">
+       <table class="canvas-training-tryout-table">
+        <thead><tr>${sortHead('label','CTP',false)}${sortHead('count','Nilai')}${sortHead('average','Rata-rata')}${sortHead('highPct','High ≥80')}${sortHead('lowPct','Low <70')}<th class="is-num">MoM</th></tr></thead>
+        <tbody>${channelBreakdown.map(r=>`<tr class="tryout-clickable-row" data-tryout-open-channel="${el(r.channel)}" tabindex="0" role="button">
+         <th scope="row">${dashboardAskChannelIcon(r.channel)} ${el(r.channel)}</th>
+         <td class="is-num">${number.format(r.count)}</td>
+         <td class="is-num"><strong>${fmt(r.average)}</strong></td>
+         <td class="is-num"><span class="tryout-band-pill is-high">${fmt(r.highPct)}%</span></td>
+         <td class="is-num"><span class="tryout-band-pill is-low">${fmt(r.lowPct)}%</span></td>
+         <td class="is-num">${momBadge(r.average,r.prevAvg)}</td>
+        </tr>`).join('')}</tbody>
+       </table>
+      </div>
+     </section>`:''}
+    </div>
    </div>
 
    ${tryoutDrillFilter?`<section class="tryout-subcard tryout-drill-panel" data-tryout-drill-mount><p class="dw-empty">Memuat daftar nama CSR Try Out…</p></section>`:''}
-
-   ${channelBreakdown.length?`<section class="tryout-subcard tryout-area-card">
-    <header><div><h4>Breakdown per CTP</h4><p>GraPARI, Call Center, dan E-Care. Klik baris untuk membuka tab CTP dan filter Area / Unit di sana.</p></div></header>
-    <div class="canvas-training-tryout-table-wrap tryout-area-scroll">
-     <table class="canvas-training-tryout-table">
-      <thead><tr>${sortHead('label','CTP',false)}${sortHead('count','Nilai terisi')}${sortHead('average','Rata-rata')}${sortHead('highPct','High ≥80')}${sortHead('lowPct','Low <70')}<th class="is-num">MoM</th></tr></thead>
-      <tbody>${channelBreakdown.map(r=>`<tr class="tryout-clickable-row" data-tryout-open-channel="${el(r.channel)}" tabindex="0" role="button">
-       <th scope="row">${dashboardAskChannelIcon(r.channel)} ${el(r.channel)}</th>
-       <td class="is-num">${number.format(r.count)}</td>
-       <td class="is-num"><strong>${fmt(r.average)}</strong></td>
-       <td class="is-num"><span class="tryout-band-pill is-high">${fmt(r.highPct)}%</span></td>
-       <td class="is-num"><span class="tryout-band-pill is-low">${fmt(r.lowPct)}%</span></td>
-       <td class="is-num">${momBadge(r.average,r.prevAvg)}</td>
-      </tr>`).join('')}</tbody>
-     </table>
-    </div>
-   </section>`:''}
    <p class="canvas-training-tryout-note">TO 4 belum tersedia pada workbook ASK yang dicek. iFest ditampilkan sesuai periode pada sumber.</p>
   </div>
  </details>`;
@@ -881,7 +879,7 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
      ${multiMonth?'':`<th scope="col">ASK ${el(shortMonth(priorPeriod))}</th>`}
      <th scope="col">Attitude</th><th scope="col">Skill</th><th scope="col">Knowledge</th>
      <th scope="col">${ytd?'ASK YTD':range?'ASK periode':`ASK ${el(shortMonth(period))}`}</th>
-     ${multiMonth?'':'<th scope="col">MoM</th>'}
+     ${multiMonth?'':`<th scope="col">${comparisonPeriod.includes('(QoQ)')?'QoQ':'MoM'}</th>`}
      <th scope="col">${multiMonth?'Penilaian CSR':'CSR dinilai'}</th>
     </tr></thead>
     <tbody>${rows.map(row=>{
@@ -1468,7 +1466,7 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
  const chartOptions = {period,priorPeriod,comparisonPeriod,ytd,range,detailScope};
  const singleContactChannel = ['Call Center','E-Care'].includes(channel);
  const open = ctp==='All CTPs' ? dashboardNationalAskReportOpen : dashboardAskReportOpen;
- const executive = `<details class="canvas-ask-executive canvas-executive-disclosure" data-executive-channel="${el(ctp)}"${dashboardExecutiveDisclosures.get(ctp)!==false?' open':''}>
+ const executive = `<details class="canvas-ask-executive canvas-executive-disclosure" data-executive-channel="${el(ctp)}"${dashboardExecutiveDisclosures.get(ctp)===true?' open':''}>
   <summary><h2>Executive Summary</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
   <div class="canvas-executive-body">${summary}</div>
  </details>`;

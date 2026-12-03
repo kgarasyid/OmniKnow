@@ -8,24 +8,26 @@
 :root { color-scheme:light; font:14px system-ui,sans-serif; color:#301921; background:#fff; --area-1:#ec003e; --area-2:#e36a00; --area-3:#008b78; --area-4:#6543cf; }
 * { box-sizing:border-box; }
 body { margin:0; }
-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+main { padding:18px 20px; }
+header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; }
 h2,h3,p { margin:0; }
-h2 { font-size:clamp(21px,4vw,30px); color:#a6002a; }
-header p { color:#754c58; margin-top:4px; }
+h2 { font-size:clamp(21px,4vw,28px); color:#a6002a; line-height:1.2; }
+header p { color:#754c58; margin-top:6px; font-size:13.5px; }
 button { font:inherit; cursor:pointer; }
 button:focus-visible, summary:focus-visible { outline:3px solid #2c1645; outline-offset:2px; }
 .controls { display:flex; flex-wrap:wrap; gap:6px; }
 .controls button { min-height:36px; padding:6px 11px; border:1px solid #f3bac8; border-radius:8px; background:#fff; color:#a6002a; font-weight:700; }
 .stage { position:relative; isolation:isolate; width:100%; max-height:390px; aspect-ratio:590/250; overflow:hidden; border:1px solid #ffd5df; border-radius:16px; background:radial-gradient(ellipse at 52% 42%,#fff 0%,#fff3f6 53%,#ffdde7 100%); }
-.national-search { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
-.national-search label { flex:1 1 210px; max-width:360px; margin:0; }
-.national-search button, .national-match { min-height:38px; padding:6px 10px; border:1px solid #f3bac8; border-radius:7px; background:white; color:#940027; font:inherit; font-weight:700; }
+.national-search { display:flex; align-items:end; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.national-search label { flex:1 1 210px; max-width:360px; margin:0; display:grid; gap:6px; font-size:12.5px; font-weight:650; }
+.national-search input { padding:8px 11px; border:1px solid #f3bac8; border-radius:8px; font:inherit; }
+.national-search button, .national-match { min-height:38px; padding:6px 12px; border:1px solid #f3bac8; border-radius:7px; background:white; color:#940027; font:inherit; font-weight:700; }
 .national-search button[type=submit] { background:#a6002a; border-color:#a6002a; color:white; }
-.national-results { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 10px; }
+.national-results { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 12px; }
 .national-results:empty { display:none; }
 .national-results p { font-size:12px; color:#754c58; }
 .national-match[aria-pressed=true] { background:#fff1f5; border-color:#a6002a; }
-.area-controls { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.area-controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
 [data-area="Area 1"] { --area-color:var(--area-1); }
 [data-area="Area 2"] { --area-color:var(--area-2); }
 [data-area="Area 3"] { --area-color:var(--area-3); }
@@ -101,7 +103,9 @@ body.site-map .controls button:hover { background:var(--map-tint); }
 .site-pin[hidden] { display:none; }
 .site-leader { stroke:var(--map-dark); stroke-width:1.4; vector-effect:non-scaling-stroke; }
 .site-anchor { fill:var(--map-dark); stroke:#fff; stroke-width:.8; vector-effect:non-scaling-stroke; }
-.site-detail { margin:10px 0; min-height:20px; color:var(--map-dark); font-weight:650; }
+.site-map .national-search,.site-map .national-results { display:none; }
+.site-map .area-controls button { padding:7px 14px; font-size:13px; }
+.site-detail { margin:12px 0 4px; min-height:20px; color:var(--map-dark); font-weight:650; }
 .national-map :is(main > header,.national-search,.area-controls,.stage-legend) { display:none; }
 .national-map .stage { background:radial-gradient(ellipse at 50% 37%,#fff 0%,#f3f7fc 58%,#e3edf7 100%); border-color:#ccddeb; }
 .national-map-pin {
@@ -177,11 +181,6 @@ li { border-top:1px solid #f4dbe1; padding:6px 1px; overflow-wrap:anywhere; }
 <main>
 <header>
   <div><h2>Persebaran GraPARI Indonesia</h2><p id="map-summary">Memuat daftar unit GraPARI…</p></div>
-  <div class="controls" aria-label="Kontrol peta">
-    <button type="button" data-action="left" aria-label="Putar ke kiri">↶</button>
-    <button type="button" data-action="right" aria-label="Putar ke kanan">↷</button>
-    <button type="button" data-action="reset">Peta Indonesia</button>
-  </div>
 </header>
 <form class="national-search" id="national-search" role="search">
   <label class="branch-search"><span id="national-search-label">Cari GraPARI se-Indonesia</span>
@@ -763,7 +762,7 @@ for (const button of areaButtons) button.addEventListener('click', () => {
   showMap(button.dataset.area);
   sendMapScope(button.dataset.area);
 });
-document.querySelector('.controls').addEventListener('click', ({target}) => {
+document.querySelector('.controls')?.addEventListener('click', ({target}) => {
   switch (target.dataset.action) {
     case 'left': angle = Math.max(-30,angle-6); break;
     case 'right': angle = Math.min(30,angle+6); break;
@@ -791,7 +790,6 @@ async function showSiteMap(month) {
   summary.textContent = 'Memuat lokasi '+mapChannel+'…';
   document.getElementById('national-search-label').textContent = 'Cari unit '+mapChannel;
   nationalQuery.placeholder = 'Contoh: Bandung atau Site 2';
-  document.querySelector('[data-action="reset"]').textContent = 'Semua lokasi';
   legend.textContent = 'Peta Indonesia';
   const isCare = mapChannel === 'E-Care';
   const iconLabel = isCare ? 'telepon' : 'tower';
@@ -807,13 +805,14 @@ async function showSiteMap(month) {
   const cities = Object.fromEntries(mapCities.map(city=>[unitPrefix+city.name.toLowerCase(),city]));
   const siteControls = document.querySelector('.area-controls');
   siteControls.setAttribute('aria-label','Pilih site '+mapChannel);
-  const siteButtons = new Map(['Semua site',...Object.values(cities).map(city=>city.site)].map(name=>{
+  const siteButtons = new Map([['Semua','Semua'],...Object.values(cities).map(city=>[city.site,city.name])].map(([key,label])=>{
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = name+' · 0';
-    button.setAttribute('aria-pressed',String(name==='Semua site'));
-    button.disabled = name!=='Semua site';
-    return [name,button];
+    button.textContent = label;
+    button.dataset.label = label;
+    button.setAttribute('aria-pressed',String(key==='Semua'));
+    button.disabled = key!=='Semua';
+    return [key,button];
   }));
   siteControls.replaceChildren(...siteButtons.values());
   const selectSiteButton = name=>{
@@ -821,11 +820,11 @@ async function showSiteMap(month) {
   };
   resetSiteMap = ()=>{
     resetNationalSearch();
-    selectSiteButton('Semua site');
+    selectSiteButton('Semua');
     for (const pin of sitePins) pin.setAttribute('aria-pressed','false');
     detail.textContent = 'Semua lokasi '+mapChannel;
   };
-  siteButtons.get('Semua site').addEventListener('click',()=>{
+  siteButtons.get('Semua').addEventListener('click',()=>{
     resetSiteMap();
     sendMapScope();
   });
@@ -911,13 +910,11 @@ async function showSiteMap(month) {
       stage.append(marker);
     }
     for (const [site,button] of siteButtons) {
-      const pins = site==='Semua site' ? sitePins : sitePins.filter(pin=>pin.dataset.site===site);
+      const pins = site==='Semua' ? sitePins : sitePins.filter(pin=>pin.dataset.site===site);
       const count = pins.length;
-      const unitNames = [...new Set(pins.map(pin=>pin.dataset.unit).filter(Boolean))].join(', ');
-      button.textContent = site==='Semua site'
-        ? site+' · '+mapNumber.format(count)
-        : unitNames ? `${site} · ${unitNames}` : site+' · '+mapNumber.format(count);
-      button.disabled = site!=='Semua site' && count===0;
+      const baseLabel = button.dataset.label || site;
+      button.textContent = site==='Semua' ? `${baseLabel} (${mapNumber.format(count)})` : baseLabel;
+      button.disabled = site!=='Semua' && count===0;
     }
     nationalQuery.disabled = false;
     nationalSearch.querySelector('[type=submit]').disabled = false;

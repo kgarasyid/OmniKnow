@@ -237,10 +237,11 @@
 .workspace-theme .nav-svg {width:18px;height:18px}
 .workspace-theme .sidefoot {margin-top:auto;padding-top:12px;border-top:1px solid #243b5c;font-size:11px;line-height:1.45;color:#9cb3cc}
 .shell.workspace-theme.is-collapsed {grid-template-columns:72px minmax(0,1fr)}
-.shell.workspace-theme.is-collapsed .side {width:72px;padding:18px 12px}
+.shell.workspace-theme.is-collapsed .side {width:72px;padding:18px 10px;overflow-x:hidden}
 .workspace-theme.is-collapsed .side-brand {justify-content:center;padding:0 0 10px}
 .workspace-theme.is-collapsed .side-brand > div,.workspace-theme.is-collapsed .nav-label,.workspace-theme.is-collapsed .sidefoot {display:none}
-.workspace-theme.is-collapsed .nav {justify-content:center;padding:9px}
+.workspace-theme.is-collapsed .nav {justify-content:center;padding:10px;width:48px;margin:0 auto}
+.workspace-theme.is-collapsed .side-toggle {width:32px;height:32px}
 .workspace-theme .top {
   padding-inline: clamp(16px, 3vw, 36px);
   border-color: var(--workspace-line);
@@ -473,7 +474,7 @@
   text-align:left;
   white-space:nowrap;
 }
-.workspace-wall.is-collapsed .nav {justify-content:center;padding:9px}
+.workspace-wall.is-collapsed .nav {justify-content:center;padding:10px;width:48px;margin:0 auto}
 .workspace-wall.is-collapsed .nav-label {display:none}
 .workspace-wall .nav-icon {display:grid;place-items:center;flex:none;width:18px;height:18px}
 .workspace-wall .nav-label {width:auto;flex:1;font-size:13px;line-height:1.3}
@@ -761,8 +762,8 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
   grid-template-rows:auto 1fr auto;
   gap:4px;
   min-width:0;
-  min-height:94px;
-  padding:clamp(8px,0.85vw,12px);
+  min-height:82px;
+  padding:clamp(7px,0.7vw,10px);
   border-radius:inherit;
   list-style:none;
   cursor:pointer;
@@ -2648,16 +2649,19 @@ button.canvas-quadrant-select::after {
 .canvas-ask-drill-dialog .btn {min-height:36px;white-space:nowrap}
 .canvas-ask-drill-rows {min-width:0}
 .canvas-ask-drill-rows table {width:100%;min-width:0;font-size:12px;line-height:1.35}
-.canvas-ask-drill-rows :is(th,td) {padding:8px;white-space:normal;overflow-wrap:anywhere}
+.canvas-ask-drill-rows :is(th,td) {padding:9px 12px;white-space:normal;overflow-wrap:break-word;vertical-align:middle}
 .hard-skill-report :is(.hard-skill-table,.hard-skill-slide-table,.hard-skill-analytics-table) thead th,
 .dw-wall :is(.canvas-ask-performance,.canvas-ask-rank-table,.canvas-ask-drill-rows) thead th {
   background:var(--canvas-table-head);color:var(--channel-dark,var(--canvas-text));
   border-bottom:1px solid color-mix(in srgb,var(--channel-accent,var(--canvas-blue)) 25%,var(--canvas-line));
 }
 .canvas-ask-drill-rows table {width:100%;border-collapse:collapse}
-.canvas-ask-drill-rows thead th {text-transform:none;letter-spacing:0}
-.canvas-ask-drill-rows tbody th {position:static;color:var(--canvas-text);background:transparent;text-align:left}
-.canvas-ask-drill-rows tr > :last-child {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.canvas-ask-drill-rows thead th {text-transform:none;letter-spacing:0;text-align:center;white-space:nowrap}
+.canvas-ask-drill-rows tbody :is(th,td) {text-align:left}
+.canvas-ask-drill-rows tbody th {position:static;color:var(--canvas-text);background:transparent}
+.canvas-ask-drill-rows tbody tr:nth-child(even) {background:#f8fafc}
+.canvas-ask-drill-rows tbody tr:hover {background:#fff5f7}
+.canvas-ask-drill-rows tbody td:nth-child(1),.canvas-ask-drill-rows tbody td.is-num {text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .canvas-ask-drill-pager {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;color:var(--canvas-muted);font-size:11px}
 .wall-map {margin-bottom:10px;border:1px solid var(--canvas-line);border-radius:6px;background:var(--canvas-panel);overflow:hidden}
 
@@ -3220,10 +3224,19 @@ button.canvas-quadrant-select::after {
 .tryout-kpi-sub {font-size:11px;color:var(--canvas-muted);display:flex;gap:5px;align-items:center}
 .tryout-filter-bar,.tryout-ctp-pills {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .tryout-filter-label {font-size:11.5px;font-weight:700;color:var(--canvas-muted)}
-.tryout-grid-two {display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
-.tryout-subcard {border:1px solid var(--canvas-line);border-radius:10px;padding:12px;background:#fff;min-width:0}
+.tryout-grid-two {display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.tryout-right-stack {display:grid;gap:14px;min-width:0}
+.tryout-area-card .canvas-training-tryout-table :is(th,td) {padding:7px 6px;font-size:11.5px}
+.tryout-subcard {border:1px solid var(--canvas-line);border-radius:10px;padding:14px 16px;background:#fff;min-width:0}
+.tryout-subcard header {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;margin-bottom:10px}
 .tryout-subcard header h4 {margin:0;font-size:13.5px;font-weight:800;color:var(--canvas-text)}
-.tryout-subcard header p {margin:2px 0 8px;font-size:11px;color:var(--canvas-muted)}
+.tryout-subcard header p {margin:0;font-size:11.5px;color:var(--canvas-muted)}
+.canvas-training-tryout-table {width:100%;border-collapse:collapse}
+.canvas-training-tryout-table thead th {text-align:center;text-transform:none;letter-spacing:0;white-space:nowrap}
+.canvas-training-tryout-table tbody th {text-align:left;text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:700;color:var(--canvas-text);background:transparent}
+.canvas-training-tryout-table tbody td {text-align:center;vertical-align:middle}
+.canvas-training-tryout-table tbody tr:nth-child(even) {background:#f8fafc}
+.canvas-training-tryout-table tbody tr:hover {background:#fff5f7}
 .tryout-clickable-row {cursor:pointer}
 .tryout-clickable-row:hover {background:#f2f6fc}
 .tryout-clickable-row.is-selected {background:#e9f1fc}
@@ -3288,8 +3301,10 @@ button.canvas-quadrant-select::after {
 /* Keep data cells legible while preserving the boxed table layout. */
 .workspace-theme table :is(th,td) {border:1px solid #315a83;border-color:#315a83 !important}
 .workspace-theme table .numeric-data-cell {text-align:center;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
-.workspace-theme .canvas-ask-rank-table :is(th,td):is(:first-child,:nth-child(n+5)) {text-align:center}
-.workspace-theme .canvas-ask-rank-table tbody :is(td:first-child,td:nth-child(n+5)) {font-size:13px}
+.workspace-theme .canvas-ask-rank-table thead th {text-align:center}
+.workspace-theme .canvas-ask-rank-table tbody :is(td:nth-child(1),td:nth-child(2),td:nth-child(n+7)) {text-align:center}
+.workspace-theme .canvas-ask-rank-table tbody :is(th,td:nth-child(4),td:nth-child(5),td:nth-child(6)) {text-align:left}
+.workspace-theme .canvas-ask-rank-table tbody :is(td:first-child,td:nth-child(n+7)) {font-size:13px}
 .canvas-ask .canvas-ask-summary-metric :is(h4,.canvas-ask-summary-value > span,.canvas-ask-summary-low,.canvas-ask-summary-low > span,.canvas-ask-national-mom) {font-size:clamp(13px,1.2vw,16px)}
 .canvas-ask-national-mom {align-items:center;flex-wrap:wrap;line-height:1.35}
 .canvas-ask-national-delta {display:inline-flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;font-size:14px}
@@ -3348,6 +3363,9 @@ button.canvas-quadrant-select::after {
 .ask-four-month-table td.is-low-score{color:#b91c1c;background:#fef2f2;font-weight:650}
 .ask-rank-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:800}
 .ask-rank-badge.rank-1,.ask-rank-badge.rank-2,.ask-rank-badge.rank-3{background:#dcfce7;color:#166534;border:1px solid #22c55e}
+.scroll-top-btn{position:fixed;right:24px;bottom:24px;z-index:40;display:inline-flex;align-items:center;gap:6px;padding:10px 15px;border:0;border-radius:999px;background:#172b47;color:#fff;font-size:12.5px;font-weight:750;box-shadow:0 8px 20px rgba(15,23,42,.24);cursor:pointer;transition:background .15s,transform .15s}
+.scroll-top-btn:hover{background:#c8002e;transform:translateY(-2px)}
+.scroll-top-btn[hidden]{display:none}
 .ask-four-month-table tbody tr:hover{background:#fff5f7}
 .ask-four-month-table tbody td:nth-last-child(2){color:#172b47;font-weight:750}
 .ask-four-month-table tbody td:last-child{color:#172b47;font-weight:750;text-align:center}
