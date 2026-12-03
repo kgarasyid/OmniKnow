@@ -114,7 +114,8 @@ export function askFourMonthRanking(data,query) {
  const fullList=status==='inactive'?fullIncomplete:fullComplete;
  const globalNumbers=new Map(fullList.map((row,index)=>[row.id,index+1]));
  const ranked=status==='inactive'?incomplete:complete;
- const size=100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
+ const reqSize=Number(query.get('limit'));
+ const size=[25,50,100].includes(reqSize)?reqSize:100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
  const visible=exportAll?ranked:ranked.slice(start,end);
  return {
   available:true,availableMonths,months,singleMonth,previousMonth:hasPrevData?previousMonth:null,status,
