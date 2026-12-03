@@ -283,7 +283,7 @@ function inferMaterial(title, file) {
   return String(title || 'Training').trim();
 }
 
-function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning) {
+function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster) {
   const training = [];
   const hardSkill = [];
   const agentFirstTrainingDate = new Map();
@@ -383,7 +383,6 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
   }
 
   return {
-    ...(fallbackLearning || {}),
     training,
     hardSkill,
     // Monthly TO 1–3 and iFest scores come from ASK. The older weekly
@@ -416,7 +415,7 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
   ]);
 
   const { ask, roster } = buildAskSummaryAndPlacements(askRows, fallbackAsk);
-  const learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning);
+  const learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster);
 
   CACHE.ask = ask;
   CACHE.learning = learning;

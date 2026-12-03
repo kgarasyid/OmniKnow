@@ -55,7 +55,7 @@ try {
       return Response.json(data, { headers: { 'content-range': `0-${Math.max(0, data.length - 1)}/${data.length}` } });
     };
     const dataset = await getSupabaseDatasets({ url: 'https://fictional.supabase.test', key: 'fictional-key' }, {
-      fallbackLearning: { tryout: [{ id: 'OLD-001', date: '2026-10-02', score: 99 }], hasTryout: true },
+      fallbackLearning: { tryout: [{ id: 'OLD-001', date: '2026-10-02', score: 99 }], hasTryout: true, badTicketSlides: { months: ['2026-11'] }, mobileTicketDates: { '2026-11': '2026-11-30' } },
       fetcher
     });
     assert.deepEqual(dataset.ask.summary['2026-10'].tryoutScores['TO 1'], { count: 1, sum: 0, high: 0, mid: 0, low: 1 });
@@ -65,6 +65,16 @@ try {
     assert.equal(dataset.learning.badTickets.reduce((sum, row) => sum + row.count, 0), 1);
     assert.deepEqual(dataset.learning.tryout, []);
     assert.equal(dataset.learning.hasTryout, false);
+    assert.equal(dataset.learning.badTicketSlides, undefined);
+    assert.equal(dataset.learning.mobileTicketDates, undefined);
+    invalidateReportCache();
+    process.env.SUPABASE_REPORTS_ENABLED = 'true';
+    globalThis.fetch = fetcher;
+    const liveLearning = await reportData(new Request('https://preview.example.test/api/local-learning?from=2026-10-01&to=2026-10-31'), { root });
+    assert.equal(liveLearning.status, 200);
+    assert.equal((await liveLearning.json()).training.attendance, 1);
+    const liveHardSkill = await reportData(new Request('https://preview.example.test/api/local-hard-skill?from=2026-10-01&to=2026-10-31'), { root });
+    assert.equal(liveHardSkill.status, 200);
   } finally {
     globalThis.fetch = originalFetch;
   }

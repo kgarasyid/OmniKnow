@@ -109,6 +109,12 @@ const server = createServer(async (request, response) => {
       return response.end(request.method === 'HEAD' ? undefined : out);
     }
   }
+  if (!learningData && (path === '/api/local-learning' || path === '/api/local-hard-skill')) {
+    const snapshotRes = await reportData(new Request(url, { method: request.method, headers: request.headers }));
+    const out = Buffer.from(await snapshotRes.arrayBuffer());
+    response.writeHead(snapshotRes.status, { ...Object.fromEntries(snapshotRes.headers.entries()), 'Content-Length': out.length });
+    return response.end(request.method === 'HEAD' ? undefined : out);
+  }
   if (path === '/api/training-results') {
     const demoResults = [
       {synthetic:true,name:'Demo Agent Alpha',score:92,result:'Pass',submittedAt:'2026-11-26T02:00:00Z'},
