@@ -1,10 +1,22 @@
 import {readFile} from 'node:fs/promises';
+import {createHash,timingSafeEqual} from 'node:crypto';
 import {authConfig,authRoute,session,loginPage} from './auth.mjs';
 import {reportData} from './report-data.mjs';
 import {handleSurveyRequest} from '../api/survey-feed.js';
 import {trainingResults} from './training-results.mjs';
 import {handleCmsRequest} from './cms.mjs';
 const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
+function cmsBasicAuthorized(request,password){
+ const header=request.headers.get('authorization')||'';
+ if(!header.startsWith('Basic ')||header.length>512)return false;
+ let credentials;
+ try{credentials=Buffer.from(header.slice(6),'base64').toString('utf8')}catch{return false}
+ const split=credentials.indexOf(':');
+ if(split<0||credentials.slice(0,split)!=='admin')return false;
+ const actual=createHash('sha256').update(credentials.slice(split+1)).digest();
+ const expected=createHash('sha256').update(password).digest();
+ return timingSafeEqual(actual,expected);
+}
 export async function gateway(request,{root=new URL('../dist/',import.meta.url),fetcher=fetch}={}){
  const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'?'SAMEORIGIN':'DENY'};
  const requireMicrosoft=process.env.AUTH_MODE==='microsoft';
@@ -13,6 +25,17 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(!requireMicrosoft&&path.startsWith('/auth/'))return new Response(null,{status:302,headers:{...base,Location:'/'}});
  if(requireMicrosoft&&path.startsWith('/auth/')){if(path!=='/auth/logout'&&!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});const r=await authRoute(request,path,c,fetcher);if(r)return r}
  if(requireMicrosoft&&!session(request,c))return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(loginPage(),{status:401,headers:{...base,'Content-Type':'text/html; charset=utf-8'}});
+ const cmsRoute=path==='/cms'||path==='/cms.html'||path.startsWith('/api/cms/');
+ if(cmsRoute&&!requireMicrosoft&&path!=='/api/cms/status'){
+  const password=process.env.CMS_ADMIN_PASSWORD||'';
+  if(password.length<24)return new Response('CMS access is not configured',{status:503,headers:base});
+  if(!cmsBasicAuthorized(request,password))return new Response('CMS authentication required',{status:401,headers:{...base,'WWW-Authenticate':'Basic realm="OmniKnow CMS", charset="UTF-8"'}});
+ }
+ if(path.startsWith('/api/cms/')&&!['GET','HEAD'].includes(request.method)){
+  if(request.headers.get('x-omniknow-cms')!=='1')return new Response('CMS request header required',{status:403,headers:base});
+  const origin=request.headers.get('origin');
+  if(origin&&origin!==new URL(request.url).origin)return new Response('Cross-origin CMS request denied',{status:403,headers:base});
+ }
  if(path==='/api/training-results')return trainingResults(request,{fetcher});
  if(path.startsWith('/api/cms/'))return handleCmsRequest(request,{fetcher});
  const report=await reportData(request);if(report)return report;

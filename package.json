@@ -19,6 +19,8 @@
     "verify:live": "node scripts/check.mjs --live",
     "test:ask": "node scripts/test-ask.mjs",
     "test:auth": "node scripts/test-auth.mjs",
+    "test:cms-auth": "node scripts/test-cms-auth.mjs",
+    "test:report-source": "node scripts/test-report-source.mjs",
     "test:training-results": "node scripts/test-training-results.mjs"
   }
 }

@@ -4,6 +4,14 @@ Microsoft login is temporarily disabled at the user's request. With `AUTH_MODE` 
 
 To restore Microsoft sign-in, set `AUTH_MODE=microsoft`, configure all settings below, and redeploy. In Microsoft mode, missing settings still deny access.
 
+## CMS access when Microsoft login is disabled
+
+The CMS page (`/cms` and `/cms.html`) and all CMS API routes except the read-only connection status require HTTP Basic authentication. Set a random `CMS_ADMIN_PASSWORD` of at least 24 characters as a server-only Secret in the target Vercel environment. The username is `admin`. Without a valid password setting, the CMS page and its data API fail closed with HTTP 503. Write requests also require the application's custom header and same-origin requests. Do not reuse the Supabase service-role key as the CMS password or store either credential in Git.
+
+For Preview, keep `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `CMS_ADMIN_PASSWORD` scoped to Preview only. The status route can show connection and table counts without CMS login; it does not permit data reads or writes. Production CMS access should use the restricted Microsoft login before real records are managed.
+
+CMS database access and dashboard report sourcing are separate. Setting the Supabase URL and server key enables the CMS. Dashboard report endpoints keep using the deployed snapshots unless explicitly enabled in the same Vercel environment. `SUPABASE_ASK_REPORTS_ENABLED=true` switches ASK endpoints only; `SUPABASE_REPORTS_ENABLED=true` switches both ASK and Learning/Hard Skill endpoints. Review which months and records would become available before enabling either flag.
+
 # Restricted Microsoft login (two users)
 
 This is server-enforced authentication, not a client-side password screen. The application HTML, browser assets and survey API are gated. There is no automatic OneDrive connection, actual-data importer or shared data store in this change. Existing browser-local demo storage remains; authentication alone does not make it suitable for confidential records.
