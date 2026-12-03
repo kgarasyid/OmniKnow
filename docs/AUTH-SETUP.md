@@ -10,7 +10,7 @@ The CMS page (`/cms` and `/cms.html`) and all CMS API routes except the read-onl
 
 For Preview, keep `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `CMS_ADMIN_PASSWORD` scoped to Preview only. The status route can show connection and table counts without CMS login; it does not permit data reads or writes. Production CMS access should use the restricted Microsoft login before real records are managed.
 
-CMS database access and dashboard report sourcing are separate. Setting the Supabase URL and server key enables the CMS. Dashboard report endpoints keep using the deployed snapshots unless `SUPABASE_REPORTS_ENABLED=true` is set in the same Vercel environment. Enable that flag only after reviewing which Supabase months and records would become available through the report endpoints.
+CMS database access and dashboard report sourcing are separate. Setting the Supabase URL and server key enables the CMS. Dashboard report endpoints keep using the deployed snapshots unless explicitly enabled in the same Vercel environment. `SUPABASE_ASK_REPORTS_ENABLED=true` switches ASK endpoints only; `SUPABASE_REPORTS_ENABLED=true` switches both ASK and Learning/Hard Skill endpoints. Review which months and records would become available before enabling either flag.
 
 # Restricted Microsoft login (two users)
 
