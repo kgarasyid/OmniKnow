@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { gateway } from '../server/gateway.mjs';
 import { supabaseAuthConfig, supabaseSession } from '../server/supabase-auth.mjs';
+import { gatewayOrigin } from '../api/gateway.js';
 
 const previous = { ...process.env };
 const origin = 'https://preview.example.test';
@@ -13,8 +14,8 @@ const env = {
   SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_fictional', AUTH_SESSION_SECRET: 'fictional-session-secret-'.repeat(3),
   AUTH_ALLOWED_USER_IDS: `${user},${admin}`, AUTH_ADMIN_USER_IDS: admin
 };
-const request = (path, { method = 'GET', cookie = '', body = null, requestOrigin = origin } = {}) =>
-  new Request(origin + path, { method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body ? { Origin: requestOrigin, 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, ...(body ? { body: new URLSearchParams(body) } : {}) });
+const request = (path, { method = 'GET', cookie = '', body = null, urlOrigin = origin, requestOrigin = urlOrigin } = {}) =>
+  new Request(urlOrigin + path, { method, headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body ? { Origin: requestOrigin, 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, ...(body ? { body: new URLSearchParams(body) } : {}) });
 
 try {
   Object.assign(process.env, env);
@@ -81,6 +82,10 @@ try {
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()), null);
   process.env.AUTH_ALLOWED_USER_IDS = env.AUTH_ALLOWED_USER_IDS;
   process.env.AUTH_LOGIN_METHOD = 'password';
+  process.env.VERCEL = '1';
+  assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app'}, origin), 'https://omniknow-new-preview.vercel.app');
+  assert.equal(gatewayOrigin({host:'other.example.test'}, origin), origin);
+  delete process.env.VERCEL;
   const passwordLogin = await gateway(request('/auth/login'));
   assert.match(await passwordLogin.text(), /type="password"/);
   assert.equal((await gateway(request('/auth/request', { method: 'POST', body: { email: 'user@example.test' } }))).status, 404);
@@ -94,6 +99,10 @@ try {
   assert.match(passwordCall.url, /\/auth\/v1\/token\?grant_type=password$/);
   assert.deepEqual(passwordCall.body, {email:'user@example.test',password:'fictional-test-password'});
   assert.equal(supabaseSession(request('/', {cookie:passwordResult.headers.get('set-cookie').split(';')[0]}), supabaseAuthConfig()).role, 'user');
+  const deploymentOrigin = 'https://omniknow-new-preview.vercel.app';
+  const deploymentLogin = await gateway(request('/auth/password', {method:'POST',urlOrigin:deploymentOrigin,body:{email:'user@example.test',password:'fictional-test-password'}}), {fetcher:passwordFetcher});
+  assert.equal(deploymentLogin.status, 303);
+  assert.equal((await gateway(request('/auth/password', {method:'POST',urlOrigin:deploymentOrigin,requestOrigin:origin,body:{email:'user@example.test',password:'fictional-test-password'}}), {fetcher:passwordFetcher})).status, 403);
   assert.equal((await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'fictional-test-password'},requestOrigin:'https://other.example.test'}), {fetcher:passwordFetcher})).status, 403);
   const badPassword = await gateway(request('/auth/password', {method:'POST',body:{email:'user@example.test',password:'wrong-password'}}), {fetcher:async()=>new Response(null,{status:400})});
   assert.equal(badPassword.status, 403);

@@ -37,7 +37,7 @@ Open the existing Vercel project `omniknow` → **Settings → Environment Varia
 | `AUTH_ALLOWED_USER_IDS` | Comma-separated Supabase Auth User UUIDs allowed to see the site |
 | `AUTH_ADMIN_USER_IDS` | Comma-separated subset of those UUIDs allowed to manage CMS; omit until an Admin is approved |
 
-The app checks the allowed IDs on every request; changing the Vercel variables needs a new Preview deployment to take effect. Rotate `AUTH_SESSION_SECRET` to invalidate all existing cookies. Sessions last one hour. `AUTH_ORIGIN` must match the hostname used to submit login forms; a different Preview deployment URL needs its own origin setting or a stable Preview alias. The existing Supabase service-role key remains server-only for CMS and report reads.
+The app checks the allowed IDs on every request; changing the Vercel variables needs a new Preview deployment to take effect. Rotate `AUTH_SESSION_SECRET` to invalidate all existing cookies. Sessions last one hour. On Vercel Preview, login forms accept the exact origin of the deployment URL being visited, including its immutable deployment URL or stable branch alias. `AUTH_ORIGIN` remains the configured default origin. The existing Supabase service-role key remains server-only for CMS and report reads.
 
 ## Verify Preview
 

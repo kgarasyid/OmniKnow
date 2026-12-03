@@ -49,18 +49,19 @@ export function supabaseLoginPage(message = '', config = {loginMethod:'otp'}) {
 }
 
 export async function supabaseAuthRoute(request, path, config, fetcher = fetch) {
+  const requestOrigin = new URL(request.url).origin;
   if (path === '/auth/login' && request.method === 'GET') return new Response(supabaseLoginPage('', config), { headers });
   if (path === '/auth/session' && request.method === 'GET') {
     const current = supabaseSession(request, config);
     return Response.json({ authenticated: Boolean(current), role: current?.role || null }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (path === '/auth/logout' && request.method === 'POST') {
-    if (request.headers.get('origin') !== config.origin) return new Response('Forbidden', { status: 403, headers });
+    if (request.headers.get('origin') !== requestOrigin) return new Response('Forbidden', { status: 403, headers });
     return new Response(null, { status: 303, headers: { ...headers, Location: '/auth/login', 'Set-Cookie': cookie('', config, 0) } });
   }
   if (!['/auth/request', '/auth/verify', '/auth/password'].includes(path) || request.method !== 'POST') return null;
   if ((config.loginMethod === 'password') !== (path === '/auth/password')) return new Response('Not found', { status: 404, headers });
-  if (request.headers.get('origin') !== config.origin) return new Response('Forbidden', { status: 403, headers });
+  if (request.headers.get('origin') !== requestOrigin) return new Response('Forbidden', { status: 403, headers });
   let email, token, password;
   try {
     const data = await request.formData();
