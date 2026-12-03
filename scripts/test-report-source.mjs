@@ -46,7 +46,11 @@ try {
       training_online: [{ nik_siad: 'FIC-001', tanggal: '2026-10-12', training: 'Fictional Training', jenis_training: 'Hard Skill', nilai_pre_test: 60, nilai_post_test: 75 }],
       training_offline: [],
       bad_tickets_grapari: [{ periode_input: 'OKT 2026', source_bad_ticket: 'Mobile', siad_creator: 'FIC-001', unit_name_creator: 'Fictional Unit', kategori_bad_tiket: 'Fictional Category' }],
-      bad_tickets_non_grapari: []
+      bad_tickets_non_grapari: [
+        { periode_input: 'OKT 2026', source_bad_ticket: 'C4 AREA', klasifikasi_unit_creator: 'CALL CENTER', kategori_bad_tiket: 'Fictional Category' },
+        { periode_input: 'OKT 2026', source_bad_ticket: 'C4 AREA', klasifikasi_unit_creator: 'E CARE', kategori_bad_tiket: 'Fictional Category' },
+        { periode_input: 'OKT 2026', source_bad_ticket: 'C4 AREA', klasifikasi_unit_creator: 'REGIONAL OFFICE', kategori_bad_tiket: 'Fictional Category' }
+      ]
     };
     const fetcher = async url => {
       const table = new URL(url).pathname.split('/').at(-1);
@@ -62,7 +66,8 @@ try {
     assert.equal(dataset.ask.summary['2026-10'].tryoutScores['TO 2'].sum, 85);
     assert.equal(dataset.ask.summary['2026-10'].tryoutScores.iFest.sum, 100);
     assert.equal(dataset.learning.training.length, 1);
-    assert.equal(dataset.learning.badTickets.reduce((sum, row) => sum + row.count, 0), 1);
+    assert.equal(dataset.learning.badTickets.reduce((sum, row) => sum + row.count, 0), 3);
+    assert.deepEqual(new Set(dataset.learning.badTickets.map(row => row.channel)), new Set(['GraPARI', 'Call Center', 'E-Care']));
     assert.deepEqual(dataset.learning.tryout, []);
     assert.equal(dataset.learning.hasTryout, false);
     assert.equal(dataset.learning.badTicketSlides, undefined);

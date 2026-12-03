@@ -345,8 +345,10 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
       if (!month) continue;
       const agent = String(r.siad_creator || '').trim();
       const info = roster.get(agent);
-      const klas = String(r.klasifikasi_unit_creator || '').toLowerCase();
-      const channel = isGrapari ? 'GraPARI' : (klas.includes('care') ? 'E-Care' : 'Call Center');
+      const klas = String(r.klasifikasi_unit_creator || '').trim().toLowerCase();
+      const channel = isGrapari ? 'GraPARI' : klas === 'call center' ? 'Call Center'
+        : ['e care', 'e-care', 'ecare'].includes(klas) ? 'E-Care' : '';
+      if (!channel) continue;
       const area = isGrapari ? (String(r.area || '').trim() || info?.area || '') : '';
       const region = isGrapari ? (String(r.region || '').trim() || info?.region || '') : (info?.region || '');
       const unit = String(r.unit_name_creator || '').trim() || info?.unit || '';
