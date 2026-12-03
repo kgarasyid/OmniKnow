@@ -25,13 +25,13 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(process.env.AUTH_MODE&&!requireMicrosoft&&!requireSupabase)return new Response('Authentication mode is invalid',{status:503,headers:base});
  let c;if(requireMicrosoft){try{c=authConfig()}catch{return new Response(loginPage('Login belum dikonfigurasi. Pengelola perlu menyiapkan Microsoft Entra dan dua Object ID pengguna sebelum aplikasi dapat dibuka.'),{status:503,headers:{...base,'Content-Type':'text/html; charset=utf-8'}})}}
  if(requireSupabase){try{c=supabaseAuthConfig()}catch{return new Response(supabaseLoginPage('Login belum dikonfigurasi.'),{status:503,headers:{...base,'Content-Type':'text/html; charset=utf-8'}})}}
- if(!['GET','HEAD'].includes(request.method)&&path!=='/auth/logout'&&!(requireSupabase&&['/auth/request','/auth/verify'].includes(path))&&path!=='/api/survey-feed'&&!path.startsWith('/api/cms/'))return new Response('Method not allowed',{status:405,headers:base});
+ if(!['GET','HEAD'].includes(request.method)&&path!=='/auth/logout'&&!(requireSupabase&&['/auth/request','/auth/verify','/auth/password'].includes(path))&&path!=='/api/survey-feed'&&!path.startsWith('/api/cms/'))return new Response('Method not allowed',{status:405,headers:base});
  if(!requireMicrosoft&&!requireSupabase&&path.startsWith('/auth/'))return new Response(null,{status:302,headers:{...base,Location:'/'}});
  if(requireMicrosoft&&path.startsWith('/auth/')){if(path!=='/auth/logout'&&!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});const r=await authRoute(request,path,c,fetcher);if(r)return r}
  if(requireSupabase&&path.startsWith('/auth/')){const r=await supabaseAuthRoute(request,path,c,fetcher);if(r)return r;return new Response('Not found',{status:404,headers:base})}
  if(requireMicrosoft&&!session(request,c))return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(loginPage(),{status:401,headers:{...base,'Content-Type':'text/html; charset=utf-8'}});
  const sbSession=requireSupabase?supabaseSession(request,c):null;
- if(requireSupabase&&!sbSession)return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(supabaseLoginPage(),{status:401,headers:{...base,'Content-Type':'text/html; charset=utf-8'}});
+ if(requireSupabase&&!sbSession)return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(supabaseLoginPage('',c),{status:401,headers:{...base,'Content-Type':'text/html; charset=utf-8'}});
  const cmsRoute=path==='/cms'||path==='/cms.html'||path.startsWith('/api/cms/');
  if(cmsRoute&&requireSupabase&&sbSession.role!=='admin')return new Response('Admin access required',{status:403,headers:base});
  if(cmsRoute&&!requireMicrosoft&&!requireSupabase&&path!=='/api/cms/status'){
