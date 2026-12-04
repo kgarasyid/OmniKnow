@@ -1133,7 +1133,7 @@ function loadLocalAskReport() {
  localAskRequested = true;
  const refresh = ()=>{
   if (document.querySelector('.ctp-executive')) renderDashboardFilters(document.activeElement?.id);
-  else if (document.querySelector('.ak-dashboard')) render();
+  else if (document.querySelector('.ak-dashboard:not(.ask-four-month)')) render();
  };
  fetch('/api/local-ask-summary').then(async response => {
   if (response.status === 404) return;
