@@ -1,11 +1,12 @@
 import { seal, unseal } from './auth.mjs';
+import { AUDREY_LOGO_DATA_URI } from './logo-data.mjs';
 
 const guid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const headers = {
   'Cache-Control': 'no-store',
   'Content-Type': 'text/html; charset=utf-8',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'",
   'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff'
 };
@@ -45,7 +46,7 @@ export function supabaseLoginPage(message = '', config = {loginMethod:'otp'}) {
   const form = config.loginMethod === 'password'
     ? '<form method="post" action="/auth/password"><label for="email">Email terdaftar</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"><button type="submit">Masuk</button></form>'
     : '<form method="post" action="/auth/request"><label for="email">Email yang sudah diundang</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"><button type="submit">Kirim kode login</button></form><form method="post" action="/auth/verify"><label for="verify-email">Email</label><input id="verify-email" name="email" type="email" autocomplete="email" required maxlength="254"><label for="token">Kode dari email</label><input id="token" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required maxlength="8"><button type="submit">Masuk</button></form>';
-  return `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>OmniKnow · Login</title><style>body{font:16px system-ui;background:#fff5f7;color:#252b3b;min-height:95vh;display:grid;place-items:center;margin:0}main{background:white;border:1px solid #f5dce3;border-top:5px solid #ed1639;border-radius:18px;padding:32px;max-width:430px;margin:20px;box-sizing:border-box;width:100%}h1{color:#db1239}p{line-height:1.6}label{display:block;margin:14px 0 6px;font-weight:600}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;border-radius:8px}input{border:1px solid #aab0ba}button{margin-top:14px;background:#e90032;color:white;border:0;cursor:pointer}.note{background:#f9edf0;padding:10px;border-radius:8px}small{display:block;margin-top:18px;color:#677085}</style><main><h1>OmniKnow</h1><h2>Masuk dengan email</h2>${message ? `<p class="note" role="status">${escapeHtml(message)}</p>` : ''}${form}<small>Hanya akun yang diizinkan pengelola yang dapat masuk.</small></main></html>`;
+  return `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" type="image/png" href="${AUDREY_LOGO_DATA_URI}"><title>AUDREY · Login</title><style>body{font:16px system-ui;background:#fff5f7;color:#252b3b;min-height:95vh;display:grid;place-items:center;margin:0}main{background:white;border:1px solid #f5dce3;border-top:5px solid #ed1639;border-radius:18px;padding:32px;max-width:430px;margin:20px;box-sizing:border-box;width:100%}.brand{display:flex;align-items:center;gap:12px;margin-bottom:8px}.brand img{width:46px;height:46px;object-fit:contain}h1{color:#9e0b28;margin:0;font-size:26px;letter-spacing:-.01em}h2{margin:10px 0 6px;font-size:18px}p{line-height:1.6}label{display:block;margin:14px 0 6px;font-weight:600}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;border-radius:8px}input{border:1px solid #aab0ba}button{margin-top:14px;background:#e90032;color:white;border:0;cursor:pointer}.note{background:#f9edf0;padding:10px;border-radius:8px}small{display:block;margin-top:18px;color:#677085}</style><main><div class="brand"><img src="${AUDREY_LOGO_DATA_URI}" alt=""><div><h1>AUDREY</h1><div style="font-size:12px;color:#677085;font-weight:600">Training Intelligence</div></div></div><h2>Masuk dengan email</h2>${message ? `<p class="note" role="status">${escapeHtml(message)}</p>` : ''}${form}<small>Hanya akun yang diizinkan pengelola yang dapat masuk.</small></main></html>`;
 }
 
 export async function supabaseAuthRoute(request, path, config, fetcher = fetch) {

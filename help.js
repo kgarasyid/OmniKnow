@@ -35,7 +35,7 @@ form.addEventListener('submit', async event => {
       if (/sesi/.test(question)) answer.textContent = `Ada ${number(training.sessions)} sesi training pada ${periodLabel}.`;
       else if (/rata.rata|nilai|post.test/.test(question)) answer.textContent = training.post == null ? `Rata-rata post-test ${periodLabel} belum tersedia.` : `Rata-rata post-test ${periodLabel} adalah ${number(training.post)} dari 100.`;
       else answer.textContent = `Ada ${number(training.attendance)} kehadiran training pada ${periodLabel}. Satu orang yang hadir di beberapa sesi dihitung per sesi.`;
-      source.textContent = `Sumber: laporan Training OmniKnow · ${periodLabel} · ${group || (/grapari|gra pari/.test(question) ? 'GraPARI' : 'nasional')}.`;
+      source.textContent = `Sumber: laporan Training AUDREY · ${periodLabel} · ${group || (/grapari|gra pari/.test(question) ? 'GraPARI' : 'nasional')}.`;
       return;
     }
     if (!/ask|attitude|skill|knowledge|csr/.test(question)) throw new Error('Saat ini saya dapat menjawab jumlah CSR, rata-rata ASK, serta jumlah skor Attitude, Skill, atau Knowledge ≥80. Pertanyaan training juga tersedia.');
@@ -55,7 +55,7 @@ form.addEventListener('submit', async event => {
     } else {
       answer.textContent = `${number(count)} CSR memiliki skor ASK lengkap pada ${periodLabel}.`;
     }
-    source.textContent = `Sumber: laporan ASK OmniKnow · ${periodLabel} · ${group || (/grapari|gra pari/.test(question) ? 'GraPARI' : 'nasional')}.`;
+    source.textContent = `Sumber: laporan ASK AUDREY · ${periodLabel} · ${group || (/grapari|gra pari/.test(question) ? 'GraPARI' : 'nasional')}.`;
   } catch (error) {
     answer.textContent = error.message || 'Data belum dapat diambil.';
   }

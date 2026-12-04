@@ -7,8 +7,8 @@ function makeDashboardPdf(title,lines,bars){
   const max=Math.max(1,...bars.map(b=>b.value));
   bars.forEach((b,i)=>{const y=610-i*65,c=b.color||'#1B4F8A',rgb=[1,3,5].map(p=>parseInt(c.slice(p,p+2),16)/255).join(' ');cover.push('0.09 0.17 0.28 rg',text(b.label+' : '+b.value,40,y,11),rgb+' rg',`40 ${y-22} ${(b.value/max*500).toFixed(2)} 12 re f`)});
   cover.push('0.09 0.17 0.28 rg',text('Scores, rankings and feedback follow on subsequent pages.',40,290),text('Dummy data where labelled. Not verified employee evidence.',40,270));pagesOps.push(cover);
-  const wrapped=lines.flatMap(l=>pdfWrap(l,95));for(let i=0;i<wrapped.length;i+=51){pagesOps.push(['0.09 0.17 0.28 rg',text('OmniKnow - '+title.slice(0,65),40,800,12),...wrapped.slice(i,i+51).map((s,j)=>text(s,40,770-j*14,9))])}
-  pagesOps.forEach((ops,i)=>{ops.push('0.09 0.17 0.28 rg',text(`OmniKnow | Page ${i+1} of ${pagesOps.length}`,40,25,8));const stream=ops.join('\n')+'\n',content=add('<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');ids.push(add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`))});
+  const wrapped=lines.flatMap(l=>pdfWrap(l,95));for(let i=0;i<wrapped.length;i+=51){pagesOps.push(['0.09 0.17 0.28 rg',text('AUDREY - '+title.slice(0,65),40,800,12),...wrapped.slice(i,i+51).map((s,j)=>text(s,40,770-j*14,9))])}
+  pagesOps.forEach((ops,i)=>{ops.push('0.09 0.17 0.28 rg',text(`AUDREY | Page ${i+1} of ${pagesOps.length}`,40,25,8));const stream=ops.join('\n')+'\n',content=add('<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream');ids.push(add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`))});
   objects[catalog]=`<< /Type /Catalog /Pages ${pages} 0 R >>`;objects[pages]=`<< /Type /Pages /Kids [${ids.map(i=>i+' 0 R').join(' ')}] /Count ${ids.length} >>`;
   let out='%PDF-1.4\n',offsets=[0];objects.slice(1).forEach((s,i)=>{offsets.push(out.length);out+=(i+1)+' 0 obj\n'+s+'\nendobj\n'});const start=out.length;out+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length} /Root ${catalog} 0 R >>\nstartxref\n${start}\n%%EOF`;return new Blob([out],{type:'application/pdf'});
 }
@@ -22,12 +22,12 @@ function printVisualReport(filename){
 }
 function downloadPagePdf(){
   const title=page===0?dashboardViewTitle()+(dashboardSub[dashboardTab]?' - '+dashboardSub[dashboardTab]:''):NAV[page][1];
-  const filename=(page===3||(page===0&&dashboardTab===1))?'OmniKnow-ASK-'+reportFrom:'OmniKnow-'+title.replace(/[^a-z0-9-]/gi,'-');
+  const filename=(page===3||(page===0&&dashboardTab===1))?'AUDREY-ASK-'+reportFrom:'AUDREY-'+title.replace(/[^a-z0-9-]/gi,'-');
   if(printVisualReport(filename))return;
   if(page===3||(page===0&&dashboardTab===1)){
     const s=askStats(askScope(filtered())),prior=askPrior();
     const lines=[exportScope(),'Segment: '+askSegmentFilter,'Source: '+(s.all.some(isShowcaseAgent)?'Synthetic demo history':'Local dated records'),'Assessed: '+s.n+' | Non quadrant: '+s.excluded.length,'Weighted ASK: '+(s.score==null?'No data':s.score.toFixed(2))+' / 100',...s.high.map((h,i)=>['Attitude','Skill','Knowledge'][i]+' High: '+h.count+' / '+s.n+' ('+(h.rate==null?'No data':h.rate.toFixed(1)+'%')+') | Change: '+(h.rate==null||prior.high[i].rate==null?'No previous data':(h.rate-prior.high[i].rate).toFixed(1)+' pp')),...ASK_QUADRANTS.map(([q])=>q+': '+s.valid.filter(a=>askExcelLogic(a).quadrant===q).length),'High >=80. Final ASK = 40% Attitude + 30% Skill + 30% Knowledge.','Personal workbook data has not been imported.'];
-    savePdfBlob(makeDashboardPdf('ASK Capability Summary',lines,s.high.filter(h=>h.rate!=null).map((h,i)=>({label:['High Attitude','High Skill','High Knowledge'][i],value:h.rate,color:['#ed1639','#f18b25','#7059d9'][i]}))),'OmniKnow-ASK-'+reportFrom+'.pdf');notify('ASK PDF download requested');return;
+    savePdfBlob(makeDashboardPdf('ASK Capability Summary',lines,s.high.filter(h=>h.rate!=null).map((h,i)=>({label:['High Attitude','High Skill','High Knowledge'][i],value:h.rate,color:['#ed1639','#f18b25','#7059d9'][i]}))),'AUDREY-ASK-'+reportFrom+'.pdf');notify('ASK PDF download requested');return;
   }
 
   const root=document.querySelector(page===0?'.dw-panel':'.main');
@@ -77,6 +77,6 @@ async function downloadDashboardExcel(){
  sheets[sheets.length-1].rows[0].ask_export=sheets.some(sheet=>sheet.name==='ASK CSR')
   ? 'ASK CSR mengikuti filter periode, CTP, area, region, dan unit.'
   : 'ASK CSR tidak disertakan; filter kategori dan pencarian agen hanya berlaku untuk roster aplikasi.';
- savePdfBlob(makeDashboardWorkbook(sheets),'OmniKnow-Data-Terfilter.xlsx');
+ savePdfBlob(makeDashboardWorkbook(sheets),'AUDREY-Data-Terfilter.xlsx');
  notify(askUnavailable?'Excel tabel aplikasi terfilter disiapkan; data ASK rinci belum tersedia.':'Excel sesuai filter berhasil disiapkan');
 }

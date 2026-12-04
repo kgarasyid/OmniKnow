@@ -6,7 +6,7 @@ import {reportData} from './report-data.mjs';
 import {handleSurveyRequest} from '../api/survey-feed.js';
 import {trainingResults} from './training-results.mjs';
 import {handleCmsRequest} from './cms.mjs';
-const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
+const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['audrey-logo.png','training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
 function cmsBasicAuthorized(request,password){
  const header=request.headers.get('authorization')||'';
  if(!header.startsWith('Basic ')||header.length>512)return false;
@@ -37,7 +37,7 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(cmsRoute&&!requireMicrosoft&&!requireSupabase&&path!=='/api/cms/status'){
   const password=process.env.CMS_ADMIN_PASSWORD||'';
   if(password.length<24)return new Response('CMS access is not configured',{status:503,headers:base});
-  if(!cmsBasicAuthorized(request,password))return new Response('CMS authentication required',{status:401,headers:{...base,'WWW-Authenticate':'Basic realm="OmniKnow CMS", charset="UTF-8"'}});
+  if(!cmsBasicAuthorized(request,password))return new Response('CMS authentication required',{status:401,headers:{...base,'WWW-Authenticate':'Basic realm="AUDREY CMS", charset="UTF-8"'}});
  }
  if(path.startsWith('/api/cms/')&&!['GET','HEAD'].includes(request.method)){
   if(request.headers.get('x-omniknow-cms')!=='1')return new Response('CMS request header required',{status:403,headers:base});
@@ -50,8 +50,8 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(path==='/api/survey-feed')return request.method==='POST'?handleSurveyRequest(request,fetcher):new Response('Method not allowed',{status:405});
  if(!assets[path])return new Response('Not found',{status:404,headers:base});
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
- try{let body=await readFile(new URL(assets[path],root));const type=path.endsWith('.woff2')?'font/woff2':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':/\.(gs|txt)$/.test(path)?'text/plain':'text/html';
+ try{let body=await readFile(new URL(assets[path],root));const type=path.endsWith('.woff2')?'font/woff2':path.endsWith('.png')?'image/png':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':/\.(gs|txt)$/.test(path)?'text/plain':'text/html';
  if((requireMicrosoft||requireSupabase)&&type==='text/html')body=Buffer.from(body.toString().replace('<body>','<body><form method="post" action="/auth/logout" style="position:fixed;bottom:12px;right:14px;z-index:9999"><button style="padding:10px;background:white;color:#c90032;border:1px solid #dfcbd1;border-radius:8px">Keluar akun</button></form>').replaceAll('Demo Admin',requireSupabase?(sbSession.role==='admin'?'Admin':'User'):'Pengguna terautentikasi'));
- return new Response(request.method==='HEAD'?null:body,{headers:{...base,'Content-Type':type==='font/woff2'?type:type+'; charset=utf-8'}})
+ return new Response(request.method==='HEAD'?null:body,{headers:{...base,'Content-Type':(type==='font/woff2'||type==='image/png')?type:type+'; charset=utf-8'}})
  }catch{return new Response('Application unavailable',{status:503,headers:base})}
 }

@@ -202,9 +202,15 @@
   color: #e2e8f0;
 }
 .workspace-theme .content { width: 100%; min-width: 0; }
-.shell.workspace-theme .logo { font-size: 22px; line-height: 1.1; color: #ffffff; padding: 0; }
-.workspace-theme .logo span { color: #ff4d6d; }
-.shell.workspace-theme .tagline { color: #93acc8; margin: 2px 0 0; padding: 0; font-size: 9.5px; letter-spacing: .12em; font-weight: 750; }
+.shell.workspace-theme .logo { font-size: 20px; font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: #ffffff; padding: 0; }
+.workspace-theme .logo span { color: #ffffff; }
+.shell.workspace-theme .tagline, .shell:has(.dw-workspace) .side-brand-copy .tagline { color: #93acc8; margin: 2px 0 0; padding: 0; font-size: 9px; letter-spacing: .11em; font-weight: 750; }
+.side-brand-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.side-brand-copy { min-width: 0; }
+.side-logo-badge { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: #ffffff; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.side-logo-badge img { width: 30px; height: 30px; object-fit: contain; display: block; }
+.top-brand { display: inline-flex; align-items: center; gap: 8px; }
+.top-brand-logo { width: 24px; height: 24px; object-fit: contain; flex: none; }
 .workspace-theme .nav,
 .workspace-theme .side a.nav,
 .workspace-theme .side a.nav:visited {
@@ -238,8 +244,10 @@
 .workspace-theme .sidefoot {margin-top:auto;padding-top:12px;border-top:1px solid #243b5c;font-size:11px;line-height:1.45;color:#9cb3cc}
 .shell.workspace-theme.is-collapsed {grid-template-columns:72px minmax(0,1fr)}
 .shell.workspace-theme.is-collapsed .side {width:72px;padding:18px 10px;overflow-x:hidden}
-.workspace-theme.is-collapsed .side-brand {justify-content:center;padding:0 0 10px}
-.workspace-theme.is-collapsed .side-brand > div,.workspace-theme.is-collapsed .nav-label,.workspace-theme.is-collapsed .sidefoot {display:none}
+.workspace-theme.is-collapsed .side-brand {flex-direction:column;justify-content:center;gap:8px;padding:0 0 10px}
+.workspace-theme.is-collapsed .side-brand-copy,.workspace-theme.is-collapsed .nav-label,.workspace-theme.is-collapsed .sidefoot {display:none}
+.workspace-theme.is-collapsed .side-logo-badge {width:36px;height:36px}
+.workspace-theme.is-collapsed .side-logo-badge img {width:28px;height:28px}
 .workspace-theme.is-collapsed .nav {justify-content:center;padding:10px;width:48px;margin:0 auto}
 .workspace-theme.is-collapsed .side-toggle {width:32px;height:32px}
 .workspace-theme .top {
@@ -441,8 +449,8 @@
   background:#13243d;
 }
 .workspace-wall .side-brand {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 10px;border-bottom:1px solid #243b5c}
-.workspace-wall.is-collapsed .side-brand {justify-content:center;padding:0 0 10px}
-.workspace-wall.is-collapsed .side-brand > div {display:none}
+.workspace-wall.is-collapsed .side-brand {flex-direction:column;justify-content:center;gap:8px;padding:0 0 10px}
+.workspace-wall.is-collapsed .side-brand-copy {display:none}
 .workspace-wall .side-toggle {display:grid;place-items:center;width:28px;height:28px;flex:none;border:1px solid #2c466b;border-radius:7px;background:#1a304f;color:#e2e8f0;cursor:pointer}
 .workspace-wall .side-toggle:hover {background:#c8002e;border-color:#c8002e;color:#ffffff}
 .workspace-wall .side-toggle svg {width:15px;height:15px}
@@ -483,13 +491,14 @@
 .workspace-wall .nav,
 .workspace-wall .side a.nav,
 .workspace-wall .side a.nav:visited {color:#f8fafc}
-.workspace-wall .logo span {color:#ff4d6d}
+.workspace-wall .logo span {color:#ffffff}
 .workspace-wall .nav.active {background:var(--canvas-grapari-gradient);box-shadow:0 4px 12px rgba(200,0,46,.18);color:#fff}
 .workspace-wall .nav:hover:not(.active) {background:rgba(200,0,46,.22);color:#ffffff}
 @media (max-width:900px) {
   .shell.workspace-theme.workspace-wall,.shell.workspace-theme.workspace-wall.is-collapsed {grid-template-columns:minmax(0,1fr)}
   .shell.workspace-theme.workspace-wall .side {position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--canvas-line);padding:10px 12px}
-  .workspace-wall .side-brand {border-bottom:0;padding:0 10px 0 0}
+  .workspace-wall .side-brand,.workspace-wall.is-collapsed .side-brand {flex-direction:row;border-bottom:0;padding:0 10px 0 0}
+  .workspace-wall.is-collapsed .side-brand-copy {display:block}
   .workspace-wall .side-toggle,.workspace-wall .side .sidefoot,.workspace-wall .nav-sep {display:none}
   .workspace-wall .nav-group {display:flex;flex-wrap:wrap;gap:4px}
   .shell.workspace-theme.workspace-wall .nav {width:auto;min-height:34px;padding:6px 10px;font-size:12px}
