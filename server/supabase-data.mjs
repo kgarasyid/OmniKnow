@@ -4,13 +4,18 @@ const MONTHS_ID = {
   sep: '09', okt: '10', oct: '10', nov: '11', des: '12', dec: '12'
 };
 
-const CACHE = { ask: null, learning: null, ts: 0 };
+const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null };
 const CACHE_TTL_MS = 60_000;
+const PAGE_FETCH_CONCURRENCY = 12;
 
 export function invalidateReportCache() {
   CACHE.ask = null;
   CACHE.learning = null;
-  CACHE.ts = 0;
+  CACHE.roster = null;
+  CACHE.askTs = 0;
+  CACHE.learningTs = 0;
+  CACHE.askPending = null;
+  CACHE.learningPending = null;
 }
 
 export function getSupabaseConfig(env = process.env) {
@@ -39,8 +44,8 @@ async function fetchAllRows(cfg, table, selectCols, fetcher = fetch) {
   const offsets = [];
   for (let off = pageSize; off < total; off += pageSize) offsets.push(off);
   const all = [...firstRows];
-  for (let i = 0; i < offsets.length; i += 6) {
-    const batch = offsets.slice(i, i + 6);
+  for (let i = 0; i < offsets.length; i += PAGE_FETCH_CONCURRENCY) {
+    const batch = offsets.slice(i, i + PAGE_FETCH_CONCURRENCY);
     const pages = await Promise.all(
       batch.map(async off => {
         const res = await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=${off}`, {
@@ -393,30 +398,46 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
   };
 }
 
-export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch } = {}) {
-  const now = Date.now();
-  if (CACHE.ask && CACHE.learning && now - CACHE.ts < CACHE_TTL_MS) {
-    return { ask: CACHE.ask, learning: CACHE.learning };
-  }
-
+export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch, kind = 'all' } = {}) {
   const askSelect = 'periode_date,nik_siad,employee_name,job,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool';
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
 
-  const [askRows, trOnline, trOffline, btGrapari, btNonGrapari] = await Promise.all([
-    fetchAllRows(cfg, 'ask_employees', askSelect, fetcher),
-    fetchAllRows(cfg, 'training_online', trSelect, fetcher),
-    fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
-    fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
-    fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher)
-  ]);
+  const loadAsk = () => {
+    if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
+    if (!CACHE.askPending) {
+      CACHE.askPending = fetchAllRows(cfg, 'ask_employees', askSelect, fetcher)
+        .then(rows => buildAskSummaryAndPlacements(rows, fallbackAsk))
+        .then(result => {
+          CACHE.ask = result.ask;
+          CACHE.roster = result.roster;
+          CACHE.askTs = Date.now();
+          return result;
+        })
+        .finally(() => { CACHE.askPending = null; });
+    }
+    return CACHE.askPending;
+  };
 
-  const { ask, roster } = buildAskSummaryAndPlacements(askRows, fallbackAsk);
-  const learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning);
+  const askResult = loadAsk();
+  if (kind === 'ask') return { ask: (await askResult).ask, learning: null };
 
-  CACHE.ask = ask;
-  CACHE.learning = learning;
-  CACHE.ts = Date.now();
-  return { ask, learning };
+  if (!CACHE.learning || Date.now() - CACHE.learningTs >= CACHE_TTL_MS) {
+    if (!CACHE.learningPending) {
+      CACHE.learningPending = Promise.all([
+        askResult,
+        fetchAllRows(cfg, 'training_online', trSelect, fetcher),
+        fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
+        fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
+        fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher)
+      ]).then(([{ roster }, trOnline, trOffline, btGrapari, btNonGrapari]) => {
+        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning);
+        CACHE.learningTs = Date.now();
+        return CACHE.learning;
+      }).finally(() => { CACHE.learningPending = null; });
+    }
+    await CACHE.learningPending;
+  }
+  return { ask: (await askResult).ask, learning: CACHE.learning };
 }

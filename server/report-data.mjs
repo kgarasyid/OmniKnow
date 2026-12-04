@@ -27,7 +27,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
-   const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).ask:await read('ask');
+   const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
    data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
    const cfg=reportSupabaseConfig('learning');
