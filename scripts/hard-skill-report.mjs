@@ -458,6 +458,189 @@ function evaluation(rows) {
   };
 }
 
+const VOC_EMPTY_COMMENTS = new Set(['', '-', '.', ',', 'tidak ada', 'tdk ada', 'ga ada', 'gak ada', 'no', 'none', 'ok', 'oke', 'good', 'baik', 'pass', 'mantap', 'cukup']);
+const VOC_TOPIC_RULES = [
+  ['Demo & Praktik Aplikasi (ACS/DSC)', /\b(praktek|praktik|demo|trial|aplikasi|acs|acsis|dsc|simulasi)\b/i],
+  ['Tampilan PPT / Font Kecil', /\b(font|kecil|buram|terbaca|slide|ppt|tampilan|gambar|zoom|layar|monitor)\b/i],
+  ['Real Case & Diskusi', /\b(case|kasus|diskusi|tanya jawab|fgd|bedah|studi)\b/i],
+  ['Durasi, Jadwal & Offline', /\b(durasi|lama|waktu|pagi|siang|offline|online|hari|isoma|jadwal)\b/i],
+  ['Akses Akun & Teknis', /\b(akun|user|akses|putus|jaringan|wifi|suara|colokan|ruangan|panas)\b/i],
+  ['Ice Breaking & Interaksi', /\b(game|games|ice breaking|interaktif|monoton|semangat|ngantuk|boring)\b/i],
+];
+const VOC_NEGATIVE_CUES = /\b(kurang|terlalu cepat|terlalu kecil|buram|tidak jelas|tdk jelas|belum bisa|belum punya|membosankan|monoton|ngantuk|boring|putus|panas|kendala|bingung|terburu|susah|error|lambat|jelek|tidak bisa)\b/i;
+const VOC_CONSTRUCTIVE_CUES = /\b(saran|masukan|perlu|ditambah|diperbanyak|diperbesar|diadakan|semoga|mohon|sebaiknya|lebih|butuh|harapan|harapannya|kedepan|kedepannya)\b/i;
+
+export function isConstructiveVoc(comment) {
+  const norm = String(comment || '').trim().toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  return norm.length > 2 && !VOC_EMPTY_COMMENTS.has(norm);
+}
+
+export function classifyVocTopics(comment) {
+  if (!isConstructiveVoc(comment)) return [];
+  return VOC_TOPIC_RULES.filter(([, pattern]) => pattern.test(comment)).map(([label]) => label);
+}
+
+export function classifyVocSentiment(row) {
+  const avg = Number(row.avgScore);
+  const comment = String(row.comment || '');
+  const hasNegativeCue = VOC_NEGATIVE_CUES.test(comment);
+  const hasConstructiveCue = VOC_CONSTRUCTIVE_CUES.test(comment) || classifyVocTopics(comment).length > 0;
+  if ((Number.isFinite(avg) && avg <= 3.5) || (Number.isFinite(avg) && avg < 4.5 && hasNegativeCue)) return 'negative';
+  if (Number.isFinite(avg) && avg >= 4.5 && !hasNegativeCue && !hasConstructiveCue) return 'positive';
+  if (Number.isFinite(avg) && avg >= 4.5 && (hasNegativeCue || hasConstructiveCue)) return 'neutral';
+  return Number.isFinite(avg) && avg >= 4 ? 'positive' : 'neutral';
+}
+
+function normalizeVocUnit(unit, channel = '') {
+  const clean = String(unit || '').trim().replace(/\s+/g, ' ');
+  if (!clean || /^\d+$/.test(clean) || /^08\d{6,}$/.test(clean) || clean.includes('@')) return '';
+  if (channel === 'GraPARI') {
+    if (!/\bgrapari\b/i.test(clean)) return '';
+    return clean.replace(/\bgrapari\b/gi, 'GraPARI');
+  }
+  if (/^site\b/i.test(clean) || /\bgrapari\b/i.test(clean)) {
+    return clean.replace(/\bgrapari\b/gi, 'GraPARI').replace(/^site\b/i, 'SITE');
+  }
+  return '';
+}
+
+function summarizeVocGroup(rows, priorRows, keyFn) {
+  const meanOf = (list, key) => {
+    const vals = list.map(row => row[key]).filter(Number.isFinite);
+    return vals.length ? vals.reduce((sum, v) => sum + v, 0) / vals.length : null;
+  };
+  const groupStats = (list) => {
+    const map = new Map();
+    for (const row of list) {
+      const label = keyFn(row);
+      if (!label) continue;
+      if (!map.has(label)) map.set(label, []);
+      map.get(label).push(row);
+    }
+    return map;
+  };
+  const currentMap = groupStats(rows);
+  const priorMap = groupStats(priorRows);
+  return [...currentMap.entries()].map(([label, list]) => {
+    const priorList = priorMap.get(label) || [];
+    const sentiment = {positive: 0, neutral: 0, negative: 0};
+    for (const row of list) sentiment[classifyVocSentiment(row)] += 1;
+    const priorSentiment = {positive: 0, neutral: 0, negative: 0};
+    for (const row of priorList) priorSentiment[classifyVocSentiment(row)] += 1;
+    return {
+      label,
+      responses: list.length,
+      avgScore: meanOf(list, 'avgScore'),
+      positive: sentiment.positive,
+      neutral: sentiment.neutral,
+      negative: sentiment.negative,
+      priorResponses: priorList.length,
+      priorAvgScore: meanOf(priorList, 'avgScore'),
+      priorPositive: priorSentiment.positive,
+      priorNegative: priorSentiment.negative,
+    };
+  }).sort((a, b) => b.responses - a.responses || collator.compare(a.label, b.label));
+}
+
+function vocSummary(rows, priorRows) {
+  const meanOf = (list, key) => {
+    const vals = list.map(row => row[key]).filter(Number.isFinite);
+    return vals.length ? vals.reduce((sum, v) => sum + v, 0) / vals.length : null;
+  };
+  const sentiment = {positive: 0, neutral: 0, negative: 0};
+  const topicCounts = new Map();
+  const starCounts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0};
+  const priority = {negative: 0, neutral: 1, positive: 2};
+  const items = rows.map(row => {
+    const sent = classifyVocSentiment(row);
+    const topics = classifyVocTopics(row.comment);
+    const constructive = isConstructiveVoc(row.comment);
+    sentiment[sent] += 1;
+    if (Number.isFinite(row.avgScore)) {
+      const star = Math.max(1, Math.min(5, Math.round(row.avgScore)));
+      starCounts[star] += 1;
+    }
+    for (const topic of topics) topicCounts.set(topic, (topicCounts.get(topic) || 0) + 1);
+    return {
+      date: row.date,
+      method: row.method,
+      channel: row.channel || '',
+      area: row.area || '',
+      region: row.region || '',
+      unit: row.unit || '',
+      program: row.program || '',
+      materialScore: row.materialScore ?? null,
+      speakerScore: row.speakerScore ?? null,
+      usefulnessScore: row.usefulnessScore ?? null,
+      avgScore: row.avgScore ?? null,
+      sentiment: sent,
+      topics,
+      constructive,
+      highlight: row.highlight || '',
+      comment: row.comment || '',
+    };
+  }).sort((a, b) =>
+    Number(b.constructive) - Number(a.constructive) ||
+    priority[a.sentiment] - priority[b.sentiment] ||
+    b.date.localeCompare(a.date));
+  const topics = [...topicCounts.entries()]
+    .map(([topic, count]) => ({topic, count}))
+    .sort((a, b) => b.count - a.count || collator.compare(a.topic, b.topic))
+    .slice(0, 6);
+  const starDistribution = [5, 4, 3, 2, 1].map(star => ({star, count: starCounts[star]}));
+  const unitRows = summarizeVocGroup(rows, priorRows, row => normalizeVocUnit(row.unit, row.channel) || row.region || row.area);
+  const rankedUnitRows = summarizeVocGroup(rows, priorRows, row => normalizeVocUnit(row.unit, row.channel));
+  const topUnits = [...rankedUnitRows]
+    .filter(u => Number.isFinite(u.avgScore))
+    .sort((a, b) => b.avgScore - a.avgScore || b.responses - a.responses || collator.compare(a.label, b.label))
+    .slice(0, 5);
+  const bottomUnits = [...rankedUnitRows]
+    .filter(u => Number.isFinite(u.avgScore))
+    .sort((a, b) => a.avgScore - b.avgScore || b.responses - a.responses || collator.compare(a.label, b.label))
+    .slice(0, 5);
+  const byLevel = {
+    ctp: summarizeVocGroup(rows, priorRows, row => row.channel || 'Lainnya'),
+    area: summarizeVocGroup(rows, priorRows, row => row.area || 'Tanpa Area'),
+    region: summarizeVocGroup(rows, priorRows, row => row.region || 'Tanpa Region'),
+    site: unitRows.slice(0, 20),
+  };
+  const positiveExamples = items
+    .filter(i => i.sentiment === 'positive' && (i.constructive || i.highlight))
+    .sort((a, b) => (b.avgScore ?? 0) - (a.avgScore ?? 0) || b.date.localeCompare(a.date))
+    .slice(0, 4);
+  const negativeExamples = items
+    .filter(i => i.sentiment === 'negative' && (i.constructive || i.comment))
+    .sort((a, b) => (a.avgScore ?? 5) - (b.avgScore ?? 5) || b.date.localeCompare(a.date))
+    .slice(0, 4);
+  return {
+    responses: rows.length,
+    onlineResponses: rows.filter(row => row.method === 'Online').length,
+    offlineResponses: rows.filter(row => row.method === 'Offline').length,
+    averages: {
+      material: meanOf(rows, 'materialScore'),
+      speaker: meanOf(rows, 'speakerScore'),
+      usefulness: meanOf(rows, 'usefulnessScore'),
+      overall: meanOf(rows, 'avgScore'),
+    },
+    priorResponses: priorRows.length,
+    priorOverall: meanOf(priorRows, 'avgScore'),
+    priorSentiment: {
+      positive: priorRows.filter(row => classifyVocSentiment(row) === 'positive').length,
+      neutral: priorRows.filter(row => classifyVocSentiment(row) === 'neutral').length,
+      negative: priorRows.filter(row => classifyVocSentiment(row) === 'negative').length,
+    },
+    sentiment,
+    starDistribution,
+    topUnits,
+    bottomUnits,
+    byLevel,
+    positiveExamples,
+    negativeExamples,
+    topics,
+    items: items.slice(0, 80),
+  };
+}
+
 function details(rows) {
   const groups = groupBy(rows, row => JSON.stringify([
     row.date, row.batch, row.material, row.title, row.method, row.function, row.region, row.unit, row.channel, location(row).key,
@@ -523,6 +706,11 @@ export function hardSkillReport(data, query) {
     places: [...new Map(periodRows.map(location).map(choice => [choice.key, choice])).values()]
       .sort((a,b) => collator.compare(a.channel,b.channel) || collator.compare(a.label,b.label)),
   };
+  const vocSource = (data.voc || [])
+    .filter(reportLocationFilter(query, reportArea))
+    .filter(row => (!method || row.method === method) && (!material || material === keyOf(row.program)));
+  const vocCurrent = vocSource.filter(selectedPeriod);
+  const vocPrior = hasPriorMonth ? vocSource.filter(row => monthOf(row) === priorMonth) : [];
   return {
     months: [...allMonths].sort(),
     options,
@@ -540,6 +728,7 @@ export function hardSkillReport(data, query) {
     priorTrainingBreakdowns:hasPriorMonth ? trainingBreakdowns(priorRows) : null,
     details: details(current),
     evaluation: evaluation(current),
+    voc: vocSummary(vocCurrent, vocPrior),
     badTickets:badTicketReport(data, query, months, reportArea),
     mobileTicketThrough,
     ...(!query.get('channel') || query.get('channel') === 'GraPARI' ? {performanceAnalytics:nationalPerformance(data,query,months,reportArea)} : {}),

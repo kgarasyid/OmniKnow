@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 
-from xlsx_rows import xlsx_records, xlsx_sheet_names
+from xlsx_rows import xlsx_records, xlsx_rows, xlsx_sheet_names
 
 MONTHS = {
     name: f"{number:02d}" for number, name in enumerate(
@@ -410,15 +410,107 @@ def attach_locations(training, tryout, ask_folder):
             row["channel"] = "Call Center"
 
 
+def rating(text):
+    try:
+        value = float(text)
+        return round(value, 2) if math.isfinite(value) and 1 <= value <= 5 else None
+    except ValueError:
+        return None
+
+
+def survey_day(value):
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    return training_day(text.split()[0])
+
+
+def infer_voc_channel(unit, region, email):
+    probe = f"{unit} {region} {email}".casefold()
+    if any(token in probe for token in ("ecare", "e-care")):
+        return "E-Care"
+    if any(token in probe for token in ("contact center", "call center", "cc ", " cc", "cc1", "cc2", "188", "ibc")):
+        return "Call Center"
+    return "GraPARI"
+
+
+def load_training_voc(folder):
+    if not folder:
+        return []
+    records = []
+    seen_files = set()
+    for filename in ("Report Training.xlsx", "Recap Report Training.xlsx"):
+        path = folder / filename
+        if not path.is_file() or path in seen_files:
+            continue
+        seen_files.add(path)
+        for sheet in xlsx_sheet_names(path):
+            rows = iter(xlsx_rows(path, sheet))
+            header_cells = next(rows, {})
+            headers = {label.strip().casefold(): col for col, label in header_cells.items() if label.strip()}
+            if "timestamp" not in headers:
+                continue
+            q1 = next((k for k in headers if k.startswith("1. bagaimana penilaian anda terhadap materi")), "")
+            q2 = next((k for k in headers if k.startswith("2. bagaimana penilaian anda terhadap penyampaian")), "")
+            q3 = next((k for k in headers if k.startswith("3. seberapa bermanfaat")), "")
+            if not (q1 and q2 and q3):
+                continue
+            online_mat = next((k for k in headers if k.startswith("5. materi training online")), "")
+            offline_insight = next((k for k in headers if k.startswith("4. materi atau insight")), "")
+            voc_col = next((k for k in headers if "kritik, saran" in k), "")
+            method = "Online" if (online_mat or "(voc)" in voc_col or "online" in sheet.casefold()) else "Offline"
+            area_col = next((k for k in headers if k == "area"), "")
+            region_col = next((k for k in headers if k == "regional"), "")
+            unit_col = next((k for k in headers if k == "nama grapari"), "")
+            email_col = next((k for k in headers if k.startswith("email")), "")
+            for row in rows:
+                day = survey_day(row.get(headers["timestamp"], ""))
+                if not day:
+                    continue
+                m_score = rating(row.get(headers[q1], ""))
+                s_score = rating(row.get(headers[q2], ""))
+                u_score = rating(row.get(headers[q3], ""))
+                valid = [v for v in (m_score, s_score, u_score) if v is not None]
+                if not valid:
+                    continue
+                area_raw = clean(row.get(headers.get(area_col, ""), ""))
+                area_match = re.match(r"Area\s*[1-4]", area_raw, re.I)
+                area = area_match.group(0).title() if area_match else ""
+                region = clean(row.get(headers.get(region_col, ""), ""))
+                unit = clean(row.get(headers.get(unit_col, ""), ""))
+                email = clean(row.get(headers.get(email_col, ""), ""))
+                mat_raw = clean(row.get(headers.get(online_mat, ""), ""))
+                program = ("Bad Ticket" if "bad ticket" in mat_raw.casefold()
+                           else "ACS Booster" if "acs" in mat_raw.casefold()
+                           else "Bootcamp Hard Skill" if method == "Offline" else mat_raw)
+                records.append({
+                    "date": day,
+                    "method": method,
+                    "channel": infer_voc_channel(unit, region, email),
+                    "area": area,
+                    "region": region,
+                    "unit": "" if unit in {"-", "."} else unit,
+                    "program": program,
+                    "materialScore": m_score,
+                    "speakerScore": s_score,
+                    "usefulnessScore": u_score,
+                    "avgScore": round(sum(valid) / len(valid), 2),
+                    "highlight": clean(row.get(headers.get(offline_insight, ""), "")) if offline_insight else "",
+                    "comment": clean(row.get(headers.get(voc_col, ""), "")) if voc_col else "",
+                })
+    return records
+
+
 if __name__ == "__main__":
     training_folder, tryout_folder, ask_folder = (Path(value) if value else None for value in sys.argv[1:])
     training_rows = read_training_rows(training_folder)
     training, tryout = load_training(training_rows), load_tryout(tryout_folder)
     hard_skill = load_hard_skill(training_rows)
+    voc = load_training_voc(training_folder)
     attach_locations(training + hard_skill, tryout, ask_folder)
     mobile_path = Path(__file__).resolve().parents[1] / "private-data" / "Data Bad Ticket All CTP Mobile.xlsx"
     bad_tickets, bad_ticket_agents, mobile_dates = load_bad_tickets(training_folder, hard_skill, mobile_path)
-    print(json.dumps({"training": training, "tryout": tryout, "hardSkill": hard_skill,
+    print(json.dumps({"training": training, "tryout": tryout, "hardSkill": hard_skill, "voc": voc,
                       "badTickets": bad_tickets, "badTicketAgents": bad_ticket_agents, "mobileTicketDates": mobile_dates,
                       "contactCenterTickets": read_local_report("contact-center-ticket-report.json"),
                       "badTicketSlides": read_local_report("bad-ticket-slides.json"),

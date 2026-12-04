@@ -1,0 +1,558 @@
+"""Dry-run ASK cleaning. Keep source workbooks unchanged and output files private.
+
+Usage: python3 -B scripts/clean-ask-raw.py RAW_DIR OUTPUT_DIR YYYY-MM [SIAD_PATH]
+"""
+
+import csv
+from collections import Counter
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import json
+import os
+from pathlib import Path
+import posixpath
+import re
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
+
+MONTHS = {alias: month for month, aliases in enumerate((
+    ("jan", "januari"), ("feb", "februari"), ("mar", "maret"),
+    ("apr", "april"), ("mei", "may"), ("jun", "juni"), ("jul", "juli"),
+    ("agu", "aug", "agustus"), ("sep", "sept", "september"),
+    ("okt", "oct", "oktober"), ("nov", "november"), ("des", "desember"),
+), 1) for alias in aliases}
+QUADRANT = re.compile(r"(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)", re.I)
+REQUIRED = ("nik siad", "job", "ctp", "business model",
+            "kuadran ask", "area", "regional", "unit id", "unit name",
+            "attitude", "skill", "knowledge")
+DETAIL_REQUIRED = ("job name", "unit third party", "mitra pengelola", "to - ifest",
+                   "tapping attitude", "tapping skill", "tapping knowledge", "tnps (people)",
+                   "skor akhir", "level attitude", "level skill", "level knowledge",
+                   "recommendation ask", "talent pool")
+FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_siad", "employee_name",
+          "job", "job_name", "unit_id", "unit_name", "regional", "area", "ctp",
+          "unit_third_party", "business_model",
+          "to_1", "to_2", "to_3", "ifest", "ifest_source_column", "to_ifest",
+          "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
+          "attitude", "skill", "knowledge",
+          "level_attitude", "level_skill", "level_knowledge", "quadrant",
+          "recommendation_ask", "skor_akhir", "skor_akhir_source", "talent_pool",
+          "segment", "kpi_included", "excluded_quality_reason", "identity_review",
+          "imputed_fields", "siad_source", "issues")
+ISSUE_FIELDS = ("period", "source_file", "sheet", "excel_row", "issue", "explanation", "kpi_included")
+ISSUE_DESCRIPTIONS = {
+    "missing_nik_siad": "NIK SIAD kosong; tetap dihitung di agregat jika skor & segmen valid, perlu dilengkapi.",
+    "duplicate_nik_siad": "NIK SIAD duplikat dalam file yang sama; baris duplikat dikeluarkan dari KPI.",
+    "missing_unit_id": "Unit ID kosong; perlu dilengkapi untuk pemetaan unit.",
+    "unmapped_ctp": "CTP tidak dikenali (bukan GraPARI, Call Center, atau E-Care); dikeluarkan dari KPI.",
+    "unmapped_business_model": "Business Model GraPARI kosong/tidak dikenali (bukan MOMO/Mitra/TOMO); dikeluarkan dari KPI.",
+    "ctp_business_model_mismatch": "Business Model tidak sama dengan CTP pada channel non-GraPARI.",
+    "invalid_attitude": "Skor Attitude kosong, bukan angka, atau di luar 0–100; dikeluarkan dari KPI.",
+    "invalid_skill": "Skor Skill kosong, bukan angka, atau di luar 0–100; dikeluarkan dari KPI.",
+    "invalid_knowledge": "Skor Knowledge kosong, bukan angka, atau di luar 0–100; dikeluarkan dari KPI.",
+    "invalid_to_1": "Nilai TO 1 bukan angka valid atau di luar 0–100.",
+    "invalid_to_2": "Nilai TO 2 bukan angka valid atau di luar 0–100.",
+    "invalid_to_3": "Nilai TO 3 bukan angka valid atau di luar 0–100.",
+    "invalid_ifest": "Nilai iFest bukan angka valid atau di luar 0–100.",
+    "invalid_to_ifest": "Nilai TO - iFEST bukan angka valid atau di luar 0–100.",
+    "invalid_tapping_attitude": "Nilai Tapping Attitude bukan angka valid atau di luar 0–100.",
+    "invalid_tapping_skill": "Nilai Tapping Skill bukan angka valid atau di luar 0–100.",
+    "invalid_tapping_knowledge": "Nilai Tapping Knowledge bukan angka valid atau di luar 0–100.",
+    "invalid_tnps_people": "Nilai TNPS (People) bukan angka valid atau di luar -100–100.",
+    "invalid_skor_akhir_source": "Skor Akhir sumber bukan angka valid atau di luar 0–100.",
+    "skor_akhir_403030_mismatch": "Skor Akhir sumber berbeda >0,0001 dari hitungan 40% A + 30% S + 30% K.",
+    "level_attitude_score_mismatch": "Label Level Attitude tidak sesuai dengan skor (High >= 80, Low < 80).",
+    "level_skill_score_mismatch": "Label Level Skill tidak sesuai dengan skor (High >= 80, Low < 80).",
+    "level_knowledge_score_mismatch": "Label Level Knowledge tidak sesuai dengan skor (High >= 80, Low < 80).",
+    "unrecognized_quadrant": "Format Kuadran ASK tidak dikenali; dikeluarkan dari KPI.",
+    "quadrant_score_mismatch": "Kuadran ASK tidak sesuai dengan kombinasi skor A/S/K (batas >= 80); dikeluarkan dari KPI.",
+}
+QUALITY_ISSUES = (
+    "unmapped_ctp",
+    "unmapped_business_model",
+    "invalid_attitude",
+    "invalid_skill",
+    "invalid_knowledge",
+    "unrecognized_quadrant",
+    "quadrant_score_mismatch",
+    "duplicate_nik_siad",
+)
+SUMMARY_FIELDS = ("period", "raw_rows", "non_agent", "cs_sar", "non_kuadran",
+                  "excluded_policy", "excluded_quality", "excluded_quality_reasons",
+                  "kpi_included", "identity_review", "imputed_rows", "imputed_nik",
+                  "issue_rows", "high_attitude", "high_skill",
+                  "high_knowledge", "momo", "tomo", "call_in", "e_care")
+
+
+def month_from_name(name):
+    match = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\.xlsx", name, re.I)
+    if match and (month := MONTHS.get(match[1].casefold())):
+        return f"{match[2]}-{month:02d}"
+    match = re.fullmatch(r"ASK_(\d{4})-(0[1-9]|1[0-2])\.xlsx", name, re.I)
+    return f"{match[1]}-{match[2]}" if match else None
+
+
+def workbook_rows(path, sheet_name):
+    """Yield actual Excel row numbers, including when source rows are skipped."""
+    with zipfile.ZipFile(path) as book:
+        strings = []
+        if "xl/sharedStrings.xml" in book.namelist():
+            root = ET.fromstring(book.read("xl/sharedStrings.xml"))
+            strings = ["".join(t.text or "" for t in node.iterfind(".//{*}t"))
+                       for node in root]
+        workbook = ET.fromstring(book.read("xl/workbook.xml"))
+        sheet = next((s for s in workbook.iterfind(".//{*}sheet")
+                      if s.get("name", "").strip().casefold() == sheet_name.casefold()), None)
+        if sheet is None:
+            raise ValueError(f"Missing sheet {sheet_name}: {path}")
+        relation_id = next(value for key, value in sheet.attrib.items() if key.endswith("}id"))
+        relations = ET.fromstring(book.read("xl/_rels/workbook.xml.rels"))
+        target = next(rel.get("Target") for rel in relations if rel.get("Id") == relation_id)
+        sheet_path = target.lstrip("/") if target.startswith("/") else posixpath.join("xl", target)
+        with book.open(sheet_path) as sheet_data:
+            for _, row in ET.iterparse(sheet_data, events=("end",)):
+                if not row.tag.endswith("}row"):
+                    continue
+                values = {}
+                for cell in row:
+                    if not cell.tag.endswith("}c"):
+                        continue
+                    value = cell.findtext("{*}v", "")
+                    if cell.get("t") == "s":
+                        value = strings[int(value)]
+                    elif cell.get("t") == "inlineStr":
+                        value = "".join(t.text or "" for t in cell.iterfind(".//{*}t"))
+                    values[re.sub(r"\d", "", cell.get("r"))] = value.strip()
+                yield int(row.get("r")), values
+                row.clear()
+
+
+def score_value(value, minimum=0, maximum=100):
+    if not value:
+        return None
+    try:
+        score = Decimal(value.replace(",", "."))
+    except InvalidOperation:
+        return None
+    return score if score.is_finite() and minimum <= score <= maximum else None
+
+
+def clean_unit_id(value):
+    return value[:-2] if re.fullmatch(r"\d+\.0", value) else value
+
+
+def normalize_text(value):
+    return re.sub(r"\s+", " ", value.strip().casefold())
+
+
+def siad_snapshot_key(path):
+    name = path.stem
+    if match := re.search(r"(\d{4})[-_ ]?(0[1-9]|1[0-2])[-_ ]?(0[1-9]|[12]\d|3[01])", name):
+        try:
+            return (1, date(int(match[1]), int(match[2]), int(match[3])).toordinal(), path.stat().st_mtime)
+        except ValueError:
+            pass
+    if match := re.search(r"(\d{1,2})\s*([A-Za-z]+)\s*(\d{4})", name):
+        month = MONTHS.get(match[2].casefold())
+        if month:
+            try:
+                return (1, date(int(match[3]), month, int(match[1])).toordinal(), path.stat().st_mtime)
+            except ValueError:
+                pass
+    return (0, 0, path.stat().st_mtime)
+
+
+def find_siad_file(siad_path=None, raw_dir=None):
+    if siad_path is not None:
+        candidate = Path(siad_path)
+        if candidate.is_file():
+            return candidate
+        if candidate.is_dir():
+            files = [p for p in candidate.glob("*.xlsx") if not p.name.startswith("~$")]
+            if not files:
+                raise ValueError(f"No SIAD .xlsx files found in {candidate}")
+            return max(files, key=siad_snapshot_key)
+        raise ValueError(f"SIAD path not found: {candidate}")
+    for default_dir in (raw_dir.parent / "data siad" if raw_dir else None, Path("private-data/data siad")):
+        if default_dir and default_dir.is_dir():
+            files = [p for p in default_dir.glob("*.xlsx") if not p.name.startswith("~$")]
+            if files:
+                return max(files, key=siad_snapshot_key)
+    return None
+
+
+def _is_active_siad(status):
+    norm = status.casefold()
+    return "active" in norm or "aktif" in norm
+
+
+def load_siad_reference(siad_file):
+    if not siad_file:
+        return None
+    with zipfile.ZipFile(siad_file) as book:
+        workbook = ET.fromstring(book.read("xl/workbook.xml"))
+        sheet_names = [s.get("name", "") for s in workbook.iterfind(".//{*}sheet")]
+    master_sheet = None
+    grapari_sheet = None
+    for name in sheet_names:
+        try:
+            _, header_cells = next(iter(workbook_rows(siad_file, name)))
+        except StopIteration:
+            continue
+        cols = {label.strip().casefold() for label in header_cells.values() if label.strip()}
+        if master_sheet is None and {"nik", "full_name"} <= cols:
+            master_sheet = name
+        if grapari_sheet is None and name.strip().casefold() == "grapari" and {"nik", "area"} <= cols:
+            grapari_sheet = name
+    if master_sheet is None:
+        raise ValueError(f"Missing SIAD master sheet with nik and full_name in {siad_file.name}")
+
+    grapari_area = {}
+    if grapari_sheet:
+        g_rows = iter(workbook_rows(siad_file, grapari_sheet))
+        _, g_header_cells = next(g_rows)
+        g_header = {label.strip().casefold(): col for col, label in g_header_cells.items() if label.strip()}
+        for _, cells in g_rows:
+            nik = cells.get(g_header.get("nik", ""), "").strip()
+            area = cells.get(g_header.get("area", ""), "").strip()
+            if nik and area and nik not in grapari_area:
+                grapari_area[nik] = area
+
+    by_nik = {}
+    by_name = {}
+    rows = iter(workbook_rows(siad_file, master_sheet))
+    _, header_cells = next(rows)
+    header = {label.strip().casefold(): col for col, label in header_cells.items() if label.strip()}
+    for _, cells in rows:
+        nik = cells.get(header["nik"], "").strip()
+        full_name = cells.get(header["full_name"], "").strip()
+        if not nik and not full_name:
+            continue
+        record = {
+            "nik": nik,
+            "full_name": full_name,
+            "unit_id": clean_unit_id(cells.get(header.get("unit_id", ""), "").strip()),
+            "unit_name": cells.get(header.get("unit_name", ""), "").strip(),
+            "job_name": cells.get(header.get("job_name", ""), "").strip(),
+            "company_or_vendor": cells.get(header.get("company_or_vendor", ""), "").strip(),
+            "employee_status": cells.get(header.get("employee_status", ""), "").strip(),
+            "area": grapari_area.get(nik, ""),
+        }
+        if nik:
+            existing = by_nik.get(nik)
+            if existing is None or (_is_active_siad(record["employee_status"]) and not _is_active_siad(existing["employee_status"])):
+                by_nik[nik] = record
+        if full_name:
+            by_name.setdefault(normalize_text(full_name), []).append(record)
+    return {"file_name": siad_file.name, "by_nik": by_nik, "by_name": by_name}
+
+
+def match_siad_record(siad_ref, nik, employee_name, unit_id, unit_name, job_name):
+    if not siad_ref:
+        return None
+    if nik:
+        return siad_ref["by_nik"].get(nik)
+    if not employee_name:
+        return None
+    candidates = siad_ref["by_name"].get(normalize_text(employee_name), [])
+    if not candidates:
+        return None
+    active = [c for c in candidates if _is_active_siad(c["employee_status"])]
+    if active:
+        candidates = active
+    if len(candidates) > 1 and unit_id:
+        narrowed = [c for c in candidates if c["unit_id"] == unit_id]
+        if narrowed:
+            candidates = narrowed
+    if len(candidates) > 1 and unit_name:
+        target = normalize_text(unit_name)
+        narrowed = [c for c in candidates if normalize_text(c["unit_name"]) == target]
+        if narrowed:
+            candidates = narrowed
+    if len(candidates) > 1 and job_name:
+        target = normalize_text(job_name)
+        narrowed = [c for c in candidates if normalize_text(c["job_name"]) == target]
+        if narrowed:
+            candidates = narrowed
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def clean_row(period, source_file, number, source, siad_ref=None):
+    get = lambda label: source.get(label, "").strip()
+    nik_siad = get("nik siad")
+    employee_name = get("employee name")
+    job = get("job")
+    job_name = get("job name")
+    unit_id = clean_unit_id(get("unit id"))
+    unit_name = get("unit name")
+    area = get("area")
+    mitra = get("mitra pengelola")
+    imputed_fields = []
+    siad = match_siad_record(siad_ref, nik_siad, employee_name, unit_id, unit_name, job_name)
+    if siad:
+        if not nik_siad and siad["nik"]:
+            nik_siad = siad["nik"]
+            imputed_fields.append("nik_siad")
+        if not unit_id and siad["unit_id"]:
+            unit_id = siad["unit_id"]
+            imputed_fields.append("unit_id")
+        if not unit_name and siad["unit_name"]:
+            unit_name = siad["unit_name"]
+            imputed_fields.append("unit_name")
+        if not job_name and siad["job_name"]:
+            job_name = siad["job_name"]
+            imputed_fields.append("job_name")
+        if not area and siad["area"]:
+            area = siad["area"]
+            imputed_fields.append("area")
+
+    ctp = get("ctp").casefold().replace("-", "").replace(" ", "")
+    channel = {"grapari": "GraPARI", "callcenter": "Call Center", "ecare": "E-Care"}.get(ctp, "")
+    model_raw = get("business model").casefold()
+    if channel == "GraPARI":
+        if not model_raw:
+            mitra_source = mitra
+            if not mitra_source and siad and siad["company_or_vendor"]:
+                mitra_source = siad["company_or_vendor"]
+                imputed_fields.append("business_model")
+            mitra_norm = re.sub(r"[^a-z0-9]+", " ", mitra_source.casefold()).strip()
+            model = "TOMO" if mitra_norm == "pt infomedia nusantara" else "MOMO"
+        else:
+            model = {"momo": "MOMO", "mitra": "MOMO", "tomo": "TOMO"}.get(model_raw, "")
+    else:
+        model = ""
+    segment = ({"MOMO": "MOMO", "TOMO": "TOMO"}.get(model, "") if channel == "GraPARI"
+               else {"Call Center": "Call In", "E-Care": "E-Care"}.get(channel, ""))
+    quadrant = get("kuadran ask")
+    scores = [score_value(get(key)) for key in ("attitude", "skill", "knowledge")]
+    to_scores = [score_value(get(key)) for key in ("to 1", "to 2", "to 3", "ifest", "to - ifest")]
+    tapping_scores = [score_value(get(key)) for key in ("tapping attitude", "tapping skill", "tapping knowledge")]
+    tnps_score = score_value(get("tnps (people)"), minimum=-100, maximum=100)
+    calculated_final = (sum((score * weight for score, weight in zip(scores, (4, 3, 3))), Decimal(0)) / 10
+                        if all(score is not None for score in scores) else None)
+    source_final = score_value(get("skor akhir"))
+    issues = []
+    if not nik_siad:
+        issues.append("missing_nik_siad")
+    if not unit_id:
+        issues.append("missing_unit_id")
+    if not channel:
+        issues.append("unmapped_ctp")
+    if channel == "GraPARI" and not model:
+        issues.append("unmapped_business_model")
+    if channel != "GraPARI" and model_raw.replace("-", "").replace(" ", "") != ctp:
+        issues.append("ctp_business_model_mismatch")
+    for key, score in zip(("attitude", "skill", "knowledge"), scores):
+        if score is None:
+            issues.append("invalid_" + key)
+    for key, raw, score in zip(("to_1", "to_2", "to_3", "ifest", "to_ifest"),
+                               (get("to 1"), get("to 2"), get("to 3"), get("ifest"), get("to - ifest")), to_scores):
+        if raw and score is None:
+            issues.append("invalid_" + key)
+    for key, raw, score in zip(("tapping_attitude", "tapping_skill", "tapping_knowledge"),
+                               (get("tapping attitude"), get("tapping skill"), get("tapping knowledge")), tapping_scores):
+        if raw and score is None:
+            issues.append("invalid_" + key)
+    if get("tnps (people)") and tnps_score is None:
+        issues.append("invalid_tnps_people")
+    if get("skor akhir") and source_final is None:
+        issues.append("invalid_skor_akhir_source")
+    if calculated_final is not None and source_final is not None and \
+            abs(calculated_final - source_final) > Decimal("0.0001"):
+        issues.append("skor_akhir_403030_mismatch")
+    for label, score, expected_name in zip(("level attitude", "level skill", "level knowledge"),
+                                            scores, ("Attitude", "Skill", "Knowledge")):
+        if score is not None and get(label).casefold() != \
+                ("High " if score >= 80 else "Low ").casefold() + expected_name.casefold():
+            issues.append(label.replace(" ", "_") + "_score_mismatch")
+    if quadrant.casefold() != "non kuadran" and not QUADRANT.fullmatch(quadrant):
+        issues.append("unrecognized_quadrant")
+    if all(score is not None for score in scores) and QUADRANT.fullmatch(quadrant):
+        expected = ("HA" if scores[1] >= 80 else "LO") + \
+            ("HA" if scores[2] >= 80 else "LO") + "KO (" + \
+            ("HA" if scores[0] >= 80 else "LA") + ")"
+        if quadrant.upper() != expected:
+            issues.append("quadrant_score_mismatch")
+    policy_excluded = job.casefold() in {"non agent", "cs sar"} or quadrant.casefold() == "non kuadran"
+    quality_excluded = not segment or any(score is None for score in scores) or \
+        "unrecognized_quadrant" in issues or "quadrant_score_mismatch" in issues
+    # A missing NIK does not change the national/segment score denominator.
+    # It remains an identity issue and cannot become an identified DB observation yet.
+    kpi_included = not policy_excluded and not quality_excluded
+    quality_reasons = [item for item in issues if item in QUALITY_ISSUES] if not policy_excluded else []
+    excluded_quality_reason = " | ".join(ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
+    siad_source = siad_ref["file_name"] if (siad_ref and imputed_fields) else ""
+    clean = dict(zip(FIELDS, (period, f"{period}-01", source_file, "Data ASK", number,
+        nik_siad, employee_name, job, job_name,
+        unit_id, unit_name, get("regional"), area,
+        channel or get("ctp"), get("unit third party"), model if channel == "GraPARI" else "",
+        *(str(score) if score is not None else "" for score in to_scores[:4]),
+        get("ifest source column"), str(to_scores[4]) if to_scores[4] is not None else "",
+        *(str(score) if score is not None else "" for score in tapping_scores),
+        str(tnps_score) if tnps_score is not None else "",
+        *(str(score) if score is not None else "" for score in scores),
+        get("level attitude"), get("level skill"), get("level knowledge"), quadrant,
+        get("recommendation ask"),
+        str(calculated_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if calculated_final is not None else "",
+        str(source_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if source_final is not None else "",
+        get("talent pool"), segment,
+        int(kpi_included), excluded_quality_reason, int(not nik_siad),
+        "|".join(imputed_fields), siad_source, "|".join(issues))))
+    return clean, issues, policy_excluded, quality_excluded, scores
+
+
+def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None):
+    period = month_from_name(path.name)
+    if not period:
+        raise ValueError(f"Unrecognized ASK filename: {path.name}")
+    rows = iter(workbook_rows(path, "Data ASK"))
+    _, header_cells = next(rows)
+    header = {label.strip().casefold(): column for column, label in header_cells.items() if label.strip()}
+    missing = set(REQUIRED) - header.keys()
+    if missing:
+        raise ValueError(f"Missing columns in {path.name}: {sorted(missing)}")
+    if selected_columns is not None:
+        missing_selected = set(REQUIRED) - set(selected_columns)
+        if missing_selected:
+            raise ValueError(f"Required cleaning columns not selected: {sorted(missing_selected)}")
+    counts = Counter(period=period)
+    quality_reason_counts = Counter()
+    seen_nik = set()
+    for number, cells in rows:
+        if not any(cells.values()):
+            continue
+        source = {label: cells.get(column, "") for label, column in header.items()
+                  if selected_columns is None or label in selected_columns}
+        if selected_writer is not None:
+            selected_writer.writerow({"source_file": path.name, "excel_row": number,
+                **{label: source.get(label, "") for label in selected_columns}})
+        if "employee name" not in source and "employee name" in header:
+            source["employee name"] = cells.get(header["employee name"], "")
+        for canonical, original in (detail_headers or {}).items():
+            source[canonical] = source.get(original, "")
+        if detail_headers:
+            source["ifest source column"] = detail_headers["ifest"]
+        clean, issues, policy_excluded, quality_excluded, scores = clean_row(period, path.name, number, source, siad_ref)
+        nik = clean["nik_siad"]
+        if nik:
+            if nik in seen_nik:
+                issues.append("duplicate_nik_siad")
+                clean["kpi_included"] = 0
+                if not policy_excluded:
+                    quality_reasons = [item for item in issues if item in QUALITY_ISSUES]
+                    clean["excluded_quality_reason"] = " | ".join(
+                        ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
+            seen_nik.add(nik)
+        clean["issues"] = "|".join(issues)
+        clean_writer.writerow(clean)
+        counts["raw_rows"] += 1
+        counts["non_agent"] += clean["job"].casefold() == "non agent"
+        counts["cs_sar"] += clean["job"].casefold() == "cs sar"
+        counts["non_kuadran"] += clean["quadrant"].casefold() == "non kuadran"
+        counts["excluded_policy"] += policy_excluded
+        is_excluded_quality = not policy_excluded and (quality_excluded or "duplicate_nik_siad" in issues)
+        counts["excluded_quality"] += is_excluded_quality
+        if is_excluded_quality:
+            for item in issues:
+                if item in QUALITY_ISSUES:
+                    quality_reason_counts[item] += 1
+        counts["identity_review"] += bool(clean["identity_review"])
+        counts["imputed_rows"] += bool(clean["imputed_fields"])
+        counts["imputed_nik"] += "nik_siad" in clean["imputed_fields"].split("|")
+        counts["issue_rows"] += bool(issues)
+        for issue in issues:
+            issue_writer.writerow({"period": period, "source_file": path.name,
+                "sheet": "Data ASK", "excel_row": number, "issue": issue,
+                "explanation": ISSUE_DESCRIPTIONS.get(issue, issue),
+                "kpi_included": clean["kpi_included"]})
+        if clean["kpi_included"]:
+            counts["kpi_included"] += 1
+            counts[{"MOMO": "momo", "TOMO": "tomo", "Call In": "call_in", "E-Care": "e_care"}[clean["segment"]]] += 1
+            for key, score in zip(("high_attitude", "high_skill", "high_knowledge"), scores):
+                counts[key] += score >= 80
+    assert counts["raw_rows"] == counts["excluded_policy"] + counts["excluded_quality"] + counts["kpi_included"]
+    summary = {key: counts[key] if key != "period" else period for key in SUMMARY_FIELDS}
+    summary["excluded_quality_reasons"] = "; ".join(
+        f"{reason}: {total}" for reason, total in sorted(quality_reason_counts.items()))
+    return summary
+
+
+def source_for_month(folder, period):
+    if not re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", period):
+        raise ValueError("Period must be YYYY-MM")
+    files = [path for path in folder.glob("*.xlsx")
+             if not path.name.startswith("~$") and month_from_name(path.name) == period]
+    if len(files) != 1:
+        raise ValueError(f"Expected exactly one ASK workbook for {period}; found {len(files)}")
+    return files[0]
+
+
+def available_columns(path):
+    _, header = next(iter(workbook_rows(path, "Data ASK")))
+    return tuple(label.strip().casefold() for label in header.values() if label.strip())
+
+
+def month_detail_headers(available, period):
+    month = int(period[-2:])
+    selected = {}
+    for slot in (1, 2, 3):
+        matches = [label for label in available
+                   if (match := re.fullmatch(rf"to {slot} ([a-z]+)", label))
+                   and MONTHS.get(match[1]) == month]
+        if len(matches) != 1:
+            raise ValueError(f"Expected one TO {slot} column for {period}, found {matches}")
+        selected[f"to {slot}"] = matches[0]
+    ifest = [label for label in available if re.fullmatch(r"ifest [a-z]+", label)]
+    if len(ifest) != 1:
+        raise ValueError(f"Expected one iFest column, found {ifest}")
+    selected["ifest"] = ifest[0]
+    return selected
+
+
+def clean_month(folder, output, period, extra_columns=(), siad_path=None):
+    path = source_for_month(folder, period)
+    available = available_columns(path)
+    missing = set((*REQUIRED, *DETAIL_REQUIRED)) - set(available)
+    if missing:
+        raise ValueError(f"Missing cleaning columns: {sorted(missing)}")
+    extra_columns = tuple(label.strip().casefold() for label in extra_columns)
+    unknown = set(extra_columns) - set(available)
+    if unknown:
+        raise ValueError(f"Selected columns are absent from {path.name}: {sorted(unknown)}")
+    detail_headers = month_detail_headers(available, period)
+    selected_columns = tuple(dict.fromkeys((*REQUIRED, *DETAIL_REQUIRED,
+                                            *detail_headers.values(), *extra_columns)))
+    siad_file = find_siad_file(siad_path, raw_dir=folder)
+    siad_ref = load_siad_reference(siad_file) if siad_file else None
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ask-clean-", dir=output.parent) as temp_dir:
+        temp = Path(temp_dir)
+        with (temp / "selected_columns.csv").open("w", newline="", encoding="utf-8-sig") as selected_file, \
+             (temp / "clean_rows.csv").open("w", newline="", encoding="utf-8-sig") as clean_file, \
+             (temp / "issues.csv").open("w", newline="", encoding="utf-8-sig") as issue_file, \
+             (temp / "reconciliation.csv").open("w", newline="", encoding="utf-8-sig") as summary_file:
+            selected_writer = csv.DictWriter(selected_file, ("source_file", "excel_row", *selected_columns))
+            clean_writer = csv.DictWriter(clean_file, FIELDS)
+            issue_writer = csv.DictWriter(issue_file, ISSUE_FIELDS)
+            summary_writer = csv.DictWriter(summary_file, SUMMARY_FIELDS)
+            for writer in (selected_writer, clean_writer, issue_writer, summary_writer):
+                writer.writeheader()
+            summary = process_file(path, clean_writer, issue_writer, selected_writer,
+                                   selected_columns, detail_headers, siad_ref)
+            summary_writer.writerow(summary)
+        for name in ("selected_columns.csv", "clean_rows.csv", "issues.csv", "reconciliation.csv"):
+            os.replace(temp / name, output / name)
+    print(json.dumps({"period": period, "source_file": path.name,
+                      "siad_source": siad_ref["file_name"] if siad_ref else None,
+                      "selected_columns": selected_columns, "summary": summary},
+                     ensure_ascii=False, indent=2))
+    return summary
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (4, 5):
+        raise SystemExit(__doc__)
+    siad_arg = Path(sys.argv[4]) if len(sys.argv) == 5 else None
+    clean_month(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], siad_path=siad_arg)

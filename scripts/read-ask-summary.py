@@ -9,7 +9,6 @@ import re
 import sys
 from xlsx_rows import xlsx_records, xlsx_rows, xlsx_sheet_names
 
-MONTHS = {"agustus": "08", "sept": "09", "okt": "10"}
 SOURCE_MONTHS = {
     alias: month
     for month, aliases in enumerate((
@@ -332,13 +331,8 @@ def read_months(folder, include_details=False):
     months = {}
     placements = {}
     for path in sorted(folder.glob("*.xlsx")):
-        match = re.fullmatch(r"ASK_(\d{4}-(?:0[1-9]|1[0-2]))\.xlsx", path.name, re.I)
-        legacy = re.fullmatch(r"Data Attitude Skill Knowledge - (Agustus|Sept|Okt) (\d{4})\.xlsx", path.name, re.I)
-        if match:
-            period = match[1]
-        elif legacy:
-            period = f"{legacy[2]}-{MONTHS[legacy[1].casefold()]}"
-        else:
+        period = ask_file_period(path.name)
+        if period is None:
             continue
         if period in months:
             raise ValueError("Multiple ASK workbooks for one month")
@@ -376,6 +370,16 @@ def read_months(folder, include_details=False):
             if mode == "ytd":
                 summary.update(count_latest_bands(latest.values()))
     return {"summary": months, "placements": placements} if include_details else months
+
+
+def ask_file_period(filename):
+    canonical = re.fullmatch(r"ASK_(\d{4}-(?:0[1-9]|1[0-2]))\.xlsx", filename, re.I)
+    if canonical:
+        return canonical[1]
+    legacy = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\.xlsx", filename, re.I)
+    if legacy and (month := SOURCE_MONTHS.get(legacy[1].casefold())):
+        return f"{legacy[2]}-{month:02d}"
+    return None
 
 
 if __name__ == "__main__":

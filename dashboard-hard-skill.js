@@ -10,6 +10,9 @@ const hardSkillTicketOpen = new Set(['contact-performance','ecare-performance'])
 let hardSkillGrapariService = 'Fixed';
 const hardSkillGrapariDrills = new Map();
 let hardSkillNavigateToTickets = false;
+let hardSkillVocSentiment = 'all';
+let hardSkillVocConstructiveOnly = true;
+let hardSkillVocLevel = 'ctp';
 
 const hardSkillNumber = new Intl.NumberFormat('id-ID');
 const hardSkillScore = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
@@ -254,6 +257,266 @@ function hardSkillEvaluation() {
  const tryout = typeof dashboardCurrentTryoutPanel === 'function' ? dashboardCurrentTryoutPanel() : '';
  const deepDive = dashboardTestDeepDive(learning?.training,learning?.testBreakdown);
  return (tryout || '') + (deepDive ? `<section class="hard-skill-evaluation hard-skill-evaluation--deep-dive">${deepDive}</section>` : '');
+}
+
+const HARD_SKILL_VOC_SENTIMENT_LABELS = {
+ positive: 'Positif',
+ neutral: 'Saran / Netral',
+ negative: 'Perlu Perhatian',
+};
+
+function hardSkillVocRowsHtml(voc) {
+ const items = (voc?.items || []).filter(item =>
+  (hardSkillVocSentiment === 'all' || item.sentiment === hardSkillVocSentiment) &&
+  (!hardSkillVocConstructiveOnly || item.constructive)
+ );
+ if (!items.length) {
+  return '<tr><td colspan="7">Tidak ada masukan peserta yang cocok dengan filter ini.</td></tr>';
+ }
+ return items.map(item => {
+  const locationParts = [item.unit, item.region || item.area, item.channel].filter(Boolean);
+  const text = item.comment || item.highlight || '—';
+  const tags = item.topics?.length ? `<div class="hard-skill-voc-tags">${item.topics.map(t => `<span>${el(t)}</span>`).join('')}</div>` : '';
+  return `<tr>
+   <td>${el(item.date)}</td>
+   <td>${el(item.method)}</td>
+   <td>${el(locationParts.join(' · ') || 'Nasional')}</td>
+   <td>${el(item.program || '—')}</td>
+   <td class="is-num"><strong>${item.avgScore == null ? '—' : hardSkillScore.format(item.avgScore)}</strong></td>
+   <td><span class="hard-skill-voc-badge is-${el(item.sentiment)}">${el(HARD_SKILL_VOC_SENTIMENT_LABELS[item.sentiment] || item.sentiment)}</span></td>
+   <td class="hard-skill-voc-comment">${el(text)}${tags}</td>
+  </tr>`;
+ }).join('');
+}
+
+function hardSkillVocBreakdownRowsHtml(voc, showMoM) {
+ const rows = voc?.byLevel?.[hardSkillVocLevel] || [];
+ if (!rows.length) {
+  return '<tr><td colspan="7">Belum ada data pada pengelompokan ini.</td></tr>';
+ }
+ return rows.map(row => {
+  const total = row.responses || 1;
+  const posPct = Math.round((row.positive / total) * 1000) / 10;
+  const netPct = Math.round((row.neutral / total) * 1000) / 10;
+  const negPct = Math.round((row.negative / total) * 1000) / 10;
+  const mom = showMoM && Number.isFinite(row.avgScore) && Number.isFinite(row.priorAvgScore)
+   ? hardSkillMovement(row.avgScore, row.priorAvgScore, 'pts')
+   : '<span class="hard-skill-voc-muted">—</span>';
+  return `<tr>
+   <td><strong>${el(row.label)}</strong></td>
+   <td class="is-num">${hardSkillNumber.format(row.responses)}</td>
+   <td class="is-num"><strong>${Number.isFinite(row.avgScore) ? hardSkillScore.format(row.avgScore) : '—'}</strong></td>
+   <td class="is-num"><span class="hard-skill-voc-num is-positive">${hardSkillNumber.format(row.positive)} <small>(${posPct}%)</small></span></td>
+   <td class="is-num"><span class="hard-skill-voc-num is-neutral">${hardSkillNumber.format(row.neutral)} <small>(${netPct}%)</small></span></td>
+   <td class="is-num"><span class="hard-skill-voc-num is-negative">${hardSkillNumber.format(row.negative)} <small>(${negPct}%)</small></span></td>
+   <td><div class="hard-skill-voc-minibar" aria-hidden="true"><span style="width:${posPct}%;background:#1B4F8A"></span><span style="width:${netPct}%;background:#6B7280"></span><span style="width:${negPct}%;background:#C8202E"></span></div>${mom}</td>
+  </tr>`;
+ }).join('');
+}
+
+function hardSkillVocPieChartHtml(sentBuckets, total) {
+ if (!total) return '';
+ const r = 42, c = 2 * Math.PI * r;
+ let offset = 0;
+ const segments = sentBuckets.map(([, label, count, color]) => {
+  const pct = count / total;
+  const len = pct * c;
+  const seg = count ? `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 56 56)"><title>${el(label)}: ${count} (${hardSkillShare(count, total)})</title></circle>` : '';
+  offset += len;
+  return seg;
+ }).join('');
+ return `<div class="hard-skill-voc-pie-wrap">
+  <svg class="hard-skill-voc-pie" viewBox="0 0 112 112" role="img" aria-label="${sentBuckets.map(([, label, n]) => `${label} ${n}`).join(', ')}">
+   <circle cx="56" cy="56" r="${r}" fill="none" stroke="#edf0f5" stroke-width="22"/>
+   ${segments}
+   <text x="56" y="53" text-anchor="middle" class="hard-skill-voc-pie-total">${hardSkillNumber.format(total)}</text>
+   <text x="56" y="67" text-anchor="middle" class="hard-skill-voc-pie-sub">Respon</text>
+  </svg>
+  <ul class="hard-skill-voc-sentiment-list">
+   ${sentBuckets.map(([, label, n, color]) => `<li>
+    <span><i style="background:${color}"></i>${el(label)}</span>
+    <strong>${hardSkillNumber.format(n)} <small>(${hardSkillShare(n, total)})</small></strong>
+   </li>`).join('')}
+  </ul>
+ </div>`;
+}
+
+function hardSkillVocStarsHtml(score) {
+ if (!Number.isFinite(score)) return '';
+ const filled = Math.max(0, Math.min(5, Math.round(score)));
+ return `<span class="hard-skill-voc-star-icons" aria-label="${filled} dari 5 bintang">${'★'.repeat(filled)}${'☆'.repeat(5 - filled)}</span>`;
+}
+
+function hardSkillVocRankTableHtml(rows, emptyText, scoreTone) {
+ if (!rows?.length) return `<p class="hard-skill-empty">${el(emptyText)}</p>`;
+ return `<table class="hard-skill-voc-rank-table">
+  <thead><tr><th scope="col" class="is-no">No</th><th scope="col">Unit / Site</th><th scope="col" class="is-num">Responden</th><th scope="col" class="is-num">Skor</th></tr></thead>
+  <tbody>${rows.map((u, idx) => `<tr>
+   <td class="is-no">${idx + 1}</td>
+   <td>${el(u.label)}</td>
+   <td class="is-num">${hardSkillNumber.format(u.responses)}</td>
+   <td class="is-num"><strong class="hard-skill-voc-score is-${scoreTone}">${hardSkillScore.format(u.avgScore)}</strong></td>
+  </tr>`).join('')}</tbody>
+ </table>`;
+}
+
+function hardSkillVocExamplesHtml(items, emptyText, tone) {
+ if (!items?.length) return `<p class="hard-skill-empty">${el(emptyText)}</p>`;
+ return `<ul class="hard-skill-voc-example-list">${items.map(item => {
+  const loc = [item.unit, item.region || item.area, item.channel].filter(Boolean).join(' · ') || 'Nasional';
+  const text = item.comment || item.highlight || '—';
+  const score = Number.isFinite(item.avgScore) ? `${hardSkillScore.format(item.avgScore)} / 5` : '—';
+  return `<li class="is-${tone}">
+   <div class="hard-skill-voc-example-head"><strong>${el(loc)}</strong><span class="hard-skill-voc-badge is-${tone}">${el(score)}</span></div>
+   <p>“${el(text)}”</p>
+   <small>${el(item.date)}${item.method ? ` · ${el(item.method)}` : ''}</small>
+  </li>`;
+ }).join('')}</ul>`;
+}
+
+function hardSkillVocSection(voc, period, showMoM) {
+ if (!voc) return '';
+ const total = voc.responses || 0;
+ const {averages = {}, sentiment = {}, topics = [], starDistribution = [], topUnits = [], bottomUnits = [], positiveExamples = [], negativeExamples = []} = voc;
+ const fmtRating = value => Number.isFinite(value) ? hardSkillScore.format(value) : '—';
+ const momHtml = showMoM && Number.isFinite(averages.overall) && Number.isFinite(voc.priorOverall)
+  ? hardSkillMovement(averages.overall, voc.priorOverall, 'pts')
+  : '';
+ if (!total) {
+  return `<section class="hard-skill-analytics hard-skill-voc" aria-labelledby="hard-skill-voc-title">
+   <header><h4 id="hard-skill-voc-title">${hardSkillIconLabel('VOC Participants', HARD_SKILL_CHART_ICON)}</h4><p>${el(period)} · Belum ada respon survey pada cakupan ini.</p></header>
+  </section>`;
+ }
+ const sentBuckets = [
+  ['positive', 'Positif', sentiment.positive || 0, '#1B4F8A'],
+  ['neutral', 'Saran / Netral', sentiment.neutral || 0, '#6B7280'],
+  ['negative', 'Perlu Perhatian', sentiment.negative || 0, '#C8202E'],
+ ];
+ const maxTopic = Math.max(1, ...topics.map(t => t.count));
+ const maxStar = Math.max(1, ...starDistribution.map(s => s.count));
+ const vocIcons = [
+  '<path d="M12 3l2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.4l6-.9z"/>',
+  '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21zM4 5.5V21"/>',
+  '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/>',
+ ];
+ const ratingCards = [
+  ['Skor Keseluruhan', averages.overall, `${hardSkillNumber.format(total)} responden (${voc.onlineResponses || 0} Online · ${voc.offlineResponses || 0} Offline)`, momHtml, hardSkillVocStarsHtml(averages.overall)],
+  ['Materi Training', averages.material, 'Penilaian materi keseluruhan', '', ''],
+  ['Narasumber', averages.speaker, 'Penyampaian oleh narasumber', '', ''],
+  ['Manfaat Kerja', averages.usefulness, 'Dukungan pekerjaan sehari-hari', '', ''],
+ ];
+ return `<section class="hard-skill-analytics hard-skill-voc" aria-labelledby="hard-skill-voc-title">
+  <header class="hard-skill-voc-header">
+   <div>
+    <h4 id="hard-skill-voc-title">${hardSkillIconLabel('VOC Participants', HARD_SKILL_CHART_ICON)}</h4>
+    <p>${el(period)} · ${hardSkillNumber.format(total)} responden survey peserta</p>
+   </div>
+   <div class="hard-skill-voc-summary-pills">
+    <span class="hard-skill-voc-badge is-positive">Positif ${hardSkillShare(sentiment.positive || 0, total)}</span>
+    <span class="hard-skill-voc-badge is-neutral">Netral ${hardSkillShare(sentiment.neutral || 0, total)}</span>
+    <span class="hard-skill-voc-badge is-negative">Negatif ${hardSkillShare(sentiment.negative || 0, total)}</span>
+   </div>
+  </header>
+  <div class="hard-skill-kpis">${ratingCards.map(([label, val, note, mom, stars], idx) => `<article class="hard-skill-kpi">
+   <h4><svg class="hard-skill-kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vocIcons[idx]}</svg>${el(label)}</h4>
+   <div class="hard-skill-kpi-measure"><strong>${fmtRating(val)} <span>/5</span></strong>${stars}${mom}</div>
+   <p class="hard-skill-kpi-note">${el(note)}</p>
+  </article>`).join('')}</div>
+  <div class="hard-skill-analytics-grid hard-skill-voc-two-col">
+   <article class="hard-skill-panel hard-skill-analytics-card">
+    <header><h5>${hardSkillIconLabel('Sentimen Peserta', HARD_SKILL_CHART_ICON)}</h5><p>Gabungan rating kepuasan (1–5) dan isi komentar</p></header>
+    <div class="hard-skill-voc-card-body">
+     ${hardSkillVocPieChartHtml(sentBuckets, total)}
+    </div>
+   </article>
+   <article class="hard-skill-panel hard-skill-analytics-card">
+    <header><h5>${hardSkillIconLabel('Distribusi Rating (1–5)', HARD_SKILL_CHART_ICON)}</h5><p>Sebaran skor rata-rata peserta</p></header>
+    <div class="hard-skill-voc-card-body">
+     <div class="hard-skill-voc-stars">${starDistribution.map(s => `<div class="hard-skill-voc-star-row">
+      <span>${s.star} ★</span>
+      <div class="hard-skill-voc-star-track"><span style="width:${100 * s.count / maxStar}%"></span></div>
+      <strong>${hardSkillNumber.format(s.count)} <small>(${hardSkillShare(s.count, total)})</small></strong>
+     </div>`).join('')}</div>
+    </div>
+   </article>
+  </div>
+  <div class="hard-skill-analytics-grid hard-skill-voc-two-col hard-skill-voc-ranks-grid">
+   <article class="hard-skill-panel hard-skill-analytics-card hard-skill-voc-rank-card is-top">
+    <header><h5>${hardSkillIconLabel('Top 5 Unit / Site', HARD_SKILL_CHART_ICON)}</h5><p>Skor rata-rata tertinggi pada cakupan ini</p></header>
+    <div class="hard-skill-voc-card-body hard-skill-voc-card-body--table">
+     ${hardSkillVocRankTableHtml(topUnits, 'Belum ada data unit/site.', 'positive')}
+    </div>
+   </article>
+   <article class="hard-skill-panel hard-skill-analytics-card hard-skill-voc-rank-card is-bottom">
+    <header><h5>${hardSkillIconLabel('Bottom 5 Unit / Site', HARD_SKILL_LOCATION_ICON)}</h5><p>Skor rata-rata terendah untuk prioritas tindak lanjut</p></header>
+    <div class="hard-skill-voc-card-body hard-skill-voc-card-body--table">
+     ${hardSkillVocRankTableHtml(bottomUnits, 'Belum ada data unit/site.', 'negative')}
+    </div>
+   </article>
+  </div>
+  <article class="hard-skill-panel hard-skill-analytics-card hard-skill-voc-breakdown">
+   <header class="hard-skill-voc-breakdown-head">
+    <div><h5>${hardSkillIconLabel('Sentimen per CTP, Area, Region & Site', HARD_SKILL_CHART_ICON)}</h5><p>Jumlah sentimen peserta beserta pergerakan MoM skor</p></div>
+    <div class="hard-skill-voc-pills" role="group" aria-label="Level pengelompokan VOC">
+     ${[['ctp', 'Per CTP'], ['area', 'Per Area'], ['region', 'Per Region'], ['site', 'Per Site / Unit']].map(([key, label]) =>
+      `<button type="button" class="hard-skill-voc-pill${hardSkillVocLevel === key ? ' is-active' : ''}" data-hard-skill-voc-level="${key}" aria-pressed="${hardSkillVocLevel === key}">${el(label)}</button>`
+     ).join('')}
+    </div>
+   </header>
+   <div class="hard-skill-voc-card-body hard-skill-voc-card-body--table">
+    <div class="hard-skill-analytics-table-wrap">
+     <table class="hard-skill-analytics-table" aria-label="Sentimen VOC per CTP, Area, Region, dan Site">
+      <thead><tr><th scope="col">Kelompok</th><th scope="col" class="is-num">Responden</th><th scope="col" class="is-num">Skor</th><th scope="col" class="is-num">Positif</th><th scope="col" class="is-num">Netral</th><th scope="col" class="is-num">Negatif</th><th scope="col">Proporsi &amp; MoM</th></tr></thead>
+      <tbody data-hard-skill-voc-level-tbody>${hardSkillVocBreakdownRowsHtml(voc, showMoM)}</tbody>
+     </table>
+    </div>
+   </div>
+  </article>
+  <div class="hard-skill-analytics-grid hard-skill-voc-two-col hard-skill-voc-examples">
+   <article class="hard-skill-panel hard-skill-analytics-card">
+    <header><h5>${hardSkillIconLabel('Contoh VOC Positif', HARD_SKILL_CHART_ICON)}</h5><p>Apresiasi &amp; insight positif peserta</p></header>
+    <div class="hard-skill-voc-card-body">
+     ${hardSkillVocExamplesHtml(positiveExamples, 'Belum ada contoh VOC positif pada periode ini.', 'positive')}
+    </div>
+   </article>
+   <article class="hard-skill-panel hard-skill-analytics-card">
+    <header><h5>${hardSkillIconLabel('Contoh VOC Negatif / Perlu Perhatian', HARD_SKILL_TICKET_ICON)}</h5><p>Masukan kritis untuk perbaikan training berikutnya</p></header>
+    <div class="hard-skill-voc-card-body">
+     ${hardSkillVocExamplesHtml(negativeExamples, 'Tidak ada VOC negatif pada periode ini.', 'negative')}
+    </div>
+   </article>
+  </div>
+  <article class="hard-skill-panel hard-skill-analytics-card" style="margin-top:14px">
+   <header><h5>${hardSkillIconLabel('Top Tema Masukan (VOC)', HARD_SKILL_TICKET_ICON)}</h5><p>Topik perbaikan yang paling sering muncul</p></header>
+   <div class="hard-skill-voc-card-body">
+    ${topics.length ? hardSkillReportBars(topics.map(t => ({label: t.topic, count: t.count})), maxTopic, 'masukan')
+     : '<p class="hard-skill-empty">Belum ada tema masukan spesifik pada periode ini.</p>'}
+   </div>
+  </article>
+  <details class="hard-skill-national-details hard-skill-voc-details" open>
+   <summary>Daftar Masukan Peserta <span>${hardSkillNumber.format((voc.items || []).length)} entri</span></summary>
+   <div class="hard-skill-national-details-body">
+    <div class="hard-skill-voc-filters">
+     <div class="hard-skill-voc-pills" role="group" aria-label="Filter sentimen VOC">
+      ${[['all', 'Semua'], ['negative', 'Perlu Perhatian'], ['neutral', 'Saran / Netral'], ['positive', 'Positif']].map(([key, label]) =>
+       `<button type="button" class="hard-skill-voc-pill${hardSkillVocSentiment === key ? ' is-active' : ''}" data-hard-skill-voc-sentiment="${key}" aria-pressed="${hardSkillVocSentiment === key}">${el(label)}</button>`
+      ).join('')}
+     </div>
+     <label class="hard-skill-voc-check">
+      <input type="checkbox" data-hard-skill-voc-constructive ${hardSkillVocConstructiveOnly ? 'checked' : ''}>
+      Hanya masukan konstruktif
+     </label>
+    </div>
+    <div class="hard-skill-analytics-table-wrap">
+     <table class="hard-skill-analytics-table hard-skill-voc-table" aria-label="Daftar VOC peserta training">
+      <thead><tr><th scope="col">Tanggal</th><th scope="col">Metode</th><th scope="col">Lokasi / Unit</th><th scope="col">Materi</th><th scope="col">Skor</th><th scope="col">Sentimen</th><th scope="col">Masukan / VOC</th></tr></thead>
+      <tbody data-hard-skill-voc-tbody>${hardSkillVocRowsHtml(voc)}</tbody>
+     </table>
+    </div>
+   </div>
+  </details>
+ </section>`;
 }
 
 function hardSkillReportBars(rows,max,unit,format=hardSkillNumber) {
@@ -932,15 +1195,15 @@ function dashboardHardSkillBody() {
  if (!report?.totals.attendance) {
   const message = result?.status==='error'?'Rekap Hard Skill belum dapat dimuat.':!report?'Memuat rekap Hard Skill…':
    dashboardTrialWindow==='current'&&!report.periodDates?'Data bulan ini belum tersedia':'Data Hard Skill belum tersedia untuk filter ini.';
-  body = `<p class="hard-skill-empty" role="status">${message}</p>`+tickets+analytics;
+  body = `<p class="hard-skill-empty" role="status">${message}</p>`+tickets+analytics+hardSkillVocSection(report?.voc,period,showMoM);
  } else {
   const active = monthly ? hardSkillSelection.bucket || report.timeline.months.findLast(bucket=>bucket.attendance>0)?.key : end;
   const useTopGrid = !national && ['Call Center','E-Care'].includes(dashboardChannelLabel());
   body = (national?hardSkillHighlights(report,comparison):dashboardChannelLabel()==='GraPARI'?hardSkillGrapariNotes(report):hardSkillSitePerformanceNotes(report.badTickets?.[0],comparison))+
    (useTopGrid?'':hardSkillKpis(report,showMoM))+
    hardSkillTrainingSummary(report.trainingBreakdowns,dashboardChannelLabel(),showMoM?report.priorTrainingBreakdowns:null,useTopGrid?hardSkillKpis(report,showMoM):'')+
-   (national?analytics+hardSkillEvaluation(report.evaluation,period)+hardSkillDetails(report)
-    :hardSkillDetails(report)+tickets+analytics+hardSkillEvaluation(report.evaluation,period))+
+   (national?analytics+hardSkillEvaluation(report.evaluation,period)+hardSkillVocSection(report.voc,period,showMoM)+hardSkillDetails(report)
+    :hardSkillDetails(report)+tickets+analytics+hardSkillEvaluation(report.evaluation,period)+hardSkillVocSection(report.voc,period,showMoM))+
    (monthly?hardSkillChart(report,active):'');
  }
  return `<div class="hard-skill-report" data-report-channel="${el(dashboardChannelLabel())}">${header}${body}</div>`;
@@ -1048,7 +1311,42 @@ function bindDashboardHardSkill() {
   next.click();
   next.focus();
  });
+ mount.addEventListener('change',event=>{
+  const constructiveToggle = event.target.closest('[data-hard-skill-voc-constructive]');
+  if (constructiveToggle) {
+   hardSkillVocConstructiveOnly = constructiveToggle.checked;
+   const report = hardSkillResults.get(localLearningQuery())?.report;
+   const tbody = mount.querySelector('[data-hard-skill-voc-tbody]');
+   if (tbody && report?.voc) tbody.innerHTML = hardSkillVocRowsHtml(report.voc);
+  }
+ });
  mount.addEventListener('click',event=>{
+  const vocLevelBtn = event.target.closest('[data-hard-skill-voc-level]');
+  if (vocLevelBtn) {
+   hardSkillVocLevel = vocLevelBtn.dataset.hardSkillVocLevel;
+   for (const pill of vocLevelBtn.parentElement.children) {
+    const active = pill === vocLevelBtn;
+    pill.classList.toggle('is-active', active);
+    pill.setAttribute('aria-pressed', String(active));
+   }
+   const report = hardSkillResults.get(localLearningQuery())?.report;
+   const tbody = mount.querySelector('[data-hard-skill-voc-level-tbody]');
+   if (tbody && report?.voc) tbody.innerHTML = hardSkillVocBreakdownRowsHtml(report.voc, Boolean(hardSkillMoM()));
+   return;
+  }
+  const vocSentimentBtn = event.target.closest('[data-hard-skill-voc-sentiment]');
+  if (vocSentimentBtn) {
+   hardSkillVocSentiment = vocSentimentBtn.dataset.hardSkillVocSentiment;
+   for (const pill of vocSentimentBtn.parentElement.children) {
+    const active = pill === vocSentimentBtn;
+    pill.classList.toggle('is-active', active);
+    pill.setAttribute('aria-pressed', String(active));
+   }
+   const report = hardSkillResults.get(localLearningQuery())?.report;
+   const tbody = mount.querySelector('[data-hard-skill-voc-tbody]');
+   if (tbody && report?.voc) tbody.innerHTML = hardSkillVocRowsHtml(report.voc);
+   return;
+  }
   const testProgram = event.target.closest('[data-test-program]');
   if (testProgram) {
    setTestDeepDiveProgram(testProgram.dataset.testProgram);
@@ -1086,7 +1384,7 @@ function bindDashboardHardSkill() {
     return;
    }
    savePdfBlob(makeDashboardWorkbook(hardSkillNationalWorkbookSheets(report)),
-    `OmniKnow-Bad-Ticket-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
+    `AUDREY-Bad-Ticket-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
    notify('Excel Bad Ticket sesuai filter berhasil disiapkan.');
    return;
   }

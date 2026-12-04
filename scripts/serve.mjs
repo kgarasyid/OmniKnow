@@ -138,7 +138,31 @@ const server = createServer(async (request, response) => {
     }
     const data = await learningData;
     if (!data) return jsonResponse(request, response, 503, {error:'Local learning workbooks unavailable'});
-    const report = path === '/api/local-hard-skill' ? hardSkillReport(data, url.searchParams) : localLearningReport(data, url.searchParams);
+    let reportDataInput = data;
+    if (path === '/api/local-hard-skill' && !(data.voc && data.voc.length)) {
+      const syncedVoc = await readFile(new URL('../private-data/voc-sheets-sync.json', import.meta.url), 'utf8').then(JSON.parse).catch(() => null);
+      if (syncedVoc?.rows?.length) {
+        reportDataInput = {
+          ...data,
+          voc: syncedVoc.rows.map(r => ({
+            date: r.report_date,
+            method: r.delivery_method,
+            channel: r.ctp,
+            area: r.area,
+            region: r.region,
+            unit: r.site_or_unit,
+            program: r.program_name,
+            materialScore: r.material_score,
+            speakerScore: r.speaker_score,
+            usefulnessScore: r.usefulness_score,
+            avgScore: r.overall_score,
+            highlight: r.useful_insight,
+            comment: r.comment_text,
+          })),
+        };
+      }
+    }
+    const report = path === '/api/local-hard-skill' ? hardSkillReport(reportDataInput, url.searchParams) : localLearningReport(data, url.searchParams);
     return jsonResponse(request, response, report ? 200 : 400, report ?? {error:'Invalid period'});
   }
   if (['/local-grapari-map', '/api/local-grapari', '/api/local-grapari-locations'].includes(path)) {
