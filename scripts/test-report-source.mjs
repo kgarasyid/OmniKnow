@@ -38,6 +38,15 @@ try {
     } finally {
       console.error = oldError;
     }
+
+    const requestedTables = [];
+    globalThis.fetch = async url => {
+      requestedTables.push(new URL(url).pathname.split('/').pop());
+      return new Response('[]', { status: 200, headers: { 'content-range': '0-0/0' } });
+    };
+    const askOnly = await reportData(new Request('https://preview.example.test/api/local-ask-summary'), { root });
+    assert.equal(askOnly.status, 200);
+    assert.deepEqual(requestedTables, ['ask_employees']);
   } finally {
     globalThis.fetch = originalFetch;
   }
