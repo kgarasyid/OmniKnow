@@ -1,7 +1,7 @@
 const defaultMonths=['2026-07','2026-08','2026-09','2026-10'];
 const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
-const dashboardExcludedJobs=new Set(['agent','cs sar']);
+const dashboardExcludedJobs=new Set(['non agent','cs sar']);
 const isDashboardEligible=row=>!dashboardExcludedJobs.has(norm(row.job));
 const site=(channel,area,region,unit)=>{
  if(channel==='GraPARI')return area||'Area belum tercatat';
@@ -90,7 +90,7 @@ export function askFourMonthRanking(data,query) {
  const inArea=row=>!areaSite||row.areaSite===areaSite;
  const inUnit=row=>!unit||row.unit===unit;
  const exportAll=query.get('export')==='all';
- const displayRows=exportAll?all:all.filter(isDashboardEligible);
+ const displayRows=all.filter(isDashboardEligible);
  const options={
   areas:[...new Set(displayRows.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),
   units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),
