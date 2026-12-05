@@ -1602,7 +1602,7 @@ function dashboardNationalShortcuts() {
   </section>`;
 }
 
-function ctpExecutiveDashboard(agents, trial=false) {
+function ctpExecutiveDashboard(agents, trial=false, map='') {
  const dimensions = ['Attitude','Skill','Knowledge'];
  const number = new Intl.NumberFormat('id-ID');
  const score = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
@@ -2090,27 +2090,34 @@ function ctpExecutiveDashboard(agents, trial=false) {
   });
   const shortcuts = ctp==='All CTPs' ? dashboardNationalShortcuts() : '';
   const nationalMap = ctp==='All CTPs' && dashboardHasLocalMap() ? dashboardNationalMapPanel(csrMonth || reportMonth,askPeriod) : '';
-  return `${nationalMap}${mapDistribution}${shortcuts}<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
-   <section class="canvas-kpis" aria-label="KPI dashboard">
-    ${noComparison?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
-    <div class="canvas-kpi-group is-core" role="group" aria-labelledby="canvas-kpi-core-title">
-     <h2 class="canvas-kpi-group-title" id="canvas-kpi-core-title">CSR &amp; ASK</h2>
-     <div class="canvas-kpi-group-cards">${kpis.slice(0,2).join('')}</div>
-    </div>
-    <div class="canvas-kpi-group is-learning" role="group" aria-labelledby="canvas-kpi-learning-title">
-     <h2 class="canvas-kpi-group-title" id="canvas-kpi-learning-title">Training &amp; Evaluasi</h2>
-     <div class="canvas-kpi-group-cards">${kpis.slice(2).join('')}</div>
-    </div>
-   </section>
-   <div class="canvas-exec-slot" data-dashboard-executive-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${executiveSummaryPanel}</div>
-   <div class="canvas-report-tabs">
-   <div class="canvas-report-tablist" role="tablist" aria-label="Laporan Training Dashboard">
+  const trainingExecutive = `<details class="canvas-ask-executive canvas-executive-disclosure">
+   <summary><h2>Executive Summary</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5-5 5"/></svg></span></summary>
+   <div class="canvas-executive-body"><p>Peserta unik Training Hard Skill: <strong>${fmt(hardTotal,'CSR')}</strong>. ${el(trainingNote)}</p>
+    <p>Pre-test: <strong>${fmt(pairedPre,'/ 100')}</strong> · Post-test: <strong>${fmt(pairedPost,'/ 100')}</strong>. ${el(pairNote)}</p>
+    <p>Nilai pre/post dan ASK berasal dari populasi berbeda; perubahan skor ASK tidak disimpulkan sebagai akibat training.</p></div>
+  </details>`;
+  return `<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
+   <div class="canvas-report-tablist" role="tablist" aria-label="Laporan Learning Overview">
     ${[['ask','Detail ASK'],['training','Detail Training']].map(([key,label])=>`
      <button type="button" id="canvas-report-tab-${key}" role="tab" data-dashboard-report-tab="${key}"
       aria-controls="canvas-report-panel-${key}" aria-selected="${dashboardReportTab===key}" tabindex="${dashboardReportTab===key?0:-1}">${label}</button>`).join('')}
    </div>
+   <section class="canvas-kpis" aria-label="KPI dashboard">
+    ${noComparison?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
+    <div class="canvas-kpi-group is-core" role="group" aria-labelledby="canvas-kpi-core-title" data-dashboard-kpi-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>
+     <h2 class="canvas-kpi-group-title" id="canvas-kpi-core-title">ASK</h2>
+     <div class="canvas-kpi-group-cards">${[kpis[0],kpis[1],kpis[3]].join('')}</div>
+    </div>
+    <div class="canvas-kpi-group is-learning" role="group" aria-labelledby="canvas-kpi-learning-title" data-dashboard-kpi-tab="training"${dashboardReportTab==='training'?'':' hidden'}>
+     <h2 class="canvas-kpi-group-title" id="canvas-kpi-learning-title">Training</h2>
+     <div class="canvas-kpi-group-cards">${[kpis[2],kpis[4]].join('')}</div>
+    </div>
+   </section>
+   <div class="canvas-exec-slot" data-dashboard-executive-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${executiveSummaryPanel}</div>
+   <div class="canvas-exec-slot" data-dashboard-executive-tab="training"${dashboardReportTab==='training'?'':' hidden'}>${trainingExecutive}</div>
+   <div class="canvas-report-tabs">
    <div id="canvas-report-panel-ask" role="tabpanel" aria-labelledby="canvas-report-tab-ask"${dashboardReportTab==='ask'?'':' hidden'}>
-    ${askReport}
+    ${map?`<div class="wall-map">${map}</div>`:''}${nationalMap}${mapDistribution}${shortcuts}${askReport}
    </div>
    <div id="canvas-report-panel-training" role="tabpanel" aria-labelledby="canvas-report-tab-training"${dashboardReportTab==='training'?'':' hidden'}>
    <section class="canvas-learning-reports" aria-label="Distribusi Training">

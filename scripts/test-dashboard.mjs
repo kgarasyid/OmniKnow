@@ -37,7 +37,9 @@ assert.doesNotMatch(run('dashboardTabs()'),/ASK Performance|Training Reguler|Tes
 vm.runInContext("dashboardReportTab='training'",context);
 const trainingTabMarkup = run('ctpExecutiveDashboard(filtered(),true)');
 assert.match(trainingTabMarkup,/data-dashboard-executive-tab="ask" hidden/);
-assert.doesNotMatch(trainingTabMarkup,/data-dashboard-executive-tab="training"/);
+assert.match(trainingTabMarkup,/data-dashboard-executive-tab="training"><details[^>]*>[\s\S]*?Executive Summary/);
+assert.match(trainingTabMarkup,/data-dashboard-kpi-tab="ask" hidden/);
+assert.match(trainingTabMarkup,/data-dashboard-kpi-tab="training">/);
 vm.runInContext("dashboardReportTab='ask'",context);
 const ticketMarkup = `hardSkillBadTickets([{channel:'GraPARI',count:3,months:[{month:'2026-10',count:3}],
   prior:2,locations:[{label:'Area Fiktif',count:3}],regions:[{label:'Region Fiktif',count:3}],

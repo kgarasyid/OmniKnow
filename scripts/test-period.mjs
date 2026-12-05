@@ -103,7 +103,7 @@ const performanceTable = html=>html.match(/<article class="canvas-panel canvas-a
 const csrPanel = html=>html.match(/<article class="canvas-panel canvas-ctp">[\s\S]+?<\/article>/)[0];
 const segmentPass = html=>html.match(/<article class="canvas-panel canvas-ask-segment-pass"[\s\S]+?<\/article>/)[0];
 const monthTrial=run('ctpExecutiveDashboard(filtered(),true)');
-assert.match(monthTrial,/role="tablist" aria-label="Laporan Training Dashboard"/);
+assert.match(monthTrial,/role="tablist" aria-label="Laporan Learning Overview"/);
 assert.match(monthTrial,/id="canvas-report-tab-ask"[^>]*aria-selected="true" tabindex="0"/);
 assert.match(monthTrial,/id="canvas-report-panel-training"[^>]* hidden>/);
 run("dashboardReportTab='training';setDashboardTrialPeriod('month','2026-09');true");
@@ -117,8 +117,8 @@ assert.doesNotMatch(monthTrial,/Perbandingan ASK bulanan|canvas-ask-bars is-delt
 assert.equal((monthTrial.match(/<details class="canvas-kpi"/g)||[]).length,5);
 const [coreKpis, trainingKpis] = [...monthTrial.matchAll(/<div class="canvas-kpi-group is-(?:core|learning)"[\s\S]*?<\/div>\s*<\/div>/g)]
  .map(([group])=>[...group.matchAll(/data-kpi="([^"]+)"/g)].map(([,key])=>key));
-assert.deepEqual(coreKpis,['csr','ask']);
-assert.deepEqual(trainingKpis,['skills','tryout','tests']);
+assert.deepEqual(coreKpis,['csr','ask','tryout']);
+assert.deepEqual(trainingKpis,['skills','tests']);
 assert.doesNotMatch(monthTrial,/Nilai Training Reguler/);
 assert.match(monthTrial,/Rata-rata ASK<\/span>[\s\S]*?>82\s*<small>\/ ?100/);
 assert.match(monthTrial,/▲ 2 CSR/);
@@ -528,8 +528,7 @@ run("selectDashboardChannel('All CTPs');true");
 assert.deepEqual(run("new URLSearchParams(localLearningQuery()).getAll('reportArea')"),['Call Center']);
 run("setDashboardReportAreas(DASHBOARD_AREAS);setDashboardTrialPeriod('range','2026-10','2026-09');true");
 const nationalMapReport = run('ctpExecutiveDashboard(filtered(),true)');
-assert.match(nationalMapReport,/^<section class="canvas-national-map canvas-learning-report"[^>]*>[\s\S]*?src="\/local-grapari-map\?view=national&amp;month=2026-10"[\s\S]*?<section class="canvas-kpis"[\s\S]*?<details class="canvas-ask-report"/);
-assert.doesNotMatch(nationalMapReport.split('</section>')[0],/<summary|Sembunyikan/);
+assert.match(nationalMapReport,/<section class="canvas-kpis"[\s\S]*?<div id="canvas-report-panel-ask"[^>]*>[\s\S]*?<section class="canvas-national-map canvas-learning-report"[^>]*>[\s\S]*?src="\/local-grapari-map\?view=national&amp;month=2026-10"[\s\S]*?<details class="canvas-ask-report"/);
 assert.equal(run("applyDashboardNationalMapTarget('GraPARI','Area 3')"),true);
 assert.deepEqual(run('[ctp,dashboardReportAreas,reportFrom,reportTo]'),['GraPARI',['Area 3'],'2026-09-01','2026-10-31']);
 assert.doesNotMatch(run('ctpExecutiveDashboard(filtered(),true)'),/class="canvas-national-map /);

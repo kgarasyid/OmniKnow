@@ -686,10 +686,11 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
 .ctp-trial {
   display:grid;
   grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"kpis" "exec" "extras" "report";
+  grid-template-areas:"tabs" "kpis" "exec" "report";
   gap:var(--canvas-executive-gap);
 }
 .canvas-exec-slot {grid-area:exec;min-width:0}
+.ctp-trial > .canvas-exec-slot[hidden],.canvas-kpi-group[hidden]{display:none}
 .canvas-summary-extras {grid-area:extras;min-width:0;display:grid;gap:var(--canvas-executive-gap)}
 .canvas-kpis {
   grid-area:kpis;
@@ -699,6 +700,7 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
   gap:var(--canvas-executive-gap);
 }
 .canvas-report-tabs {grid-area:report;min-width:0}
+.ctp-trial > .canvas-report-tablist {grid-area:tabs;margin-bottom:0}
 .canvas-report-tablist {
   display:flex;
   flex-wrap:wrap;
@@ -736,8 +738,8 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
   border-radius:14px;
   background:#f8fafc;
 }
-.canvas-kpi-group.is-core {grid-column:span 2;--canvas-group-columns:2}
-.canvas-kpi-group.is-learning {grid-column:span 3;--canvas-group-columns:3;background:#f8fafc}
+.canvas-kpi-group.is-core {grid-column:1/-1;--canvas-group-columns:3}
+.canvas-kpi-group.is-learning {grid-column:1/-1;--canvas-group-columns:2;background:#f8fafc}
 .canvas-kpi-group-title {
   margin:0;
   padding:5px 12px;

@@ -495,7 +495,7 @@ function dashboardWorkspace() {
   const national = ctp==='All CTPs' && location==='Nasional';
   const periodLabel = trial ? dashboardTrialPeriodLabel() : '';
   return `<div class="dw-workspace${trial?' dw-wall':''}" data-report-channel="${el(dashboardChannelLabel())}">
-    ${trial?`<header class="wall-header"><div><div class="wall-heading"><h1>Kinerja CSR &amp; Training${national?' Nasional':''}</h1>
+    ${trial?`<header class="wall-header"><div><div class="wall-heading"><h1>Learning &amp; Capability Overview</h1>
      <time class="wall-period" datetime="${reportTo.slice(0,7)}">${periodLabel}</time></div>
      <p>${ctp==='All CTPs'?'Semua CTP':dashboardChannelLabel()}${national?'':` · ${el(location)}`}</p></div>${actions}</header>`:''}
     ${dashboardTabs()}
@@ -508,7 +508,7 @@ function dashboardWorkspace() {
     <section aria-label="${title}" class="dw-panel">
       ${trial?'':`<div class="dw-section-title"><div><h2 tabindex="-1">${title}</h2><p>${descriptions[dashboardTab]}</p></div>${actions}</div>`}
       ${subTabs[dashboardTab] ? dashSubtabs(subTabs[dashboardTab]) : ''}
-      ${trial ? (map?`<div class="wall-map">${map}</div>`:'')+ctpExecutiveDashboard(xs,true)
+      ${trial ? ctpExecutiveDashboard(xs,true,map)
         : showExecutiveCards ? ctpExecutiveDashboard(xs)+`<details class="dw-card ctp-supporting">
         <summary>Data pendukung dan analisis detail</summary>
         ${executiveSummary(xs)+participantOverview(xs)+dashSummary(xs)+dashboardEnrichment(xs)}
@@ -868,6 +868,9 @@ function bindDashboard(){
     dashboardReportTab = key;
     document.querySelectorAll('[data-dashboard-executive-tab]').forEach(panel=>{
       panel.hidden = panel.dataset.dashboardExecutiveTab!==key;
+    });
+    document.querySelectorAll('[data-dashboard-kpi-tab]').forEach(group=>{
+      group.hidden = group.dataset.dashboardKpiTab!==key;
     });
     for (const tab of reportTabs) {
       const selected = tab.dataset.dashboardReportTab===key;
