@@ -10,6 +10,10 @@ for(const month of months){
 }
 data.placements['2026-10']['SYN-3']=placement('Agent Tiga','Call Center','','CC Bandung',100);
 const run=query=>askFourMonthRanking(data,new URLSearchParams(query));
+const tenMonthData={placements:Object.fromEntries(Array.from({length:10},(_,index)=>[
+ `2026-${String(index+1).padStart(2,'0')}`,{'SYN-TEN':placement('Agent Sepuluh Bulan','GraPARI','Area 1','Unit Satu',80)}
+]))};
+assert.equal(askFourMonthRanking(tenMonthData,new URLSearchParams()).months.length,10);
 const all=run('');
 assert.equal(all.total,3);
 assert.equal(all.complete,3);

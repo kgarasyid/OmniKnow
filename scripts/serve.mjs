@@ -26,9 +26,13 @@ const askDirectoryIndex = args.indexOf('--ask-dir');
 const explicitAskDirectory = askDirectoryIndex >= 0 ? args[askDirectoryIndex + 1] : null;
 if (askDirectoryIndex >= 0 && !explicitAskDirectory) throw new Error('Provide a directory after --ask-dir.');
 const bundledAskDirectory = new URL('../private-data/ask/', import.meta.url);
+const fullAskDirectory = new URL('../private-data/ask-raw-2026/', import.meta.url);
+const hasFullAskDirectory = !isPreview && !explicitAskDirectory &&
+  await stat(fullAskDirectory).then(info => info.isDirectory(), () => false);
 const hasBundledAskDirectory = !isPreview && !explicitAskDirectory &&
   await stat(bundledAskDirectory).then(info => info.isDirectory(), () => false);
-const askDirectory = explicitAskDirectory || (hasBundledAskDirectory ? fileURLToPath(bundledAskDirectory) : null);
+const askDirectory = explicitAskDirectory || (hasFullAskDirectory ? fileURLToPath(fullAskDirectory) :
+  hasBundledAskDirectory ? fileURLToPath(bundledAskDirectory) : null);
 const askReader = fileURLToPath(new URL('./read-ask-summary.py', import.meta.url));
 const askDetailsEnabled = !args.includes('--no-ask-details') && !isPreview;
 const askData = askDirectory

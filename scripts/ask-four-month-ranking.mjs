@@ -1,4 +1,4 @@
-const defaultMonths=['2026-07','2026-08','2026-09','2026-10'];
+const defaultMonths=Array.from({length:10},(_,index)=>`2026-${String(index+1).padStart(2,'0')}`);
 const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
 const dashboardExcludedJobs=new Set(['non agent','cs sar']);
