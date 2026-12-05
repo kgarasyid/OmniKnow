@@ -2945,6 +2945,10 @@ button.canvas-quadrant-select::after {
   list-style:none;
 }
 .canvas-ask-score-bands > li {display:grid;gap:5px}
+.canvas-ask-band-button {display:grid;gap:5px;width:100%;padding:4px;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.canvas-ask-band-button:hover {border-color:var(--canvas-panel-line);background:#fff}
+.canvas-ask-band-button:focus-visible {outline:2px solid var(--canvas-blue);outline-offset:2px}
+.canvas-ask-band-button p {margin:0}
 .canvas-ask-band-values strong {color:var(--ask-ink)}
 .canvas-ask-band-values b {font-size:clamp(.875rem,1.32cqi,1.05rem)}
 .canvas-ask-score-bands .canvas-bar-track {display:block;background:#ebedf2}

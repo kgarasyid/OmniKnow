@@ -1133,11 +1133,12 @@ function dashboardAskOverviewDistribution(current,previous,{multiMonth,compariso
     const count = current?.[key] || 0;
     const share = 100*count/total;
     const priorShare = priorTotal ? 100*(previous?.[key] || 0)/priorTotal : null;
-    return `<li class="tone-${key}">
+    return `<li class="tone-${key}"><button type="button" class="canvas-ask-band-button" data-ask-talent-band="${key}"
+     data-ask-talent-label="${el(label)}" aria-label="Lihat daftar ${el(label)}: ${number.format(count)} CSR" aria-haspopup="dialog">
      <div class="canvas-ask-band-values"><strong>${number.format(count)}</strong><b>${number.format(share)}%</b></div>
      <p>${el(label)}${range?` · ${el(range)}`:''}</p><span class="canvas-bar-track" aria-hidden="true"><i style="width:${share}%"></i></span>
      ${!multiMonth && priorShare!==null?`<div class="canvas-ask-period-delta">${dashboardAskOverviewDelta(share,priorShare,'pp')}<small>${el(priorShort)}</small></div>`:''}
-    </li>`;
+    </button></li>`;
    }).join('')}</ul>
    ${!multiMonth?`<p>${priorTotal?`${el(comparisonPeriod)} · pp = poin persentase`:'Pembanding belum tersedia'}</p>`:''}`
    : '<p>Data distribusi skor belum tersedia untuk cakupan ini.</p>'}

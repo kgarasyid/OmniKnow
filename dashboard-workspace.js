@@ -701,15 +701,15 @@ function bindDashboardAskDrilldown(report) {
 
     async function loadNames() {
       const id = ++requestId;
-      const {code,offset,query,sort,filters,view,channel,listArea,listUnit} = state;
+      const {code,offset,query,sort,filters,view,band,channel,listArea,listUnit} = state;
       const isDimension = Boolean(filters);
-      const multiMonth = isDimension && dimensionScope.get('from').slice(0,7)!==dimensionScope.get('to').slice(0,7);
+      const multiMonth = (isDimension || view==='talent') && dimensionScope.get('from').slice(0,7)!==dimensionScope.get('to').slice(0,7);
       previous.disabled = next.disabled = true;
       status.textContent = '';
       rows.setAttribute('aria-busy','true');
       rows.innerHTML = '<p>Memuat daftar CSR…</p>';
       try {
-        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='roster'?{...(rosterMoM?{compare:'previous'}:{})}:{quadrant:code})),channel,listArea,listUnit,offset,q:query,sort});
+        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='talent'?{band}:view==='roster'?{...(rosterMoM?{compare:'previous'}:{})}:{quadrant:code})),channel,listArea,listUnit,offset,q:query,sort});
         if (id!==requestId || !panel.isConnected) return;
         if (result?.options) {
           for (const [control,values,label,value] of [[areaFilter,result.options.areas,'Semua area / site',listArea],[unitFilter,result.options.units,'Semua unit',listUnit]]) {
@@ -824,6 +824,10 @@ function bindDashboardAskDrilldown(report) {
   report.querySelectorAll('[data-ask-names]').forEach(button=>button.addEventListener('click',()=>{
     const {askNames,askNamesLabel:label} = button.dataset;
     dashboardAskDrillState = selection({filters:JSON.parse(askNames),label});
+    openNames();
+  }));
+  document.querySelectorAll('[data-ask-talent-band]').forEach(button=>button.addEventListener('click',()=>{
+    dashboardAskDrillState = selection({view:'talent',band:button.dataset.askTalentBand,label:'Daftar CSR · '+button.dataset.askTalentLabel});
     openNames();
   }));
   dialog.addEventListener('close',()=>{
