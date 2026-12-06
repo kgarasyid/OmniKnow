@@ -378,7 +378,7 @@ function dashboardTrialPeriodControls() {
         <button type="button" class="ask-period-preset" data-tpreset="q4">Q4 (Okt–Des)</button>
       </div>
       <div class="ask-period-grid" id="trialPeriodGrid"></div>
-      <div class="ask-period-summary" id="trialPeriodSummary">Pilih 1 bulan (MoM) atau kuartal Q1–Q4 (QoQ).</div>
+      <div class="ask-period-summary" id="trialPeriodSummary">Klik bulan awal lalu bulan akhir untuk memilih rentang, atau pilih 1 bulan (MoM) dan kuartal Q1–Q4 (QoQ).</div>
     </div>
     <div class="ask-period-foot"><button type="button" class="btn" id="trialPeriodCancel">Batal</button><button type="button" class="ask-period-apply" id="trialPeriodApply">Terapkan</button></div>
   </dialog></div>`;
@@ -951,7 +951,8 @@ function bindDashboard(){
     const minY=years.length?Math.min(...years):2026,maxY=years.length?Math.max(...years):2026;
     let draftYear=Number(reportTo.slice(0,4))||2026;
     let draftFrom=reportFrom.slice(0,7),draftTo=reportTo.slice(0,7);
-    let draftMode=dashboardTrialWindow==='quarter'?'quarter':'month';
+    let draftMode=dashboardTrialWindow==='quarter'?'quarter':dashboardTrialWindow==='range'?'range':'month';
+    let pickStep=0;
     const monthNamesShort=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
     const renderGrid=()=>{
       yearLbl.textContent=String(draftYear);
@@ -962,12 +963,13 @@ function bindDashboard(){
       grid.innerHTML=monthNamesShort.map((lbl,i)=>{
         const ym=`${draftYear}-${String(i+1).padStart(2,'0')}`;
         const isEdge=ym===lo||ym===hi;
-        const inRange=draftMode==='quarter'&&ym>lo&&ym<hi;
+        const inRange=(draftMode==='quarter'||draftMode==='range')&&ym>lo&&ym<hi;
         return `<button type="button" class="ask-period-month${isEdge?' is-edge':inRange?' is-in-range':''}" data-ym="${ym}">${lbl}</button>`;
       }).join('');
       grid.querySelectorAll('.ask-period-month').forEach(btn=>btn.addEventListener('click',()=>{
         const ym=btn.dataset.ym;
-        draftFrom=ym;draftTo=ym;draftMode='month';
+        if(pickStep===0){draftFrom=ym;draftTo=ym;draftMode='month';pickStep=1;}
+        else{draftTo=ym;if(draftFrom>draftTo)[draftFrom,draftTo]=[draftTo,draftFrom];draftMode=draftFrom===draftTo?'month':'range';pickStep=0;}
         renderGrid();
       }));
       if(summaryBox){
@@ -976,15 +978,19 @@ function bindDashboard(){
           const qNum=Math.ceil(Number(hi.slice(5))/3),qYear=Number(hi.slice(0,4));
           const prevQNum=qNum===1?4:qNum-1,prevQYear=qNum===1?qYear-1:qYear;
           summaryBox.innerHTML=`Terpilih: <strong>Q${qNum} ${qYear}</strong> (${fName}–${tName}) · <strong>QoQ vs Q${prevQNum} ${prevQYear}</strong>`;
+        }else if(draftMode==='range'){
+          const monthCount=(Number(hi.slice(0,4))-Number(lo.slice(0,4)))*12+Number(hi.slice(5))-Number(lo.slice(5))+1;
+          summaryBox.innerHTML=`Terpilih: <strong>${fName} ${lo.slice(0,4)}–${tName} ${hi.slice(0,4)}</strong> · <strong>${monthCount} bulan kalender</strong>`;
         }else{
-          summaryBox.innerHTML=`Terpilih: <strong>${fName} ${lo.slice(0,4)}</strong> · <strong>1 Bulan (MoM)</strong>`;
+          summaryBox.innerHTML=`Terpilih: <strong>${fName} ${lo.slice(0,4)}</strong> · <strong>1 Bulan (MoM)</strong>${pickStep?' · Klik bulan akhir untuk rentang, atau Terapkan untuk 1 bulan.':''}`;
         }
       }
     };
     trigger.addEventListener('click',()=>{
       draftFrom=reportFrom.slice(0,7);draftTo=reportTo.slice(0,7);
-      draftMode=dashboardTrialWindow==='quarter'?'quarter':'month';
+      draftMode=dashboardTrialWindow==='quarter'?'quarter':dashboardTrialWindow==='range'?'range':'month';
       if(draftMode==='month')draftFrom=draftTo;
+      pickStep=0;
       draftYear=Number(draftTo.slice(0,4))||2026;
       renderGrid();
       dlg.showModal();
@@ -1000,12 +1006,14 @@ function bindDashboard(){
       else if(pName==='q2'){draftFrom=`${draftYear}-04`;draftTo=`${draftYear}-06`;draftMode='quarter';}
       else if(pName==='q3'){draftFrom=`${draftYear}-07`;draftTo=`${draftYear}-09`;draftMode='quarter';}
       else if(pName==='q4'){draftFrom=`${draftYear}-10`;draftTo=`${draftYear}-12`;draftMode='quarter';}
+      pickStep=0;
       renderGrid();
     }));
     document.getElementById('trialPeriodApply')?.addEventListener('click',()=>{
       const [lo,hi]=draftFrom<=draftTo?[draftFrom,draftTo]:[draftTo,draftFrom];
       dlg.close();
       if(draftMode==='quarter')setDashboardTrialPeriod('quarter',hi);
+      else if(draftMode==='range')setDashboardTrialPeriod('range',hi,lo);
       else setDashboardTrialPeriod('month',lo);
       renderDashboardFilters('trialPeriodTrigger');
     });

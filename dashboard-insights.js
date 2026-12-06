@@ -1232,20 +1232,21 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
    <div class="canvas-pass-metrics">${metrics.map(metric=>metric.visual).join('')}</div>
   </section>`;
   const details = dimensions.flatMap((dimension,index)=>[true,false].map(passed=>{
-    const rows = passed ? passedRows : detailRows;
+    const rows = passedRows;
     const locationTotal = rows.reduce((sum,row)=>sum+row.metrics.total,0);
     const level = passed?'high':'low';
     const status = passed?'High':'Low';
+    const selectedCount = passed ? high[index] : total-high[index];
     const ranked = rows.map(({area,place,metrics,regions})=>({
      label:[area,place].filter(Boolean).join(' · ') || label,
-     count:passed ? metrics.high[index] : metrics.total-metrics.high[index],total:metrics.total,
+     highCount:metrics.high[index],total:metrics.total,
      filters:{segment,locationArea:area,locationRegions:regions.length?JSON.stringify(regions):''},
     })).sort((a,b)=>a.label.localeCompare(b.label,'id',{numeric:true}));
-    const maximum = Math.max(1,...ranked.map(r=>r.count));
     return `<section class="canvas-pass-donut-locations${passed?' is-passed':''}" id="ask-donut-locations-${segmentIndex}-${index}${passed?'-passed':''}" tabindex="-1" hidden>
-     <h4>${el(label)} · ${el(dimension)} · ${status}</h4>
      <div class="canvas-pass-loc-head">
-      <button type="button" class="canvas-link" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat nama CSR</button>
+      <div class="canvas-pass-loc-heading"><h4>${el(label)} · ${el(dimension)} · ${status}</h4>
+       <p><strong>${number.format(selectedCount)}</strong> dari ${number.format(total)} ${unit} (${number.format(100*selectedCount/total)}%)</p></div>
+      <button type="button" class="canvas-link canvas-pass-loc-all" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat semua nama</button>
       ${ranked.length>1?`<div class="canvas-pass-loc-sort" role="group" aria-label="Urutkan area">
        <span>Urutkan:</span>
        <button type="button" class="canvas-test-program-btn is-active" data-pass-loc-sort="area" aria-pressed="true">Area</button>
@@ -1254,11 +1255,24 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
       </div>`:''}
      </div>
      ${locationTotal && locationTotal<total?`<p>Rincian lokasi mencakup ${number.format(locationTotal)} dari ${number.format(total)} ${multiMonth?'penilaian':'CSR'}.</p>`:''}
-     ${ranked.length?`<ul>${ranked.map(({label:location,count,total,filters})=>`<li data-loc-label="${el(location)}" data-loc-count="${count}"><button type="button" class="canvas-link canvas-ask-location-names"
-      ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension} · ${location}`,filters)}>${el(location)}</button>
-      <button type="button" class="canvas-pass-location-bar-btn" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension} · ${location}`,filters)} aria-label="Lihat nama CSR ${el(location)}: ${number.format(count)} dari ${number.format(total)}"><span class="canvas-pass-location-bar" aria-hidden="true"><i style="width:${100*count/maximum}%"></i></span></button>
-      <strong>${number.format(count)} dari ${number.format(total)} (${number.format(100*count/total)}%)</strong>
-     </li>`).join('')}</ul>`:'<p>Rincian lokasi belum tersedia untuk channel ini.</p>'}
+     ${ranked.length?`<ul>${ranked.map(({label:location,highCount,total,filters})=>{
+      const lowCount = total-highCount;
+      const highShare = 100*highCount/total;
+      return `<li data-loc-label="${el(location)}" data-loc-count="${total}"><details class="canvas-pass-location-detail">
+       <summary class="canvas-pass-location-select" aria-label="${el(location)}: total ${number.format(total)} ${unit}, High ${number.format(highCount)}, Low ${number.format(lowCount)}. Buka rincian.">
+        <span class="canvas-pass-location-name">${el(location)}</span>
+        <span class="canvas-pass-location-bar" aria-hidden="true"><i style="width:${highShare}%"></i></span>
+        <span class="canvas-pass-location-value"><strong>${number.format(total)}</strong><small>Total ${unit}</small></span>
+        <span class="canvas-pass-location-action" aria-hidden="true">Rincian <span>⌄</span></span>
+       </summary>
+       <div class="canvas-pass-location-breakdown">
+        <button type="button" class="canvas-pass-location-level is-high" ${dashboardAskNamesAttributes(dimension,'high',`${label} · High ${dimension} · ${location}`,filters)}>
+         <span>High <small>≥80</small></span><strong>${number.format(highCount)}</strong><small>${number.format(highShare)}% dari ${number.format(total)} · Lihat nama →</small></button>
+        <button type="button" class="canvas-pass-location-level is-low" ${dashboardAskNamesAttributes(dimension,'low',`${label} · Low ${dimension} · ${location}`,filters)}>
+         <span>Low <small>&lt;80</small></span><strong>${number.format(lowCount)}</strong><small>${number.format(100-highShare)}% dari ${number.format(total)} · Lihat nama →</small></button>
+       </div>
+      </details></li>`;
+     }).join('')}</ul>`:'<p>Rincian lokasi belum tersedia untuk channel ini.</p>'}
     </section>`;
    })).join('');
   return {card,details,metrics};
@@ -1293,7 +1307,7 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
  </article>`;
 }
 
-function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth,comparisonPeriod}) {
+function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth,comparisonPeriod,monthly=[]}) {
  const groups = new Map();
  for (const [key,metrics] of rows) {
   if (!metrics.total) continue;
@@ -1339,6 +1353,36 @@ function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPer
    }).join('')}
   </figure>`;
  };
+ const totalChart = ({key,metrics})=>{
+  const prior = previous?.get(key);
+  return `<figure class="canvas-ask-pass-chart canvas-ask-pass-total-chart">
+   <figcaption><strong>Total cakupan</strong><small>${count(metrics.total)} ${multiMonth?'penilaian CSR':'CSR dinilai'}</small></figcaption>
+   ${monthly.length>2?'<p class="canvas-ask-pass-scroll-hint">Geser tiap grafik ke samping untuk melihat bulan lainnya.</p>':''}
+   <div class="canvas-ask-pass-vertical-grid">${dimensions.map((dimension,index)=>{
+    const currentRate = rate(metrics.high[index],metrics.total);
+    const comparison = !multiMonth && prior?.total
+     ? dashboardAskOverviewDelta(currentRate,rate(prior.high[index],prior.total),'pp') : '';
+    return `<section class="canvas-ask-pass-vertical-dimension" aria-label="${el(dimension)} per bulan">
+     <h5>${el(dimension)} ${comparison}</h5>
+     <p>High ${number.format(currentRate)}% · ${count(metrics.high[index])} dari ${count(metrics.total)} ${multiMonth?'penilaian':'CSR'}</p>
+     <div class="canvas-ask-pass-vertical-scroll"><div class="canvas-ask-pass-vertical-bars">
+      ${monthly.map(({key:month,locations})=>{
+       const value = locations?.get(key);
+       if (!value?.total) return `<div class="canvas-ask-pass-vertical-item is-empty"><span class="canvas-ask-pass-vertical-stack">—</span><small>${el(monthName(month))}</small><span class="canvas-ask-pass-vertical-no-data">Belum ada data</span></div>`;
+       const highRate = rate(value.high[index],value.total);
+       const lowRate = 100-highRate;
+       const highCount = value.high[index], lowCount = value.total-highCount;
+       return `<details class="canvas-ask-pass-vertical-item"><summary aria-label="${el(dimension)} ${el(monthName(month))}: High ${number.format(highRate)}%, ${count(highCount)} dari ${count(value.total)} ${multiMonth?'penilaian':'CSR'}; Low ${number.format(lowRate)}%, ${count(lowCount)}. Lihat angka.">
+        <span class="canvas-ask-pass-vertical-stack" aria-hidden="true"><i style="height:${lowRate}%"></i><b style="height:${highRate}%"></b></span>
+        <small>${el(monthName(month))}</small><span class="canvas-ask-pass-vertical-rates"><span>High <strong>${number.format(highRate)}%</strong></span><span>Low <strong>${number.format(lowRate)}%</strong></span></span></summary>
+        <div class="canvas-ask-pass-vertical-info">High ${count(highCount)} · Low ${count(lowCount)}<br>Total ${count(value.total)} ${multiMonth?'penilaian':'CSR'}</div>
+       </details>`;
+      }).join('')}
+     </div></div>
+    </section>`;
+   }).join('')}</div>
+  </figure>`;
+ };
  if (!groups.size) return '';
  const channelOrder = Object.keys(LOCAL_ASK_CHANNELS);
  const groupRows = [...groups.values()].sort((a,b)=>channelOrder.indexOf(a.channel)-channelOrder.indexOf(b.channel) || sort(a,b));
@@ -1348,12 +1392,19 @@ function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPer
    <p>${el(scope)} · ${el(comparisonLabel || period)} · Persentase High (skor ≥80) per dimensi${comparisonLabel?' · pp = poin persentase':''}</p>
    ${multiMonth?'<p>Total penilaian dijumlahkan dari bulan-bulan yang tersedia. Satu CSR bisa tercatat di beberapa bulan.</p>':''}
    <div class="canvas-pass-legend"><span>High</span><span>Low</span></div>
-   ${groupRows.map(({key,channel,label,metrics,places})=>`<details class="canvas-ask-pass-group" data-ask-pass-group="${el(label)}" data-channel="${el(channel)}"${(dashboardAskPassDisclosures.get(label) ?? groupRows.length===1)?' open':''}>
-    <summary><strong>${dashboardAskChannelIcon(channel)}${el(label)}</strong><span>${metrics?`${count(metrics.total)} ${multiMonth?'penilaian':'CSR dinilai'}`:''}</span></summary>
-    <div class="canvas-ask-pass-charts">
-     ${metrics?locationChart({key,label:'Total cakupan',metrics}):''}${places.sort(sort).map(locationChart).join('')}
+   ${groupRows.map(({key,channel,label,metrics,places})=>{
+    const totalMetrics = metrics || dashboardAskTotals(places.map(place=>place.metrics));
+    return `<details class="canvas-ask-pass-group" data-ask-pass-group="${el(label)}" data-channel="${el(channel)}"${(dashboardAskPassDisclosures.get(label) ?? groupRows.length===1)?' open':''}>
+    <summary><strong>${dashboardAskChannelIcon(channel)}${el(label)}</strong><span>${totalMetrics.total?`${count(totalMetrics.total)} ${multiMonth?'penilaian':'CSR dinilai'}`:''}</span></summary>
+    <div class="canvas-ask-pass-overview">
+     ${metrics?`<div class="canvas-ask-pass-total">${totalChart({key,metrics})}</div>`:''}
+     ${places.length?`<section class="canvas-ask-pass-regions" aria-label="Breakdown per ${channel==='GraPARI'?'region':'lokasi'}">
+      <h4>Breakdown per ${channel==='GraPARI'?'region':'lokasi'}</h4>
+      <div class="canvas-ask-pass-charts">${places.sort(sort).map(locationChart).join('')}</div>
+     </section>`:''}
     </div>
-   </details>`).join('')}
+   </details>`;
+   }).join('')}
   </div>
  </details>`;
 }
@@ -2051,6 +2102,8 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   })}
   ${dashboardAskPassDetails(workbook.passLocations,previousAsk?.passLocations,{
    dimensions,scope:locationLabel,period:askPeriod,priorPeriod:priorLabel,multiMonth:noComparison,currentMonth:quarter?currentQuarterLabel:reportMonth,priorMonth:quarter?previousQuarterLabel:priorMonth.slice(0,7),comparisonPeriod,
+   monthly:[...(!multiMonth && previousAsk?.passLocations?[{key:priorMonth.slice(0,7),locations:previousAsk.passLocations}]:[]),
+    ...(trialMonths.length?trialMonths.map(({key,data})=>({key,locations:data?.passLocations})):[{key:reportMonth,locations:lastAsk?.passLocations || workbook.passLocations}])],
   })}`;
   const {report:askReport,executive:executiveSummaryPanel} = dashboardAskReport({
    scope:locationLabel,
