@@ -61,16 +61,18 @@ export function localAskDrilldown(data, query) {
   const quadrant = query.get('quadrant');
   const dimension = dimensions.indexOf(query.get('dimension'));
   const level = query.get('level');
+  const band = query.get('band');
   const segment = query.get('segment');
   const sort = query.get('sort') ?? 'name-asc';
   const offsetValue = query.get('offset') ?? '0';
   const offset = Number(offsetValue);
   const exportAll = view === 'roster' && query.get('export') === 'all';
   if (!isDay(from) || !isDay(to) || from > to || (channel && !channels.has(channel)) ||
-      !['ranking', 'quadrant', 'dimension', 'roster', 'tryout'].includes(view) ||
+      !['ranking', 'quadrant', 'dimension', 'roster', 'tryout', 'talent'].includes(view) ||
       (view !== 'ranking' && (!/^\d+$/.test(offsetValue) || !Number.isSafeInteger(offset) || !nameOrders.has(sort))) ||
       (view === 'quadrant' && !isQuadrant(quadrant)) ||
-      (view === 'dimension' && (dimension<0 || !['high','low'].includes(level) || (segment && !segments.has(segment))))) return null;
+      (view === 'dimension' && (dimension<0 || !['high','low'].includes(level) || (segment && !segments.has(segment)))) ||
+      (view === 'talent' && !['excellent','good','core','growth','unclassified'].includes(band))) return null;
   let locationRegions = [];
   if (view==='dimension' && query.has('locationRegions')) {
     try { locationRegions = JSON.parse(query.get('locationRegions')); } catch { return null; }
@@ -95,13 +97,14 @@ export function localAskDrilldown(data, query) {
     ? selectedMonths.flatMap(month=>Object.entries(data.placements[month]).map(([id,placement])=>({id,placement,month})))
     : latestPlacements(data.placements, selectedMonths)).flatMap(({
     id,month,
-    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, , tryoutMap],
+    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, , sourceFinal],
   }) => {
     if ((channel && channel !== rowChannel) || !reportArea.matches({channel:rowChannel,area:rowArea}) ||
         (area && area !== normalize(rowArea)) ||
         (region && region !== normalize(rowRegion)) || (geoRegions.size && !geoRegions.has(normalize(rowRegion))) ||
         (unitId ? unitId !== String(rowUnitId ?? '').trim() : unit && unit !== normalize(rowUnit)) ||
-        (view === 'quadrant' && label !== quadrant) || (view!=='ranking' && nameQuery && !normalize(name).includes(nameQuery) && !normalize(id).includes(nameQuery))) return [];
+        (view === 'quadrant' && label !== quadrant) || (view === 'talent' && talent !== band) ||
+        (view!=='ranking' && nameQuery && !normalize(name).includes(nameQuery) && !normalize(id).includes(nameQuery))) return [];
     if (view === 'tryout') {
       const reqSession = query.get('session') || 'ALL';
       const reqBand = query.get('band') || '';
@@ -130,8 +133,10 @@ export function localAskDrilldown(data, query) {
     const [attitude, skill, knowledge] = scores;
     // Preserve tied scores despite floating-point differences in the weighted sum.
     const score = Number(((attitude * 4 + skill * 3 + knowledge * 3) / 10).toFixed(12));
-    const row = {name:String(name ?? '').trim() || '—', score, channel:rowChannel, area:rowArea, areaSite:rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}), region:rowRegion, unit:rowUnit};
+    const row = {name:String(name ?? '').trim() || '—', score:view==='talent' && typeof sourceFinal==='number' && Number.isFinite(sourceFinal) ? sourceFinal : score,
+      channel:rowChannel, area:rowArea, areaSite:rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}), region:rowRegion, unit:rowUnit};
     if (view==='dimension') return [{...row,id,month,dimensionScore:scores[dimension]}];
+    if (view==='talent') return [{...row,id,month}];
     return [{...row,id,...(['ranking','roster'].includes(view)?{attitude,skill,knowledge}:{})}];
   });
   const rows = rowsForMonths(months);

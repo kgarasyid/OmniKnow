@@ -4,7 +4,8 @@ const TABLES = {
   training_online: { pk: 'id', searchCols: ['nik_siad', 'nama', 'area', 'fungsi_kerja'] },
   training_offline: { pk: 'id', searchCols: ['nik_siad', 'nama', 'unit_grapari', 'regional', 'area'] },
   bad_tickets_grapari: { pk: 'id', searchCols: ['ticket_id', 'siad_creator', 'unit_name_creator', 'kategori_bad_tiket'] },
-  bad_tickets_non_grapari: { pk: 'id', searchCols: ['ticket_id', 'siad_creator', 'unit_name_creator', 'kategori_bad_tiket'] }
+  bad_tickets_non_grapari: { pk: 'id', searchCols: ['ticket_id', 'siad_creator', 'unit_name_creator', 'kategori_bad_tiket'] },
+  bad_tickets_mobile: { pk: 'id', searchCols: ['case_id', 'creator', 'unit_name', 'bad_ticket', 'area'] }
 };
 
 const BASE_HEADERS = {
