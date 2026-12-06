@@ -279,21 +279,41 @@ $('uploadBtn').addEventListener('click', async () => {
 
   $('uploadBtn').disabled = true;
   $('progressWrap').classList.remove('hidden');
-  const CHUNK = 500;
-  const totalBatches = Math.ceil(parsedUploadRows.length / CHUNK);
+  const MAX_ROWS = 250;
+  const MAX_BYTES = 2 * 1024 * 1024;
+  const basePeriods = mode === 'replace_period' ? [...new Set(parsedUploadRows.map(r => r.periode_date).filter(Boolean))] : [];
+  const batches = [];
+  let cur = [];
+  let curBytes = 0;
+  for (const row of parsedUploadRows) {
+    const rowBytes = JSON.stringify(row).length + 2;
+    if (cur.length >= MAX_ROWS || (cur.length > 0 && curBytes + rowBytes > MAX_BYTES)) {
+      batches.push(cur);
+      cur = [];
+      curBytes = 0;
+    }
+    cur.push(row);
+    curBytes += rowBytes;
+  }
+  if (cur.length) batches.push(cur);
+
+  let sent = 0;
   try {
-    for (let i = 0; i < totalBatches; i++) {
-      const chunk = parsedUploadRows.slice(i * CHUNK, (i + 1) * CHUNK);
+    for (let i = 0; i < batches.length; i++) {
+      const chunk = batches[i];
       const res = await fetch('/api/cms/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-OmniKnow-CMS': '1' },
-        body: JSON.stringify({ table: activeTable, mode, batchIndex: i, rows: chunk, periods: i === 0 && mode === 'replace_period' ? [...new Set(parsedUploadRows.map(r => r.periode_date).filter(Boolean))] : [] })
+        body: JSON.stringify({ table: activeTable, mode, batchIndex: i, rows: chunk, periods: i === 0 ? basePeriods : [] })
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `Batch ${i + 1} gagal`);
-      const pct = Math.round(((i + 1) / totalBatches) * 100);
+      const rawText = await res.text();
+      let data = {};
+      try { data = JSON.parse(rawText); } catch { data = { error: rawText || `HTTP ${res.status}` }; }
+      if (!res.ok) throw new Error(data.error || `Batch ${i + 1} gagal (HTTP ${res.status})`);
+      sent += chunk.length;
+      const pct = Math.round((sent / parsedUploadRows.length) * 100);
       $('progressFill').style.width = `${pct}%`;
-      $('progressText').textContent = `${pct}% (${Math.min((i + 1) * CHUNK, parsedUploadRows.length).toLocaleString('id-ID')} / ${parsedUploadRows.length.toLocaleString('id-ID')})`;
+      $('progressText').textContent = `${pct}% (${sent.toLocaleString('id-ID')} / ${parsedUploadRows.length.toLocaleString('id-ID')})`;
     }
     alert(`Berhasil mengunggah ${parsedUploadRows.length.toLocaleString('id-ID')} baris ke ${activeTable}.`);
     await loadStatus();
