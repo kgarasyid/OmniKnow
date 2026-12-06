@@ -3,7 +3,8 @@ const TABLE_META = {
   training_online: { label: 'Training Online', pk: 'id', defaultMode: 'replace', desc: 'Peserta training metode Online (PK: id). Gunakan Replace All untuk update file bulanan.' },
   training_offline: { label: 'Training Offline', pk: 'id', defaultMode: 'replace', desc: 'Peserta training metode Offline (PK: id). Gunakan Replace All untuk update file bulanan.' },
   bad_tickets_grapari: { label: 'Bad Ticket GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Raw All Grapari (PK: id). Gunakan Replace All untuk update file bulanan.' },
-  bad_tickets_non_grapari: { label: 'Bad Ticket Non-GraPARI', pk: 'id', defaultMode: 'replace', desc: 'All CTP non-GraPARI (PK: id). Gunakan Replace All untuk update file bulanan.' }
+  bad_tickets_non_grapari: { label: 'Bad Ticket Non-GraPARI', pk: 'id', defaultMode: 'replace', desc: 'All CTP non-GraPARI (PK: id). Gunakan Replace All untuk update file bulanan.' },
+  bad_tickets_mobile: { label: 'Bad Ticket Mobile', pk: 'id', defaultMode: 'replace', desc: 'Data Bad Ticket Mobile 2026 (PK: id). Gunakan Replace All untuk update file bulanan.' }
 };
 
 const NUMERIC_COLS = new Set(['to_1', 'to_2', 'to_3', 'ifest', 'to_ifest', 'tapping_attitude', 'tapping_skill', 'tapping_knowledge', 'tnps_people', 'attitude', 'skill', 'knowledge', 'skor_akhir']);
