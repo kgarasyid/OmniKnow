@@ -288,7 +288,7 @@ function inferMaterial(title, file) {
   return String(title || 'Training').trim();
 }
 
-function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning) {
+function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning) {
   const training = [];
   const hardSkill = [];
   const agentFirstTrainingDate = new Map();
@@ -344,6 +344,34 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
   const btMap = new Map();
   const btAgentMap = new Map();
 
+  const recordBadTicket = ({ month, channel, area, region, unit, site, category, symptom, service, agent, createMonth }) => {
+    if (!month) return;
+    const btKey = `${month}|${channel}|${area}|${region}|${unit}|${site}|${category}|${symptom}|${service}`;
+    let btEntry = btMap.get(btKey);
+    if (!btEntry) {
+      btEntry = { month, channel, area, region, unit, site, category, symptom, service, count: 0 };
+      btMap.set(btKey, btEntry);
+    }
+    btEntry.count += 1;
+
+    if (agent) {
+      const info = roster.get(agent);
+      const trainDate = agentFirstTrainingDate.get(agent);
+      const matched = Boolean(trainDate);
+      const after = matched && createMonth ? createMonth > trainDate.slice(0, 7) : false;
+      const agKey = `${month}|${channel}|${area}|${region}|${unit}|${site}|${agent}|${service}|${after}`;
+      let agEntry = btAgentMap.get(agKey);
+      if (!agEntry) {
+        agEntry = {
+          month, channel, area, region, unit, site,
+          agent, name: info?.name || '', matched, after, service, count: 0
+        };
+        btAgentMap.set(agKey, agEntry);
+      }
+      agEntry.count += 1;
+    }
+  };
+
   for (const [rows, isGrapari] of [[btGrapari, true], [btNonGrapari, false]]) {
     for (const r of rows) {
       const month = parsePeriodeInput(r.periode_input);
@@ -359,32 +387,30 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
       const symptom = String(r.kip_symptomp || '').trim();
       const src = String(r.source_bad_ticket || '').toLowerCase();
       const service = src.includes('mobile') ? 'Mobile' : 'Fixed';
-
-      const btKey = `${month}|${channel}|${area}|${region}|${unit}|${category}|${symptom}|${service}`;
-      let btEntry = btMap.get(btKey);
-      if (!btEntry) {
-        btEntry = { month, channel, area, region, unit, site: '', category, symptom, service, count: 0 };
-        btMap.set(btKey, btEntry);
-      }
-      btEntry.count += 1;
-
-      if (agent) {
-        const trainDate = agentFirstTrainingDate.get(agent);
-        const matched = Boolean(trainDate);
-        const createMonth = String(r.create_date || '').slice(0, 7);
-        const after = matched && createMonth ? createMonth > trainDate.slice(0, 7) : false;
-        const agKey = `${month}|${channel}|${area}|${region}|${unit}|${agent}|${service}|${after}`;
-        let agEntry = btAgentMap.get(agKey);
-        if (!agEntry) {
-          agEntry = {
-            month, channel, area, region, unit, site: '',
-            agent, name: info?.name || '', matched, after, service, count: 0
-          };
-          btAgentMap.set(agKey, agEntry);
-        }
-        agEntry.count += 1;
-      }
+      recordBadTicket({
+        month, channel, area, region, unit, site: '', category, symptom, service,
+        agent, createMonth: String(r.create_date || '').slice(0, 7)
+      });
     }
+  }
+
+  for (const r of btMobile || []) {
+    const month = String(r.bulan || '').trim().slice(0, 7);
+    if (!month) continue;
+    const agent = String(r.creator || '').trim();
+    const info = roster.get(agent);
+    const channel = String(r.ctp || '').trim() || 'GraPARI';
+    const area = channel === 'GraPARI' ? (String(r.area || '').trim() || info?.area || '') : '';
+    const region = String(r.regional || '').trim() || info?.region || '';
+    const unit = String(r.unit_name || '').trim() || info?.unit || '';
+    const site = String(r.site || '').trim();
+    const category = String(r.bad_ticket || '').trim() || 'Lainnya';
+    const symptom = String(r.case_type_3 || '').trim();
+    const createMonth = String(r.created_date || r.tgl_tiket || '').trim().slice(0, 7);
+    recordBadTicket({
+      month, channel, area, region, unit, site, category, symptom, service: 'Mobile',
+      agent, createMonth
+    });
   }
 
   return {
@@ -403,6 +429,7 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
+  const btMobileSelect = 'case_type_3,tgl_tiket,created_date,bad_ticket,creator,unit_name,regional,ctp,bulan,site,area';
 
   const loadAsk = () => {
     if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
@@ -430,9 +457,10 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
         fetchAllRows(cfg, 'training_online', trSelect, fetcher),
         fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
         fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher)
-      ]).then(([{ roster }, trOnline, trOffline, btGrapari, btNonGrapari]) => {
-        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, roster, fallbackLearning);
+        fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
+        fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
+      ]).then(([{ roster }, trOnline, trOffline, btGrapari, btNonGrapari, btMobile]) => {
+        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
         CACHE.learningTs = Date.now();
         return CACHE.learning;
       }).finally(() => { CACHE.learningPending = null; });
