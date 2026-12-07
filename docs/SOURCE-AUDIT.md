@@ -1,5 +1,7 @@
 # OmniKnow Rev-X source audit
 
+> Historical audit of the frozen Rev X recovery. Its statements about no backend, login or shared database describe that baseline, not the current checkout. See [DEVELOPER-HANDOFF.md](DEVELOPER-HANDOFF.md) for the current architecture.
+
 ## Scope
 
 This audit examines the recovered `index.html` without changing its application code. The page title is **OmniKnow — Training Intelligence** and its visible revision marker is **Build 2026-10-26 Rev-X**. Recovery, packaging, and any Git repository do not themselves transfer access to a Vercel account or project. Deployment provenance and connection status are documented separately.

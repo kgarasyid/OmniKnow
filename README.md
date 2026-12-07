@@ -1,22 +1,34 @@
-Production uses the latest dashboard layout and server-side reporting snapshots. The existing Vercel Git deployment needs the generated `deployment-data/` snapshots in the repository to build from `main`; raw workbooks and `private-data/` remain outside Git. Generate updated snapshots with `node scripts/prepare-deployment-data.mjs` in a checkout that has the authorized local sources, review them, and commit only the generated snapshots. Production builds without snapshots fail to avoid replacing live reports with empty/demo data. These snapshots include individual reporting records and are publicly downloadable while this repository is public, as explicitly authorized for this release.
+# OmniKnow — current checkout
 
-Local development runs on loopback with fictional demo data. Deployment currently opens directly without Microsoft login; restricted Microsoft access can be re-enabled using `AUTH_MODE=microsoft`. See [AUTH-SETUP.md](docs/AUTH-SETUP.md).
+This is the active Git checkout, not the original Rev X ZIP. The local `origin` points to `kgarasyid/OmniKnow`; check the current branch and changes with `git status` before working. [DEVELOPER-HANDOFF.md](docs/DEVELOPER-HANDOFF.md) is the short guide for this checkout. The frozen Rev X source and audit remain in `reference/` and [SOURCE-AUDIT.md](docs/SOURCE-AUDIT.md).
 
-# OmniKnow — complete editable developer package
+Use Node.js 24.x. Run `npm ci --ignore-scripts`, `npm run dev`, then open <http://127.0.0.1:5173>. After edits, run `npm run build` and `npm run check`. The build copies `index.html` without transformation and copies the other browser assets to `dist/`; Vercel serves them through `api/gateway.js`. Do not edit `dist/`.
 
-**Current handoff:** Start with [DEVELOPER-HANDOFF.md](docs/DEVELOPER-HANDOFF.md). This package includes the latest Executive Summary, dated reporting, MoM comparisons, detailed VoC, all application source, tests and build scripts. `SOURCE-MANIFEST.json` in the ZIP identifies the source revision and file checksums.
+Dashboard report APIs use generated `deployment-data/` snapshots by default. Local development can read ignored workbooks and other files in `private-data/`; `scripts/prepare-deployment-data.mjs` generates deployment snapshots from those authorized sources. A production build requires the ASK, Learning and GraPARI snapshots. The snapshots include individual reporting records; the release documentation says copies committed to the public repository are downloadable. Review their access before treating app login as data protection. See [ASK-DASHBOARD.md](docs/ASK-DASHBOARD.md) and [AUTH-SETUP.md](docs/AUTH-SETUP.md).
+
+The CMS uses server-side Supabase access. Dashboard ASK can instead use Supabase when `SUPABASE_ASK_REPORTS_ENABLED=true`; `SUPABASE_REPORTS_ENABLED=true` enables Supabase for ASK and Learning/Hard Skill. These flags do not follow from CMS setup. Some legacy edits and survey settings remain in browser `localStorage`. The gateway supports Microsoft or Supabase sign-in through `AUTH_MODE`; the actual mode of a deployment depends on its environment settings and must be checked there.
+
+For the last *documented* production release and its verified commit, see [DASHBOARD-RELEASE.md](docs/DASHBOARD-RELEASE.md). That record does not establish the state of later deployments. This checkout and its documentation do not authorize a production redeploy.
+
+## Historical recovery and package notes
+
+The material below records the Rev X recovery and earlier source-package handoff. It is retained for provenance; use the current checkout instructions above for ongoing work.
+
+### OmniKnow — editable developer package at handoff
+
+**Package handoff at the time:** This package included the Executive Summary, dated reporting, MoM comparisons, detailed VoC, application source, tests and build scripts. `SOURCE-MANIFEST.json` in the ZIP identified that package's source revision and file checksums.
 
 Extract the ZIP and open its `omniknow` folder in your editor. With Node.js 24.x installed, run `npm ci --ignore-scripts` and `npm run dev`, then open http://127.0.0.1:5173. Save code changes and refresh the browser. Run `npm run build` for deployable output. No browser data, account credentials or Git metadata are included.
 
 **Archive versus access:** The ZIP grants editable source files only. It does not grant GitHub or Vercel account permissions. Initialize your own Git repository or connect an authorized developer account separately. This current package contains no Rev X Git bundle; references to that older ZIP/bundle in the historical recovery notes below do not apply to this package.
 
-## Historical recovery and setup notes
+### Historical recovery and setup notes
 
 This project extends the recovered Rev X application with a shared redesign across all seven pages and synchronized pre/post score-distribution charts. The original recovery remains unchanged under reference/. See docs/REDESIGN.md for data rules and checks.
 
 **Access status:** Codex can edit this local Git project and Vercel team access has been verified. No GitHub repository or Vercel Git connection has been created. The old Rev X ZIP is an archive of the recovery, not this redesign or an account permission grant.
 
-## Start locally
+### Start locally (package handoff)
 
 For a Weekly Tryout results preview with fictional records, run `npm run dev -- --training-results-demo` and open `http://127.0.0.1:5173/training-results.html`. The page explicitly labels these as fictional local results. Without that flag, the local endpoint uses the configured server-side `TRAINING_FEED_API_KEY`; missing credentials or an unavailable feed return 503. Production never enables the local fixture flag. Run `npm run test:training-results` to check the gateway route and feed boundary.
 
@@ -56,7 +68,7 @@ node scripts/serve.mjs --dist
 
 Run each server in its own terminal. No package installation is required for the direct Node commands.
 
-## Open/import into Codex
+### Open/import into Codex (Rev X ZIP)
 
 1. Extract `omniknow-rev-x-codex.zip` to a permanent folder, for example `C:\Users\Kgs Abdul Rasyid\Documents\Codex\omniknow`. Use the extracted `omniknow` folder containing this README and `package.json`, not the ZIP file or its parent directory. Do not put working files in the synced ChatGPT project's `sources/` folder.
 2. Add that folder as a **local project** in the desktop app. For an existing local project, open its menu → **Edit project** → **Add folder**, then make this folder primary. The primary folder supplies Git context and `AGENTS.md` to new chats. These controls are documented in [OpenAI's Projects and chats guide](https://learn.chatgpt.com/docs/projects#use-local-projects-for-folders-and-codebases).
@@ -66,7 +78,7 @@ Run each server in its own terminal. No package installation is required for the
 
 Opening a folder makes its source editable locally. Uploading an archive to a ChatGPT project's Sources does not create a writable local project or a remote repository. Publishing to GitHub and granting its integration access are separate steps.
 
-## Files and edit points
+### Files and edit points (Rev X)
 
 ```text
 index.html                    Editable application: HTML, CSS, JavaScript, synthetic data
@@ -87,7 +99,7 @@ dist/index.html               Generated deployment output; ignored by Git
 
 The original application stays in one HTML file to preserve script order, event handlers, selectors, and behavior. A later extraction into separate CSS/JavaScript modules should be a separately reviewed change. The build copies the file directly; it does not bundle, minify, or rewrite anything.
 
-## Verify fidelity
+### Verify fidelity (Rev X)
 
 ```powershell
 npm run build
@@ -106,13 +118,13 @@ At recovery, the source and build were **161,415 bytes**, with SHA-256:
 
 This proves equality to the public response captured at recovery, not recovery of private server files or historical source-control commits. The Vercel connector reported production deployment `dpl_A2TVJtZFgcZU1SmTa7r7EczYyr5p`; its source-tree API remained forbidden, so the association relies on the connector's project summary plus the public page's Rev-X marker. The raw response is sufficient to run this self-contained client application.
 
-## Data and existing behavior
+### Data and existing behavior (Rev X)
 
 The application is a synthetic training-intelligence prototype with 48 seeded agents. It has no backend, shared database, real login, or environment-variable requirements. Edits and imports use browser `localStorage` under `omniknow-proto-v1`. Production, localhost, and preview origins have separate data. This recovery includes shipped sample data, not your browser's saved edits or uploaded records.
 
 The browser creates CSV, Excel-compatible XML (`.xls`), PDF, and meeting-note downloads. Existing text and calculation inconsistencies are preserved and documented in [the source audit](docs/SOURCE-AUDIT.md); source fidelity does not mean every pre-existing feature is defect-free.
 
-## GitHub and Vercel
+### GitHub and Vercel (historical setup)
 
 Follow [REMOTE-SETUP.md](docs/REMOTE-SETUP.md) to publish a private repository and connect it to **the existing** Vercel project `omniknow`, team `kgarasyid-4449`. Do not create a replacement Vercel project. Verify the repository URL and deployed commit afterward. `vercel.json` records the build settings but does not authenticate or link the project.
 

@@ -29,40 +29,67 @@
     <section class="card upload-card">
       <div class="card-head">
         <div>
-          <h2 id="activeTableTitle">ask_employees</h2>
-          <p id="activeTableDesc" class="muted">Upload file .xlsx atau .csv untuk memperbarui data di Supabase.</p>
+          <span class="section-kicker">UPLOAD DATA</span>
+          <h2 id="activeTableTitle">ASK Employees</h2>
+          <p id="activeTableDesc" class="muted">Pilih file lengkap, periksa hasilnya, lalu konfirmasi perubahan.</p>
         </div>
         <div class="mode-wrap">
-          <label for="uploadMode">Mode Upload:</label>
+          <label for="uploadMode">Mode upload</label>
           <select id="uploadMode">
-            <option value="replace_period">Replace per Bulan (Anti Double-Insert)</option>
-            <option value="replace">Replace All (Timpa Semua)</option>
-            <option value="upsert">Upsert (Update/Insert by PK)</option>
-            <option value="append">Append (Tambah di Bawah)</option>
+            <option value="replace_period">Ganti bulan ASK</option>
+            <option value="replace">Ganti seluruh tabel</option>
+            <option value="append">Tambahkan baris</option>
           </select>
         </div>
       </div>
 
-      <div class="upload-row">
-        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" class="file-input">
+      <ol class="upload-steps" aria-label="Tahap upload">
+        <li class="is-active">1 <span>Pilih file</span></li>
+        <li>2 <span>Validasi</span></li>
+        <li>3 <span>Konfirmasi</span></li>
+        <li>4 <span>Selesai</span></li>
+      </ol>
+
+      <div class="upload-controls">
+        <div class="file-field">
+          <label for="fileInput">File Excel atau CSV</label>
+          <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" class="file-input">
+          <span id="selectedFileName" class="muted">Belum ada file dipilih</span>
+        </div>
         <div id="sheetPickerWrap" class="sheet-picker hidden">
-          <label for="sheetSelect">Sheet Excel:</label>
+          <label for="sheetSelect">Sheet Excel</label>
           <select id="sheetSelect"></select>
         </div>
-        <button id="uploadBtn" class="btn btn-primary" disabled>Upload ke Supabase</button>
       </div>
 
+      <div id="reviewWrap" class="review-grid hidden">
+        <section id="validationCard" class="review-panel" aria-labelledby="validationTitle">
+          <h3 id="validationTitle">Hasil validasi file</h3>
+          <p id="validationSummary" class="review-number"></p>
+          <ul id="validationList" class="validation-list"></ul>
+        </section>
+        <section id="previewWrap" class="review-panel preview-wrap" aria-labelledby="previewTitle">
+          <h3 id="previewTitle">Pratinjau data</h3>
+          <p id="previewMeta" class="muted"></p>
+          <div class="table-scroll"><table id="previewTable"></table></div>
+        </section>
+      </div>
+
+      <div id="impactWrap" class="impact-box hidden">
+        <div>
+          <strong id="impactTitle"></strong>
+          <p id="impactDetail" class="muted"></p>
+        </div>
+        <label class="confirm-check"><input id="confirmUpload" type="checkbox"> <span id="confirmLabel">Saya sudah memeriksa file dan dampak penggantian data.</span></label>
+        <button id="uploadBtn" type="button" class="btn btn-primary" disabled>Upload ke Supabase</button>
+      </div>
+
+      <p id="uploadNotice" class="upload-notice">Penggantian data saat ini berjalan per batch. Jika upload gagal, sebagian data dapat berubah. Simpan salinan file sumber sebelum mengunggah.</p>
       <div id="progressWrap" class="progress-wrap hidden">
         <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
         <span id="progressText" class="muted">0%</span>
       </div>
-
-      <div id="previewWrap" class="preview-wrap hidden">
-        <div class="preview-meta" id="previewMeta"></div>
-        <div class="table-scroll">
-          <table id="previewTable"></table>
-        </div>
-      </div>
+      <p id="uploadResult" class="upload-result hidden" role="status" aria-live="polite"></p>
     </section>
 
     <section class="card data-card">

@@ -224,7 +224,7 @@
   font-size: 13px;
   font-weight: 700;
   color: #f8fafc;
-  white-space: nowrap;
+  white-space: normal;
 }
 .workspace-theme .nav:hover:not(.active) { background: rgba(200, 0, 46, 0.22); color: #ffffff; }
 .workspace-theme .nav.active {
@@ -3440,8 +3440,11 @@ button.canvas-quadrant-select::after {
 .scroll-top-btn:hover{background:#c8002e;transform:translateY(-2px)}
 .scroll-top-btn[hidden]{display:none}
 .ask-four-month-table tbody tr:hover{background:#fff5f7}
-.ask-four-month-table tbody td:nth-last-child(2){color:#172b47;font-weight:750}
-.ask-four-month-table tbody td:last-child{color:#172b47;font-weight:750;text-align:center}
+.ask-four-month-table tbody .ask-summary-score,.ask-four-month-table tbody .ask-summary-rank{color:#172b47;font-weight:750;background:#fff4f6;text-align:center}
+.ask-four-month-table tbody tr:nth-child(even) .ask-summary-score,.ask-four-month-table tbody tr:nth-child(even) .ask-summary-rank{background:#ffeef2}
+.ask-four-month-table tbody td.ask-summary-score.is-low-score{color:#b91c1c;background:#fef2f2}
+.ask-table-hint{margin:0 0 9px;color:#475569;font-size:12px;line-height:1.45}
+.ask-four-month-table{scrollbar-color:#b7c3d3 #f1f5f9;scrollbar-gutter:stable}
 .ask-four-month-table .is-num{text-align:center;font-variant-numeric:tabular-nums}
 .ask-four-month .ak-pagination .btn{background:#fff;color:#172b47;border:1px solid #cbd5e1;font-weight:700}
 .ask-four-month .ak-pagination .btn:hover:not(:disabled){background:#c8002e;color:#fff;border-color:#c8002e}
@@ -3474,14 +3477,14 @@ button.canvas-quadrant-select::after {
 .ask-four-month-filters{display:grid;grid-template-columns:repeat(12,1fr);gap:10px 12px;align-items:end;padding:12px 14px}
 .ask-four-month-filters>label:nth-child(1){grid-column:span 3}
 .ask-four-month-filters>label:nth-child(2){grid-column:span 7}
-.ask-four-month-filters>#askFourMonthClear{grid-column:11/13;grid-row:1;height:34px;padding:6px 12px;font-size:12.5px;font-weight:600}
+.ask-four-month-filters>#askFourMonthClear{grid-column:11/13;grid-row:1;min-height:40px;padding:8px 12px;font-size:13px;font-weight:650}
 .ask-four-month-filters>label:nth-child(3),
 .ask-four-month-filters>label:nth-child(4),
 .ask-four-month-filters>label:nth-child(5),
 .ask-four-month-filters>label:nth-child(6){grid-column:span 3}
-.ask-four-month-filters label{gap:4px;font-size:11px;font-weight:600;color:#64748b}
-.ask-four-month-filters input,.ask-four-month-filters select{height:34px;padding:6px 10px;font-size:12.5px;font-weight:500}
-.ask-period-trigger{width:100%;height:34px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border:1px solid #cdd4df;border-radius:8px;background:#fff;color:#172b47;font-size:12.5px;font-weight:600;cursor:pointer;text-align:left}
+.ask-four-month-filters label{gap:6px;font-size:12px;font-weight:650;color:#526176}
+.ask-four-month-filters input,.ask-four-month-filters select{height:40px;padding:8px 11px;font-size:13.5px;font-weight:500}
+.ask-period-trigger{width:100%;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border:1px solid #cdd4df;border-radius:8px;background:#fff;color:#172b47;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left}
 .ask-period-trigger:hover,.ask-period-trigger:focus-visible{border-color:#c8002e;outline:2px solid #c8002e26;outline-offset:1px}
 @media(max-width:780px){
  .ask-four-month-filters{grid-template-columns:1fr}
@@ -3558,3 +3561,16 @@ button.canvas-quadrant-select::after {
 .hard-skill-voc-example-head strong{color:#172b47}
 .hard-skill-voc-example-list p{margin:0;font-size:12.5px;line-height:1.5;color:#1e293b}
 .hard-skill-voc-example-list small{display:block;margin-top:5px;font-size:11px;color:#64748b}
+
+@media(max-width:900px){
+ .shell.workspace-theme,.shell.workspace-theme.is-collapsed{grid-template-columns:minmax(0,1fr)}
+ .shell.workspace-theme .side,.shell.workspace-theme.workspace-wall .side{width:100%;height:auto;position:static;display:flex;flex-direction:column;gap:0;padding:10px 14px;border-right:0;border-bottom:3px solid #c8202e}
+ .shell.workspace-theme .side-brand,.shell.workspace-theme.workspace-wall .side-brand{width:100%;display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin:0;padding:0;border:0}
+ .shell.workspace-theme .side-toggle,.shell.workspace-theme.workspace-wall .side-toggle{display:grid;width:40px;height:40px}
+ .shell.workspace-theme .side .nav-group,.shell.workspace-theme .side .nav-sep,.shell.workspace-theme .side .sidefoot,.shell.workspace-theme .side>a.nav{display:none}
+ .shell.workspace-theme.is-mobile-open .side .nav-group{display:grid;width:100%;gap:4px;margin-top:12px}
+ .shell.workspace-theme.is-mobile-open .side .nav-sep{display:block;width:100%;margin:10px 0 0}
+ .shell.workspace-theme.is-mobile-open .side>a.nav{display:flex}
+ .shell.workspace-theme.is-mobile-open .side .nav{width:100%;min-height:44px;padding:10px 12px;justify-content:flex-start}
+ .shell.workspace-theme.is-mobile-open .side .nav-label{display:block}
+}
