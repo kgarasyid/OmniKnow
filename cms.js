@@ -1,10 +1,19 @@
 const TABLE_META = {
   ask_employees: { label: 'ASK Employees', pk: 'id', defaultMode: 'replace_period', desc: 'Master karyawan & skor ASK (PK: generated string UUID). Mode Replace per Bulan otomatis mencegah data ganda di bulan yang sama.' },
-  training_online: { label: 'Training Online', pk: 'id', defaultMode: 'replace', desc: 'Peserta training metode Online (PK: id). Gunakan Replace All untuk update file bulanan.' },
-  training_offline: { label: 'Training Offline', pk: 'id', defaultMode: 'replace', desc: 'Peserta training metode Offline (PK: id). Gunakan Replace All untuk update file bulanan.' },
-  bad_tickets_grapari: { label: 'Bad Ticket GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Raw All Grapari (PK: id). Gunakan Replace All untuk update file bulanan.' },
-  bad_tickets_non_grapari: { label: 'Bad Ticket Non-GraPARI', pk: 'id', defaultMode: 'replace', desc: 'All CTP non-GraPARI (PK: id). Gunakan Replace All untuk update file bulanan.' },
-  bad_tickets_mobile: { label: 'Bad Ticket Mobile', pk: 'id', defaultMode: 'replace', desc: 'Data Bad Ticket Mobile 2026 (PK: id). Gunakan Replace All untuk update file bulanan.' }
+  training_online: { label: 'Training Online', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
+  training_offline: { label: 'Training Offline', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
+  bad_tickets_grapari: { label: 'Bad Ticket GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
+  bad_tickets_non_grapari: { label: 'Bad Ticket Non-GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
+  bad_tickets_mobile: { label: 'Bad Ticket Mobile', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' }
+};
+
+const REQUIRED_UPLOAD_COLUMNS = {
+  ask_employees: ['periode_date', 'nik_siad'],
+  training_online: ['tanggal', 'nik_siad'],
+  training_offline: ['tanggal', 'nik_siad'],
+  bad_tickets_grapari: ['periode_input', 'kategori_bad_tiket'],
+  bad_tickets_non_grapari: ['periode_input', 'kategori_bad_tiket'],
+  bad_tickets_mobile: ['bulan', 'bad_ticket']
 };
 
 const NUMERIC_COLS = new Set(['to_1', 'to_2', 'to_3', 'ifest', 'to_ifest', 'tapping_attitude', 'tapping_skill', 'tapping_knowledge', 'tnps_people', 'attitude', 'skill', 'knowledge', 'skor_akhir']);
@@ -19,6 +28,7 @@ let currentRows = [];
 let parsedUploadRows = [];
 let currentWorkbook = null;
 let editingPkVal = null;
+let uploadInProgress = false;
 
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -128,6 +138,7 @@ function renderTabs(counts = {}) {
   for (const [key, meta] of Object.entries(TABLE_META)) {
     const btn = document.createElement('button');
     btn.className = `tab-btn${key === activeTable ? ' active' : ''}`;
+    btn.disabled = uploadInProgress;
     const info = counts[key];
     const countText = info && info.exists ? info.count.toLocaleString('id-ID') : '—';
     btn.innerHTML = `<span>${meta.label}</span><span class="tab-count">${countText}</span>`;
@@ -176,16 +187,23 @@ async function loadMonths() {
 }
 
 function switchTable(table) {
+  if (uploadInProgress) return;
   activeTable = table;
   currentPage = 1;
   parsedUploadRows = [];
   $('fileInput').value = '';
   $('sheetPickerWrap').classList.add('hidden');
-  $('previewWrap').classList.add('hidden');
+  $('reviewWrap').classList.add('hidden');
+  $('impactWrap').classList.add('hidden');
+  $('uploadResult').classList.add('hidden');
+  $('selectedFileName').textContent = 'Belum ada file dipilih';
+  $('confirmUpload').checked = false;
   $('uploadBtn').disabled = true;
-  $('activeTableTitle').textContent = table;
+  $('activeTableTitle').textContent = TABLE_META[table].label;
   $('activeTableDesc').textContent = TABLE_META[table].desc;
+  $('uploadMode').querySelector('[value="replace_period"]').disabled = table !== 'ask_employees';
   $('uploadMode').value = TABLE_META[table].defaultMode;
+  renderUploadSteps(1);
   loadStatus();
   loadMonths();
   loadRows();
@@ -230,14 +248,79 @@ function renderDataTable(rows, pk) {
   tableEl.querySelectorAll('[data-del]').forEach(btn => btn.onclick = () => deleteRow(rows[Number(btn.dataset.del)][pk]));
 }
 
+function validMonth(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? ''));
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === value;
+}
+
+function validateUpload(rows, table, mode) {
+  const errors = [];
+  if (!rows.length) errors.push('File tidak memiliki baris data.');
+  const columns = new Set(Object.keys(rows[0] || {}));
+  const missing = REQUIRED_UPLOAD_COLUMNS[table].filter(column => !columns.has(column));
+  if (missing.length) errors.push(`Kolom wajib tidak ada: ${missing.join(', ')}.`);
+  const periods = [...new Set(rows.map(row => String(row.periode_date || '').slice(0, 7)))];
+  if (mode === 'replace_period') {
+    if (table !== 'ask_employees') errors.push('Ganti per bulan hanya tersedia untuk ASK.');
+    if (rows.some(row => !validMonth(row.periode_date))) errors.push('Semua baris ASK harus memiliki periode_date yang valid (YYYY-MM-DD).');
+    if (periods.length !== 1) errors.push('Satu file ASK harus berisi tepat satu bulan.');
+  }
+  return { errors, periods };
+}
+
+function renderUploadSteps(active) {
+  document.querySelectorAll('.upload-steps li').forEach((step, index) => {
+    step.classList.toggle('is-active', index + 1 === active);
+    step.classList.toggle('is-done', index + 1 < active);
+  });
+}
+
+function renderUploadReview() {
+  if (!parsedUploadRows.length) {
+    $('reviewWrap').classList.add('hidden');
+    $('impactWrap').classList.add('hidden');
+    $('uploadBtn').disabled = true;
+    renderUploadSteps(1);
+    return;
+  }
+  const mode = $('uploadMode').value;
+  const { errors, periods } = validateUpload(parsedUploadRows, activeTable, mode);
+  const count = parsedUploadRows.length.toLocaleString('id-ID');
+  $('reviewWrap').classList.remove('hidden');
+  $('impactWrap').classList.remove('hidden');
+  $('validationCard').classList.toggle('has-errors', errors.length > 0);
+  $('validationSummary').textContent = errors.length ? `${errors.length} masalah perlu diperbaiki` : `${count} baris siap diunggah`;
+  $('validationList').innerHTML = errors.length
+    ? errors.map(error => `<li>${escapeHtml(error)}</li>`).join('')
+    : `<li>Kolom wajib ditemukan</li><li>${mode === 'replace_period' ? `Periode ${escapeHtml(periods[0])} pada semua baris` : 'File sudah dipratinjau; periksa apakah seluruh data yang diperlukan sudah tercakup'}</li>`;
+  if (mode === 'replace_period') {
+    $('impactTitle').textContent = periods.length === 1 ? `Mengganti ASK bulan ${periods[0]} saja` : 'Periksa periode ASK';
+    $('impactDetail').textContent = 'Bulan ASK lain tidak dipilih untuk diganti.';
+  } else if (mode === 'replace') {
+    $('impactTitle').textContent = `Mengganti seluruh tabel ${TABLE_META[activeTable].label}`;
+    $('impactDetail').textContent = 'Semua baris lama akan dihapus sebelum file lengkap ini diunggah.';
+  } else {
+    $('impactTitle').textContent = `Menambahkan ${count} baris ke ${TABLE_META[activeTable].label}`;
+    $('impactDetail').textContent = 'Baris lama tetap ada; data yang sama dapat menjadi duplikat.';
+  }
+  $('confirmLabel').textContent = mode === 'replace'
+    ? 'Saya memastikan file ini berisi seluruh data yang ingin disimpan.'
+    : 'Saya sudah memeriksa file, periode, dan dampak upload.';
+  $('uploadBtn').disabled = uploadInProgress || errors.length > 0 || !$('confirmUpload').checked;
+  renderUploadSteps(errors.length ? 2 : $('confirmUpload').checked ? 3 : 2);
+}
+
 function renderPreview(rows) {
-  $('previewMeta').textContent = `Siap upload: ${rows.length.toLocaleString('id-ID')} baris (menampilkan 5 baris pertama)`;
+  $('previewMeta').textContent = `${rows.length.toLocaleString('id-ID')} baris · menampilkan 5 baris pertama`;
   const cols = rows.length ? Object.keys(rows[0]).slice(0, 10) : [];
   const head = `<thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
   const body = rows.slice(0, 5).map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('');
   $('previewTable').innerHTML = head + `<tbody>${body}</tbody>`;
-  $('previewWrap').classList.remove('hidden');
-  $('uploadBtn').disabled = rows.length === 0;
+  $('confirmUpload').checked = false;
+  $('uploadResult').classList.add('hidden');
+  renderUploadReview();
 }
 
 function loadSheetFromWorkbook(sheetName) {
@@ -249,7 +332,13 @@ function loadSheetFromWorkbook(sheetName) {
 
 $('fileInput').addEventListener('change', async e => {
   const file = e.target.files[0];
-  if (!file) return;
+  if (!file) {
+    parsedUploadRows = [];
+    $('selectedFileName').textContent = 'Belum ada file dipilih';
+    renderUploadReview();
+    return;
+  }
+  $('selectedFileName').textContent = file.name;
   $('sheetPickerWrap').classList.add('hidden');
   if (file.name.toLowerCase().endsWith('.csv')) {
     const text = await file.text();
@@ -265,20 +354,38 @@ $('fileInput').addEventListener('change', async e => {
       if (currentWorkbook.SheetNames.length > 1) $('sheetPickerWrap').classList.remove('hidden');
       loadSheetFromWorkbook(currentWorkbook.SheetNames[0]);
     } catch (err) {
-      alert(err.message);
+      parsedUploadRows = [];
+      $('uploadResult').textContent = err.message;
+      $('uploadResult').className = 'upload-result is-error';
+      renderUploadReview();
     }
   }
 });
 
 $('sheetSelect').addEventListener('change', e => loadSheetFromWorkbook(e.target.value));
+$('uploadMode').addEventListener('change', () => {
+  $('confirmUpload').checked = false;
+  renderUploadReview();
+});
+$('confirmUpload').addEventListener('change', renderUploadReview);
 
 $('uploadBtn').addEventListener('click', async () => {
-  if (!parsedUploadRows.length) return;
+  if (!parsedUploadRows.length || !$('confirmUpload').checked || uploadInProgress) return;
   const mode = $('uploadMode').value;
-  if (mode === 'replace' && !confirm(`Timpa seluruh isi tabel ${activeTable} dengan ${parsedUploadRows.length.toLocaleString('id-ID')} baris baru?`)) return;
+  const table = activeTable;
+  if (validateUpload(parsedUploadRows, table, mode).errors.length) return;
 
+  uploadInProgress = true;
   $('uploadBtn').disabled = true;
+  $('fileInput').disabled = true;
+  $('uploadMode').disabled = true;
+  $('sheetSelect').disabled = true;
+  $('confirmUpload').disabled = true;
+  document.querySelectorAll('.tab-btn').forEach(button => { button.disabled = true; });
+  $('uploadResult').classList.add('hidden');
   $('progressWrap').classList.remove('hidden');
+  $('progressFill').style.width = '0%';
+  $('progressText').textContent = 'Mengunggah 0%';
   const MAX_ROWS = 250;
   const MAX_BYTES = 2 * 1024 * 1024;
   const basePeriods = mode === 'replace_period' ? [...new Set(parsedUploadRows.map(r => r.periode_date).filter(Boolean))] : [];
@@ -304,7 +411,7 @@ $('uploadBtn').addEventListener('click', async () => {
       const res = await fetch('/api/cms/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-OmniKnow-CMS': '1' },
-        body: JSON.stringify({ table: activeTable, mode, batchIndex: i, rows: chunk, periods: i === 0 ? basePeriods : [] })
+        body: JSON.stringify({ table, mode, batchIndex: i, rows: chunk, periods: i === 0 ? basePeriods : [] })
       });
       const rawText = await res.text();
       let data = {};
@@ -313,16 +420,28 @@ $('uploadBtn').addEventListener('click', async () => {
       sent += chunk.length;
       const pct = Math.round((sent / parsedUploadRows.length) * 100);
       $('progressFill').style.width = `${pct}%`;
-      $('progressText').textContent = `${pct}% (${sent.toLocaleString('id-ID')} / ${parsedUploadRows.length.toLocaleString('id-ID')})`;
+      $('progressText').textContent = `Mengunggah ${pct}% (${sent.toLocaleString('id-ID')} / ${parsedUploadRows.length.toLocaleString('id-ID')})`;
     }
-    alert(`Berhasil mengunggah ${parsedUploadRows.length.toLocaleString('id-ID')} baris ke ${activeTable}.`);
+    $('uploadResult').textContent = `Selesai: ${sent.toLocaleString('id-ID')} baris berhasil dikirim ke ${TABLE_META[table].label}. Periksa jumlah baris pada tabel di bawah.`;
+    $('uploadResult').className = 'upload-result is-success';
+    renderUploadSteps(4);
     await loadStatus();
     await loadMonths();
     await loadRows();
   } catch (err) {
-    alert(`Upload gagal: ${err.message}`);
+    $('uploadResult').textContent = `Upload gagal: ${err.message}. Data lama atau baru mungkin sudah berubah sebagian. Periksa isi tabel sebelum mencoba lagi.`;
+    $('uploadResult').className = 'upload-result is-error';
+    await loadStatus();
+    await loadRows();
   } finally {
-    $('uploadBtn').disabled = false;
+    uploadInProgress = false;
+    $('fileInput').disabled = false;
+    $('uploadMode').disabled = false;
+    $('sheetSelect').disabled = false;
+    $('confirmUpload').disabled = false;
+    document.querySelectorAll('.tab-btn').forEach(button => { button.disabled = false; });
+    $('confirmUpload').checked = false;
+    $('uploadBtn').disabled = true;
   }
 });
 

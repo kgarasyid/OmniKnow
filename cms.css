@@ -96,6 +96,39 @@ h2 { margin: 0 0 4px; font-size: 17px; }
   gap: 12px;
   margin-bottom: 14px;
 }
+.section-kicker { display: block; margin-bottom: 5px; color: var(--red); font-size: 11px; font-weight: 800; letter-spacing: .1em; }
+.upload-card { padding: 24px; }
+.upload-card h2 { font-size: 22px; }
+.upload-card .mode-wrap { display: grid; gap: 5px; }
+.upload-card .mode-wrap label, .file-field label, .sheet-picker label { font-size: 12px; font-weight: 700; }
+.upload-steps { list-style: none; padding: 0; margin: 18px 0 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.upload-steps li { border-top: 3px solid #e8e9ed; padding-top: 9px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.upload-steps li span { margin-left: 5px; }
+.upload-steps li.is-active { border-color: var(--red); color: var(--red-dark); }
+.upload-steps li.is-done { border-color: #21a66b; color: #146c48; }
+.upload-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 18px; }
+.file-field { display: grid; gap: 6px; min-width: min(100%, 380px); }
+.file-field input { max-width: 100%; }
+.review-grid { display: grid; grid-template-columns: minmax(250px, .8fr) minmax(0, 1.6fr); gap: 14px; margin-top: 20px; }
+.review-panel { min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: #fff; }
+.review-panel h3 { margin: 0 0 10px; font-size: 15px; }
+.review-panel:first-child { border-color: #b7e8cd; background: #f1fbf5; }
+.review-panel.has-errors { border-color: #f6c5c5; background: #fff7f7; }
+.review-number { margin: 0 0 9px; font-weight: 800; font-size: 19px; color: #166534; }
+.has-errors .review-number { color: #b42318; }
+.validation-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; }
+.preview-wrap { margin-top: 0; }
+.preview-wrap .table-scroll { margin-top: 10px; }
+.impact-box { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 20px; padding: 16px; border: 1px solid #f4b4c0; border-radius: 12px; background: var(--soft-red); }
+.impact-box > div { flex: 1 1 240px; }
+.impact-box strong { display: block; margin-bottom: 3px; color: var(--red-dark); font-size: 15px; }
+.confirm-check { display: flex; align-items: flex-start; gap: 7px; flex: 1 1 240px; font-size: 12px; line-height: 1.5; cursor: pointer; }
+.confirm-check input { margin-top: 2px; accent-color: var(--red); }
+.upload-notice { margin: 16px 0 0; padding: 10px 12px; border-radius: 8px; background: #fffbeb; color: #7c5616; font-size: 12px; line-height: 1.5; }
+.upload-result { margin: 14px 0 0; padding: 11px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.upload-result.is-success { color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.upload-result.is-error { color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; }
+.tab-btn:disabled { cursor: wait; opacity: .6; }
 .upload-row, .search-wrap, .mode-wrap, .sheet-picker {
   display: flex;
   align-items: center;
@@ -130,7 +163,7 @@ select, input[type="search"], input[type="text"] {
 .progress-wrap { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
 .progress-bar { flex: 1; height: 8px; background: #f3e8eb; border-radius: 999px; overflow: hidden; }
 .progress-fill { height: 100%; width: 0%; background: var(--red); transition: width 0.2s; }
-.preview-wrap { margin-top: 14px; }
+.preview-wrap { margin-top: 0; }
 .preview-meta { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -166,4 +199,12 @@ th { background: #fff8f9; font-weight: 700; position: sticky; top: 0; }
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+}
+@media (max-width: 760px) {
+  .container { padding: 0 14px 30px; }
+  .topbar-inner { padding: 14px; }
+  .upload-card { padding: 16px; }
+  .review-grid { grid-template-columns: 1fr; }
+  .upload-steps li span { display: block; margin: 3px 0 0; }
+  .impact-box .btn { width: 100%; }
 }
