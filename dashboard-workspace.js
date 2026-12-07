@@ -610,8 +610,11 @@ function bindDashboardAskDrilldown(report) {
   const unitLabel = row=>[row.unit,row.area || row.region || row.channel].filter(Boolean).join(' · ') || '—';
   const scoreLabel = value=>Number.isFinite(value) ? score.format(value) : '—';
   async function request(view,filters={}) {
-    const query = new URLSearchParams(view==='dimension'?dimensionScope:scope);
+    const isAvgQuadrant = report.querySelector('.canvas-quadrant')?.dataset.askQuadrantSummary==='avg';
+    const useFullRange = view==='dimension' || view==='quadrant-summary' || (isAvgQuadrant && ['quadrant','ranking','roster'].includes(view));
+    const query = new URLSearchParams(useFullRange?dimensionScope:scope);
     query.set('view',view);
+    if (view==='quadrant' && isAvgQuadrant) query.set('mode','avg');
     for (const [key,value] of Object.entries(filters)) if (value!=='') query.set(key,value);
     const response = await fetch('/api/local-ask-drilldown?'+query);
     if (response.status===404) return null;
@@ -636,21 +639,28 @@ function bindDashboardAskDrilldown(report) {
       const direction = delta>0?'Naik':delta<0?'Turun':'Tetap';
       return `<strong title="Skor ${el(priorMonth)}">${scoreLabel(previousScore)}</strong><small class="canvas-ask-rank-move ${delta>0?'is-up':delta<0?'is-down':''}" aria-label="${direction} ${scoreLabel(Math.abs(delta))} poin">${symbol} ${scoreLabel(Math.abs(delta))} poin</small>`;
     };
-    const rankingTable = (title,rows,comparison,cutoff=limit)=>`<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
+    let rankingMeta = { multiMonth: false, shortRange: '', monthCount: 3 };
+    const fmt2 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
+    const num2 = v => Number.isFinite(v) ? fmt2.format(v) : '—';
+    const rankingTable = (title,rows,comparison,cutoff=limit)=>{
+      const isMulti = rankingMeta.multiMonth;
+      const sub = isMulti && rankingMeta.shortRange ? `<br><small style="font-weight:500;opacity:.78">(${el(rankingMeta.shortRange)})</small>` : '';
+      return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
        <thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama CSR</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>
-        <th scope="col" class="canvas-ask-rank-num"><abbr title="Attitude">A</abbr></th><th scope="col" class="canvas-ask-rank-num"><abbr title="Skill">S</abbr></th>
-        <th scope="col" class="canvas-ask-rank-num"><abbr title="Knowledge">K</abbr></th><th scope="col" class="canvas-ask-rank-score">ASK</th><th scope="col" class="canvas-ask-rank-score canvas-ask-rank-avg">Avg 3 Bln</th>
-        ${priorMonth?'<th scope="col" class="canvas-ask-rank-prior">MoM</th>':''}</tr></thead>
+        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Attitude">Avg A</abbr>${sub}`:'<abbr title="Attitude">A</abbr>'}</th><th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Skill">Avg S</abbr>${sub}`:'<abbr title="Skill">S</abbr>'}</th>
+        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Knowledge">Avg K</abbr>${sub}`:'<abbr title="Knowledge">K</abbr>'}</th><th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:'ASK'}</th>${isMulti?'':'<th scope="col" class="canvas-ask-rank-score canvas-ask-rank-avg">Avg 3 Bln</th>'}
+        ${!isMulti&&priorMonth?'<th scope="col" class="canvas-ask-rank-prior">MoM</th>':''}</tr></thead>
        <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${index+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th>
         <td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
-        <td class="canvas-ask-rank-num">${scoreLabel(row.attitude)}</td><td class="canvas-ask-rank-num">${scoreLabel(row.skill)}</td>
-        <td class="canvas-ask-rank-num">${scoreLabel(row.knowledge)}</td><td class="canvas-ask-rank-score"><strong>${scoreLabel(row.score)}</strong></td>
-        <td class="canvas-ask-rank-score canvas-ask-rank-avg"><strong>${scoreLabel(row.threeMonthAvg ?? row.score)}</strong><small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small></td>
-        ${priorMonth?`<td class="canvas-ask-rank-prior">${previousPosition(row.previousScore,row.score,comparison?.available)}</td>`:''}</tr>`).join('')}
+        <td class="canvas-ask-rank-num">${num2(row.attitude)}</td><td class="canvas-ask-rank-num">${num2(row.skill)}</td>
+        <td class="canvas-ask-rank-num">${num2(row.knowledge)}</td><td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>
+        ${isMulti?'':`<td class="canvas-ask-rank-score canvas-ask-rank-avg"><strong>${num2(row.threeMonthAvg ?? row.score)}</strong><small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small></td>`}
+        ${!isMulti&&priorMonth?`<td class="canvas-ask-rank-prior">${previousPosition(row.previousScore,row.score,comparison?.available)}</td>`:''}</tr>`).join('')}
        </tbody>
       </table></div>`;
+    };
     const perfectExtrasBlock = (extras,comparison,startIndex=limit)=>(extras?.length
-      ? `<details class="canvas-ask-rank-area canvas-ask-rank-extras"><summary>Lihat ${count.format(extras.length)} CSR lainnya dengan nilai 100 (3 bln berturut-turut)</summary><div class="canvas-ask-rank-extras-scroll">${rankingTable('CSR lainnya dengan nilai 100 (3 bln berturut-turut)',extras,comparison,startIndex)}</div></details>`
+      ? `<details class="canvas-ask-rank-area canvas-ask-rank-extras"><summary>Lihat ${count.format(extras.length)} CSR lainnya dengan nilai 100 (${rankingMeta.monthCount} bln berturut-turut)</summary><div class="canvas-ask-rank-extras-scroll">${rankingTable(`CSR lainnya dengan nilai 100 (${rankingMeta.monthCount} bln berturut-turut)`,extras,comparison,startIndex)}</div></details>`
       : '');
     const rankingCard = (title,rows,comparison,extras=[])=>`<article><h4>${el(title)}</h4>${rankingTable(title,rows,comparison)}${perfectExtrasBlock(extras,comparison,rows.length)}</article>`;
     const areaBottom = areas=>{
@@ -678,8 +688,19 @@ function bindDashboardAskDrilldown(report) {
     try {
       const result = await request('ranking',{limit,bottomBy,compare:priorMonth?'previous':''});
       if (!rank.isConnected) return;
+      if (result?.multiMonth && Array.isArray(result.periodRange)) {
+        const [fromM, toM] = result.periodRange;
+        const shortM = m => ASK_SHORT_MONTHS[m] || m;
+        rankingMeta = {
+          multiMonth: true,
+          shortRange: fromM === toM ? shortM(fromM) : `${shortM(fromM)}–${shortM(toM)}`,
+          monthCount: result.monthCount || 1,
+        };
+      }
       const singleUnitList = !bottomBy && result?.total <= limit;
-      const rankingNote = priorMonth ? `<p class="canvas-ask-rank-note">${result?.comparison?.available
+      const rankingNote = rankingMeta.multiMonth
+        ? `<p class="canvas-ask-rank-note">Peringkat CSR aktif dihitung dari rata-rata skor ASK selama periode ${el(rankingMeta.shortRange)}.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}</p>`
+        : priorMonth ? `<p class="canvas-ask-rank-note">${result?.comparison?.available
         ? `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut dan konsistensi jumlah bulan dinilai (bukan urutan abjad). Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
         : `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut. Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
       rank.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
@@ -738,11 +759,25 @@ function bindDashboardAskDrilldown(report) {
             control.value = value || '';
           }
         }
+        const renderRosterRankTable = () => {
+          const isMulti = Boolean(result.multiMonth && Array.isArray(result.periodRange));
+          const shortM = m => (typeof ASK_SHORT_MONTHS!=='undefined' && ASK_SHORT_MONTHS[m]) || m;
+          const shortRange = isMulti ? (result.periodRange[0]===result.periodRange[1] ? shortM(result.periodRange[0]) : `${shortM(result.periodRange[0])}–${shortM(result.periodRange[1])}`) : '';
+          const sub = isMulti && shortRange ? `<br><small style="font-weight:500;opacity:.78">(${el(shortRange)})</small>` : '';
+          const rosterMonths = isMulti ? (result.months || []) : [];
+          const curMonthLbl = result.currentMonth ? ` ${shortM(result.currentMonth)}` : '';
+          const prevMonthLbl = result.comparison?.month ? ` ${shortM(result.comparison.month)}` : ' Bln Lalu';
+          const fmt2 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
+          const num2 = v => Number.isFinite(v) ? fmt2.format(v) : '—';
+          const formatRank = rank => rank>=1&&rank<=3 ? `<span class="ask-rank-badge rank-${rank}">${rank}</span>` : (rank??'—');
+          return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table"><thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama</th><th scope="col">JOB</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${rosterMonths.map(m=>`<th scope="col" class="canvas-ask-rank-num">ASK ${el(shortM(m))}</th>`).join('')}<th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:`ASK${el(curMonthLbl)}`}</th>${!isMulti&&rosterMoM?`<th scope="col" class="canvas-ask-rank-num">ASK${el(prevMonthLbl)}</th><th scope="col" class="canvas-ask-rank-prior">MoM</th>`:''}<th scope="col" class="canvas-ask-rank-no">Rank</th></tr></thead><tbody>${result.rows.map((row,idx)=>`<tr><td class="canvas-ask-rank-no">${result.offset+idx+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th><td>${el(row.job || '—')}</td><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>${rosterMonths.map(m=>`<td class="canvas-ask-rank-num">${num2(row.scores?.[m])}</td>`).join('')}<td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>${!isMulti&&rosterMoM?`<td class="canvas-ask-rank-num">${num2(row.previousScore)}</td><td class="canvas-ask-rank-prior">${Number.isFinite(row.previousScore)?(()=>{const delta=row.score-row.previousScore;const symbol=delta>0.049?'▲':delta< -0.049?'▼':'→';const direction=symbol==='▲'?'Naik':symbol==='▼'?'Turun':'Tetap';return `<span class="canvas-ask-rank-move ${symbol==='▲'?'is-up':symbol==='▼'?'is-down':''}" title="Skor ${el(dashboardShortComparison(result.comparison.month).replace(/^vs /,''))}: ${num2(row.previousScore)}" aria-label="${direction} ${num2(Math.abs(delta))} poin">${symbol} ${num2(Math.abs(delta))} poin</span>`})():`<span title="${result.comparison?.available?'CSR belum dinilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`}</td>`:''}<td class="canvas-ask-rank-no">${formatRank(row.rank)}</td></tr>`).join('')}</tbody></table></div>`;
+        };
         rows.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
           : !result.rows.length ? '<p>Tidak ada nama CSR yang cocok.</p>'
-          : `<table><thead><tr><th scope="col">NIK</th><th scope="col">Nama</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">${isDimension?el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension]):'ASK'} /100</th>${view==='roster'&&rosterMoM?'<th scope="col">MoM</th>':''}</tr></thead>
+          : view==='roster' ? renderRosterRankTable()
+          : `<table><thead><tr><th scope="col">NIK</th><th scope="col">Nama</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">${isDimension?el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension]):'ASK'} /100</th></tr></thead>
             <tbody>${result.rows.map(row=>`<tr><td>${el(row.id || '—')}</td><th scope="row">${el(row.name)}</th><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
-             ${multiMonth?`<td>${el(dashboardTrialFormatMonth(row.month))}</td>`:''}<td class="is-num">${scoreLabel(isDimension?row.dimensionScore:row.score)}</td>${view==='roster'&&rosterMoM?`<td class="is-num">${Number.isFinite(row.previousScore)?(()=>{const delta=row.score-row.previousScore;const symbol=delta>0.049?'▲':delta< -0.049?'▼':'→';const direction=symbol==='▲'?'Naik':symbol==='▼'?'Turun':'Tetap';return `<span class="canvas-ask-rank-move ${symbol==='▲'?'is-up':symbol==='▼'?'is-down':''}" title="Skor ${el(dashboardShortComparison(result.comparison.month).replace(/^vs /,''))}: ${scoreLabel(row.previousScore)}" aria-label="${direction} ${scoreLabel(Math.abs(delta))} poin">${symbol} ${scoreLabel(Math.abs(delta))} poin</span>`})():`<span title="${result.comparison?.available?'CSR belum dinilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`}</td>`:''}</tr>`).join('')}</tbody></table>`;
+             ${multiMonth?`<td>${el(dashboardTrialFormatMonth(row.month))}</td>`:''}<td class="is-num">${scoreLabel(isDimension?row.dimensionScore:row.score)}</td></tr>`).join('')}</tbody></table>`;
         if (result?.rows.length) {
           const end = result.offset + result.rows.length;
           status.textContent = `${count.format(result.offset+1)}–${count.format(end)} dari ${count.format(result.total)} ${multiMonth?'penilaian':'CSR'}`;
@@ -800,7 +835,7 @@ function bindDashboardAskDrilldown(report) {
   const inline = report.querySelector('#canvas-ask-quadrant-csr');
   const inlineTitle = inline.querySelector('h4');
   const inlineList = bindNamesList(inline);
-  const quadrantButtons = [...report.querySelectorAll('[data-ask-quadrant-code]')];
+  let quadrantButtons = [...report.querySelectorAll('[data-ask-quadrant-code]')];
   let quadrantTrigger;
   function showQuadrant() {
     const {code,label} = dashboardAskQuadrantState;
@@ -812,15 +847,37 @@ function bindDashboardAskDrilldown(report) {
     }
     inlineList.show(dashboardAskQuadrantState);
   }
-  quadrantButtons.forEach(button=>button.addEventListener('click',()=>{
-    const {askQuadrantCode:code,askQuadrantBreakdown:segmentCounts} = button.dataset;
-    const label = button.querySelector('.canvas-quadrant-summary').textContent;
-    dashboardAskQuadrantState = selection({code,label,segmentCounts});
-    quadrantTrigger = button;
-    showQuadrant();
-    inlineTitle.focus({preventScroll:true});
-    inline.scrollIntoView({block:'nearest'});
-  }));
+  const bindQuadrantButtons = () => {
+    quadrantButtons = [...report.querySelectorAll('[data-ask-quadrant-code]')];
+    quadrantButtons.forEach(button=>button.addEventListener('click',()=>{
+      const {askQuadrantCode:code,askQuadrantBreakdown:segmentCounts} = button.dataset;
+      const label = button.querySelector('.canvas-quadrant-summary').textContent;
+      dashboardAskQuadrantState = selection({code,label,segmentCounts});
+      quadrantTrigger = button;
+      showQuadrant();
+      inlineTitle.focus({preventScroll:true});
+      inline.scrollIntoView({block:'nearest'});
+    }));
+  };
+  bindQuadrantButtons();
+  const quadrantCard = report.querySelector('.canvas-quadrant[data-ask-quadrant-summary="avg"]');
+  if (quadrantCard && typeof dashboardAskQuadrants === 'function') {
+    request('quadrant-summary').then(res => {
+      if (!res || !quadrantCard.isConnected) return;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = dashboardAskQuadrants(res.quadrants, null, {
+        scope: quadrantCard.dataset.askQuadrantScope || '',
+        multiMonth: true,
+        ytd: dashboardTrialWindow==='ytd',
+        dimensions: ['Attitude','Skill','Knowledge'],
+        bySegment: res.bySegment,
+      });
+      const updated = tmp.firstElementChild;
+      if (!updated) return;
+      quadrantCard.innerHTML = updated.innerHTML;
+      bindQuadrantButtons();
+    }).catch(()=>{});
+  }
   inline.querySelector('[data-ask-clear-quadrant]').addEventListener('click',()=>{
     inlineList.cancel();
     inline.hidden = true;
@@ -1611,7 +1668,7 @@ function bindAskFourMonthRanking(){
    };
    const formatRank=rank=>rank>=1&&rank<=3?`<span class="ask-rank-badge rank-${rank}">${rank}</span>`:(rank??'—');
    const tableModeClass=data.months.length>=6?'is-many-months':'is-few-months';
-  mount.innerHTML=`${toolbar}<p class="ask-table-hint">Geser tabel ke kanan untuk melihat skor bulanan, AVG, dan Rank →</p><div class="tablewrap ask-four-month-table ${tableModeClass}" tabindex="0" aria-label="${el(formatAskRangeTitle(data.months))}"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td>${row.no??start+index}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}</th><td>${el(row.job||'—')}</td><td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td>${data.months.map(month=>{const val=row.scores[month];const low=Number.isFinite(val)&&val<80;return `<td class="is-num${low?' is-low-score':''}">${Number.isFinite(val)?fmt.format(val):'—'}</td>`}).join('')}<td class="is-num ask-summary-score${!data.singleMonth&&Number.isFinite(row.average)&&row.average<80?' is-low-score':''}">${data.singleMonth?formatMom(row):`<strong>${Number.isFinite(row.average)?fmt.format(row.average):'—'}</strong>`}</td><td class="ask-summary-rank">${formatRank(row.rank)}</td>}</tr>`).join('')||`<tr><td colspan="${headers.length}">Tidak ada agent yang cocok.</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
+  mount.innerHTML=`${toolbar}<p class="ask-table-hint">Geser tabel ke kanan untuk melihat skor bulanan, AVG, dan Rank →</p><div class="tablewrap ask-four-month-table ${tableModeClass}" tabindex="0" aria-label="${el(formatAskRangeTitle(data.months))}"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td>${row.no??start+index}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}</th><td>${el(row.job||'—')}</td><td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td>${data.months.map(month=>{const val=row.scores[month];const low=Number.isFinite(val)&&val<80;return `<td class="is-num${low?' is-low-score':''}">${Number.isFinite(val)?fmt.format(val):'—'}</td>`}).join('')}<td class="is-num ask-summary-score${!data.singleMonth&&Number.isFinite(row.average)&&row.average<80?' is-low-score':''}">${data.singleMonth?formatMom(row):`<strong>${Number.isFinite(row.average)?fmt.format(row.average):'—'}</strong>`}</td><td class="ask-summary-rank">${formatRank(row.rank)}</td></tr>`).join('')||`<tr><td colspan="${headers.length}">Tidak ada agent yang cocok.</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
    mount.querySelectorAll('[data-ask-four-status]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.status=button.dataset.askFourStatus;askFourMonthState.page=1;load()}));
    mount.querySelector('#askFourMonthLimit')?.addEventListener('change',e=>{askFourMonthState.limit=Number(e.target.value)||100;askFourMonthState.page=1;load()});
    mount.querySelectorAll('[data-ask-four-page]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.page+=Number(button.dataset.askFourPage);load()}));
@@ -1850,7 +1907,7 @@ function bindLocalAskHighTrend() {
  }
 }
 
-function bindAskDashboard(){bindLocalAskReset();bindLocalAskDetails();bindLocalAskHighTrend();bindAskFourMonthRanking();for(const [field,id] of [['area','localAskArea'],['region','localAskRegion'],['unit','localAskUnit']]){document.getElementById(id)?.addEventListener('change',event=>{localAskLocation[field]=event.target.value;if(field==='area')localAskLocation.region='';if(field!=='unit')localAskLocation.unit='';render();document.getElementById(id)?.focus({preventScroll:true})})}document.getElementById('localAskChannel')?.addEventListener('change',e=>{localAskChannel=e.target.value;localAskModel='';Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskChannel')?.focus({preventScroll:true})});document.getElementById('localAskModel')?.addEventListener('change',e=>{localAskModel=e.target.value;Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskModel')?.focus({preventScroll:true})});document.getElementById('localAskWindow')?.addEventListener('change',e=>{localAskWindow=e.target.value;render();document.getElementById('localAskWindow')?.focus({preventScroll:true})});document.getElementById('localAskQuadrantOrder')?.addEventListener('change',e=>{localAskQuadrantOrder=e.target.value;render();document.getElementById('localAskQuadrantOrder')?.focus({preventScroll:true})});if(document.querySelector('.ak-dashboard'))loadLocalAskReport();document.getElementById('localAskMonth')?.addEventListener('change',e=>{localAskMonth=e.target.value;render()});document.querySelectorAll('[data-ask-pdf]').forEach(b=>b.onclick=askDownloadSummary);document.getElementById('askActivityCategory')?.addEventListener('change',e=>{category=e.target.value;askDetailPage=0;render()});document.getElementById('askPerformanceWindow')?.addEventListener('change',e=>{askPerformanceWindow=e.target.value;if(askPerformanceWindow==='YTD')reportFrom=reportTo.slice(0,4)+'-01-01';askDetailPage=0;render()});document.getElementById('askSegment')?.addEventListener('change',e=>{askSegmentFilter=e.target.value;askDetailPage=0;render()});document.querySelectorAll('[data-ask-quadrant]').forEach(b=>b.onclick=()=>{askQuadrantFilter=b.dataset.askQuadrant;askDetailPage=0;render();document.getElementById('askAgentDetail')?.focus({preventScroll:true});document.getElementById('askAgentDetail')?.scrollIntoView({behavior:'smooth',block:'start'})});document.querySelectorAll('[data-ask-reset]').forEach(b=>b.onclick=()=>{askQuadrantFilter='All';askSegmentFilter='All';askDetailQuery='';askDetailPage=0;render()});document.getElementById('askSearchForm')?.addEventListener('submit',e=>{e.preventDefault();askDetailQuery=e.target.elements.search.value.trim();askDetailPage=0;render()});document.querySelectorAll('.ak-pagination [data-ask-page]').forEach(b=>b.onclick=()=>{askDetailPage=Number(b.dataset.askPage);render()});document.querySelectorAll('[data-ask-export]').forEach(b=>b.onclick=()=>{const rows=askDetailRows(filtered());if(!rows.length){notify('Tidak ada data untuk diekspor');return}csvDownload('AUDREY-ASK-'+reportFrom+'-'+reportTo,rows.map(a=>{const e=askExcelLogic(a);return {agent_id:a.id,name:a.name,segment:askSegment(a),location:agentLocation(a),region:a.region,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:e.score,quadrant:e.quadrant,recommendation:e.recommendation,talent:e.talent,from:reportFrom,to:reportTo,comparison_window:askPerformanceWindow,comparison_from:askComparisonBounds().from,comparison_to:askComparisonBounds().to,source:isShowcaseAgent(a)?'Synthetic demo':'Local record'}}))})}
+function bindAskDashboard(){bindLocalAskReset();bindLocalAskDetails();bindLocalAskHighTrend();bindAskFourMonthRanking();bindReportsTappingMissing();for(const [field,id] of [['area','localAskArea'],['region','localAskRegion'],['unit','localAskUnit']]){document.getElementById(id)?.addEventListener('change',event=>{localAskLocation[field]=event.target.value;if(field==='area')localAskLocation.region='';if(field!=='unit')localAskLocation.unit='';render();document.getElementById(id)?.focus({preventScroll:true})})}document.getElementById('localAskChannel')?.addEventListener('change',e=>{localAskChannel=e.target.value;localAskModel='';Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskChannel')?.focus({preventScroll:true})});document.getElementById('localAskModel')?.addEventListener('change',e=>{localAskModel=e.target.value;Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskModel')?.focus({preventScroll:true})});document.getElementById('localAskWindow')?.addEventListener('change',e=>{localAskWindow=e.target.value;render();document.getElementById('localAskWindow')?.focus({preventScroll:true})});document.getElementById('localAskQuadrantOrder')?.addEventListener('change',e=>{localAskQuadrantOrder=e.target.value;render();document.getElementById('localAskQuadrantOrder')?.focus({preventScroll:true})});if(document.querySelector('.ak-dashboard'))loadLocalAskReport();document.getElementById('localAskMonth')?.addEventListener('change',e=>{localAskMonth=e.target.value;render()});document.querySelectorAll('[data-ask-pdf]').forEach(b=>b.onclick=askDownloadSummary);document.getElementById('askActivityCategory')?.addEventListener('change',e=>{category=e.target.value;askDetailPage=0;render()});document.getElementById('askPerformanceWindow')?.addEventListener('change',e=>{askPerformanceWindow=e.target.value;if(askPerformanceWindow==='YTD')reportFrom=reportTo.slice(0,4)+'-01-01';askDetailPage=0;render()});document.getElementById('askSegment')?.addEventListener('change',e=>{askSegmentFilter=e.target.value;askDetailPage=0;render()});document.querySelectorAll('[data-ask-quadrant]').forEach(b=>b.onclick=()=>{askQuadrantFilter=b.dataset.askQuadrant;askDetailPage=0;render();document.getElementById('askAgentDetail')?.focus({preventScroll:true});document.getElementById('askAgentDetail')?.scrollIntoView({behavior:'smooth',block:'start'})});document.querySelectorAll('[data-ask-reset]').forEach(b=>b.onclick=()=>{askQuadrantFilter='All';askSegmentFilter='All';askDetailQuery='';askDetailPage=0;render()});document.getElementById('askSearchForm')?.addEventListener('submit',e=>{e.preventDefault();askDetailQuery=e.target.elements.search.value.trim();askDetailPage=0;render()});document.querySelectorAll('.ak-pagination [data-ask-page]').forEach(b=>b.onclick=()=>{askDetailPage=Number(b.dataset.askPage);render()});document.querySelectorAll('[data-ask-export]').forEach(b=>b.onclick=()=>{const rows=askDetailRows(filtered());if(!rows.length){notify('Tidak ada data untuk diekspor');return}csvDownload('AUDREY-ASK-'+reportFrom+'-'+reportTo,rows.map(a=>{const e=askExcelLogic(a);return {agent_id:a.id,name:a.name,segment:askSegment(a),location:agentLocation(a),region:a.region,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:e.score,quadrant:e.quadrant,recommendation:e.recommendation,talent:e.talent,from:reportFrom,to:reportTo,comparison_window:askPerformanceWindow,comparison_from:askComparisonBounds().from,comparison_to:askComparisonBounds().to,source:isShowcaseAgent(a)?'Synthetic demo':'Local record'}}))})}
 
 function askFilters(){return `<section class="ak-topfilters" aria-label="Filter ASK"><label>Channel / CTP<select id="ctp"><option>All CTPs</option>${CTPS.map(c=>`<option value="${c}" ${ctp===c?'selected':''}>${c==='Contact Center'?'Call Center':c}</option>`).join('')}</select></label><label>Area / Site<select id="ctpScope"><option value="All locations">All Areas / Sites</option>${locationOptions().map(l=>`<option ${ctpScope===l?'selected':''}>${el(l)}</option>`).join('')}</select></label><label>Region<select id="region"><option>All Regions</option>${(area==='All Areas'?ALL_REGIONS:REGIONS[area]||[]).map(r=>`<option ${region===r?'selected':''}>${el(r)}</option>`).join('')}</select></label><label>Cari agen / region<input id="search" value="${el(q)}" placeholder="Nama atau ID agen"></label><button class="btn" id="searchNow">Cari</button><button class="ak-link" id="resetFilters">Reset filter</button>${area!=='All Areas'||category!=='All Categories'?`<p class="ak-inherited">Filter lintas halaman: ${el(area)} · ${el(category)}. Reset filter untuk menghapus.</p>`:''}</section>`}
 
@@ -1896,3 +1953,186 @@ function askComparisonDetails(current,previous,index){const c=current.high[index
  return `<details class="ak-comparison-details"><summary>Comparison details</summary><div><p>${reportFrom}–${reportTo}<br>vs ${bounds.from}–${bounds.to} · ${askPerformanceWindow}</p><strong>HIGH ${name.toUpperCase()}</strong>${askDelta(c.rate,p.rate)}<p class="ak-comparison-values">${p.rate==null?'—':p.rate.toFixed(1)+'%'} → ${c.rate==null?'—':c.rate.toFixed(1)+'%'}<br>${p.count} / ${previous.n} orang → ${c.count} / ${current.n} orang</p><p>${!valid?'Belum ada data pembanding yang lengkap.':relative==null?(c.rate===0?'Perubahan relatif: 0%.':'Perubahan relatif belum terdefinisi karena nilai sebelumnya 0%.'):'Perubahan relatif: '+(relative>0?'+':'')+relative.toFixed(1)+'%. Selisih utama memakai percentage point (pp).'}</p></div></details>`}
 
 function askDownloadSummary(){if(typeof printVisualReport==='function'&&printVisualReport('OmniKnow-ASK-'+reportFrom))return;const current=askStats(askScope(filtered())),prior=askPrior(),bounds=askComparisonBounds(),scope=exportScope().split(' | MoM:')[0];const lines=[scope,'ASK comparison: '+askPerformanceWindow+' | '+bounds.from+' to '+bounds.to,'Segment: '+askSegmentFilter,'Source: '+(current.all.some(isShowcaseAgent)?'Synthetic demo history':'Local dated records'),'Assessed: '+current.n+' | Non quadrant: '+current.excluded.length,'Weighted ASK: '+(current.score==null?'No data':current.score.toFixed(2))+' / 100',...current.high.map((h,i)=>['Attitude','Skill','Knowledge'][i]+' High: '+h.count+' / '+current.n+' ('+(h.rate==null?'No data':h.rate.toFixed(1)+'%')+') | Previous: '+(prior.high[i].rate==null?'No data':prior.high[i].rate.toFixed(1)+'%')+' | Change: '+(h.rate==null||prior.high[i].rate==null?'No previous data':(h.rate-prior.high[i].rate).toFixed(1)+' pp')),...ASK_QUADRANTS.map(([q])=>q+': '+current.valid.filter(a=>askExcelLogic(a).quadrant===q).length),'High >=80. Final ASK = 40% Attitude + 30% Skill + 30% Knowledge.'];savePdfBlob(makeDashboardPdf('ASK Capability Summary',lines,current.high.filter(h=>h.rate!=null).map((h,i)=>({label:['High Attitude','High Skill','High Knowledge'][i],value:h.rate,color:['#ed1639','#f18b25','#7059d9'][i]}))),'OmniKnow-ASK-'+reportFrom+'.pdf');notify('ASK PDF download requested')}
+
+const tappingMissingState={from:'2026-07',to:'2026-10',mode:'consecutive',channel:'',q:'',job:'',areaSite:'',unit:'',page:1,limit:100};
+function reportsTappingMissingPanel(){
+ if(!dashboardHasLocalMap())return '';
+ return `<section id="reportsTappingMissingSection" class="ak-dashboard ak-panel ask-four-month" aria-labelledby="tapping-missing-title">
+  <div class="ak-section-head">
+   <div>
+    <span class="ak-eyebrow">AUDIT KELENGKAPAN TAPPING</span>
+    <h3 id="tapping-missing-title">Tapping Kosong (${el(formatAskTriggerLabel(tappingMissingState.from,tappingMissingState.to))})</h3>
+    <p id="tappingMissingDesc">Menampilkan CSR yang nilai tapping A, S, K nya kosong berturut-turut di semua bulan pada rentang bulan terpilih.</p>
+   </div>
+   <button class="btn" type="button" id="tappingMissingExcel">↓ Download Excel</button>
+  </div>
+  <div class="ask-four-month-tabs" role="tablist" aria-label="CTP tapping kosong">
+   ${[['','All CTP'],['GraPARI','GraPARI'],['Call Center','Call Center'],['E-Care','E-Care']].map(([value,label])=>`<button type="button" role="tab" data-tapping-channel="${value}" aria-selected="${tappingMissingState.channel===value}" aria-controls="tappingMissingResult" class="${tappingMissingState.channel===value?'active':''}">${label}</button>`).join('')}
+  </div>
+  <form id="tappingMissingFilters" class="ask-four-month-filters">
+   <label>Periode Bulan<button type="button" id="tappingPeriodTrigger" class="ask-period-trigger"><span id="tappingPeriodLabel">${el(formatAskTriggerLabel(tappingMissingState.from,tappingMissingState.to))}</span><span aria-hidden="true">📅</span></button></label>
+   <label>Search nama / NIK<input name="q" type="search" value="${el(tappingMissingState.q)}" placeholder="Cari nama atau NIK"></label>
+   <label>JOB<select name="job"><option value="">Semua JOB</option></select></label>
+   <label>Area / Site<select name="areaSite"><option value="">Semua area / site</option></select></label>
+   <label>Unit<select name="unit"><option value="">Semua unit</option></select></label>
+   <button class="btn" type="button" id="tappingMissingClear">Clear</button>
+  </form>
+  <div id="tappingMissingResult" aria-live="polite"><p class="ak-empty">Memuat data tapping kosong…</p></div>
+  <dialog id="tappingPeriodDialog" class="ask-period-dialog" aria-labelledby="tappingPeriodDialogTitle">
+   <div class="ask-period-head"><h4 id="tappingPeriodDialogTitle">Pilih Rentang Bulan Tapping</h4><button type="button" class="ask-period-close" id="tappingPeriodClose" aria-label="Tutup">✕</button></div>
+   <div class="ask-period-body">
+    <div class="ask-period-yearbar"><button type="button" class="ask-period-yearbtn" id="tappingPeriodPrevYear" aria-label="Tahun sebelumnya">‹</button><strong id="tappingPeriodYearLabel">2026</strong><button type="button" class="ask-period-yearbtn" id="tappingPeriodNextYear" aria-label="Tahun berikutnya">›</button></div>
+    <div class="ask-period-presets">
+     <button type="button" class="ask-period-preset" data-tapping-preset="last4">4 Bulan Terakhir</button>
+     <button type="button" class="ask-period-preset" data-tapping-preset="q1">Q1 (Jan–Mar)</button>
+     <button type="button" class="ask-period-preset" data-tapping-preset="q2">Q2 (Apr–Jun)</button>
+     <button type="button" class="ask-period-preset" data-tapping-preset="q3">Q3 (Jul–Sep)</button>
+     <button type="button" class="ask-period-preset" data-tapping-preset="all">Semua Tersedia</button>
+    </div>
+    <div class="ask-period-grid" id="tappingPeriodGrid"></div>
+    <div class="ask-period-summary" id="tappingPeriodSummary">Klik bulan awal lalu bulan akhir.</div>
+   </div>
+   <div class="ask-period-foot"><button type="button" class="btn" id="tappingPeriodCancel">Batal</button><button type="button" class="ask-period-apply" id="tappingPeriodApply">Terapkan</button></div>
+  </dialog>
+ </section>`;
+}
+function bindReportsTappingMissing(){
+ const section=document.getElementById('reportsTappingMissingSection'),form=document.getElementById('tappingMissingFilters'),mount=document.getElementById('tappingMissingResult');
+ if(!section||!form||!mount)return;
+ const tabs=[...section.querySelectorAll('[data-tapping-channel]')],clearBtn=document.getElementById('tappingMissingClear'),excelBtn=document.getElementById('tappingMissingExcel');
+ let request=0;
+ let availableMonths=ASK_ALL_MONTHS_2026.map(([m])=>m);
+ const setSelect=(name,values,selected,all)=>{const field=form.elements[name];if(!field)return;field.innerHTML=`<option value="">${all}</option>`+values.map(v=>`<option value="${el(v)}"${v===selected?' selected':''}>${el(v)}</option>`).join('')};
+ const buildParams=(extra={})=>new URLSearchParams(Object.entries({...tappingMissingState,...extra}).map(([k,v])=>[k,String(v)]));
+ const fmtStatus=val=>{
+  if(!val)return '<span class="muted">—</span>';
+  if(val==='Lengkap')return '<span class="ask-chip good">Lengkap</span>';
+  return `<span class="ask-chip warn">${el(val)}</span>`;
+ };
+ const load=async()=>{
+  const ticket=++request;
+  tabs.forEach(t=>{const active=t.dataset.tappingChannel===tappingMissingState.channel;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))});
+  mount.innerHTML='<p class="ak-empty">Memuat data tapping kosong…</p>';
+  try{
+   const res=await fetch('/api/local-ask-tapping-missing?'+buildParams());
+   if(!res.ok)throw new Error('Gagal memuat data');
+   const data=await res.json();
+   if(ticket!==request||!mount.isConnected)return;
+   if(Array.isArray(data.availableMonths)&&data.availableMonths.length)availableMonths=data.availableMonths;
+   if(!data.available){mount.innerHTML='<p class="ak-empty">Data ASK belum tersedia untuk rentang bulan ini.</p>';return}
+   if(!data.hasTappingData){mount.innerHTML='<p class="ak-empty">Kolom nilai Tapping Attitude, Tapping Skill, dan Tapping Knowledge belum tersedia di snapshot ASK saat ini.</p>';return}
+   setSelect('job',data.options.jobs,tappingMissingState.job,'Semua JOB');
+   setSelect('areaSite',data.options.areas,tappingMissingState.areaSite,'Semua area / site');
+   setSelect('unit',data.options.units,tappingMissingState.unit,'Semua unit');
+   const titleEl=document.getElementById('tapping-missing-title');
+   const descEl=document.getElementById('tappingMissingDesc');
+   const periodLbl=document.getElementById('tappingPeriodLabel');
+   const rangeLbl=formatAskTriggerLabel(data.months[0],data.months.at(-1));
+   if(titleEl)titleEl.textContent=`Tapping Kosong (${rangeLbl})`;
+   if(periodLbl)periodLbl.textContent=rangeLbl;
+   if(descEl){
+    descEl.textContent=tappingMissingState.mode==='consecutive'
+     ? `Menampilkan CSR yang nilai tapping A, S, K nya kosong berturut-turut di semua bulan (${rangeLbl}).`
+     : `Menampilkan CSR yang memiliki minimal 1 bulan tapping A, S, K kosong pada rentang ${rangeLbl}.`;
+   }
+   const activeCount=[tappingMissingState.q,tappingMissingState.job,tappingMissingState.areaSite,tappingMissingState.unit].filter(Boolean).length;
+   if(clearBtn){clearBtn.textContent=activeCount?`Clear (${activeCount})`:'Clear';clearBtn.disabled=activeCount===0}
+   const pageSize=tappingMissingState.limit||100,start=(data.page-1)*pageSize+1,end=start+data.rows.length-1;
+   const limitSelect=`<label class="ask-limit-select">Tampilkan <select id="tappingMissingLimit" aria-label="Jumlah baris per halaman">${[25,50,100].map(n=>`<option value="${n}"${n===pageSize?' selected':''}>${n}</option>`).join('')}</select> baris</label>`;
+   const toolbar=`<div class="ask-four-month-toolbar"><div></div><div class="ask-four-month-meta"><span>${data.rows.length?start:0}–${Math.max(end,0)} dari ${data.total.toLocaleString('id-ID')} agent</span>${limitSelect}</div></div>`;
+   const monthHeaders=data.months.map(m=>`Tapping A, S, K ${ASK_SHORT_MONTHS[m]||m}`);
+   const headers=['NO','NIK','Nama','JOB','CTP','Area / Site','Unit',...monthHeaders,'Total Kosong'];
+   const tableModeClass=data.months.length>=4?'is-many-months':'is-few-months';
+   mount.innerHTML=`${toolbar}<p class="ask-table-hint">Geser tabel ke kanan untuk melihat status tapping per bulan →</p><div class="tablewrap ask-four-month-table ${tableModeClass}" tabindex="0" aria-label="Tapping Kosong ${el(rangeLbl)}"><table><thead><tr>${headers.map((h,i)=>`<th scope="col"${i>=7&&i<7+monthHeaders.length?' style="text-align:center"':''}>${h}</th>`).join('')}</tr></thead><tbody>${data.rows.map(r=>`<tr><td>${r.no}</td><td>${el(r.id)}</td><th scope="row">${el(r.name)}</th><td>${el(r.job)}</td><td>${el(r.channel)}</td><td>${el(r.areaSite)}</td><td>${el(r.unit)}</td>${data.months.map(m=>`<td style="text-align:center">${fmtStatus(r.statuses[m])}</td>`).join('')}<td class="is-num"><strong>${r.missingCount} / ${data.months.length} bln</strong></td></tr>`).join('')||`<tr><td colspan="${headers.length}">Tidak ada agent yang cocok dengan filter.</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-tapping-page="-1" ${data.page<=1?'disabled':''}>← Sebelumnya</button><span>${data.rows.length?start:0}–${Math.max(end,0)} dari ${data.total.toLocaleString('id-ID')}</span><button class="btn" type="button" data-tapping-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
+   mount.querySelector('#tappingMissingLimit')?.addEventListener('change',e=>{tappingMissingState.limit=Number(e.target.value)||100;tappingMissingState.page=1;load()});
+   mount.querySelectorAll('[data-tapping-page]').forEach(b=>b.addEventListener('click',()=>{tappingMissingState.page=Math.max(1,tappingMissingState.page+Number(b.dataset.tappingPage));load()}));
+  }catch{if(ticket===request&&mount.isConnected)mount.innerHTML='<p class="ak-empty">Data tapping kosong belum dapat dimuat.</p>'}
+ };
+ const exportRows=async format=>{
+  try{
+   const res=await fetch('/api/local-ask-tapping-missing?'+buildParams({export:'all'}));
+   if(!res.ok)throw new Error('Export gagal');
+   const data=await res.json();
+   if(!data.rows?.length){notify('Tidak ada data tapping kosong untuk diekspor');return}
+   const mapped=data.rows.map(r=>{
+    const item={NO:r.no,NIK:r.id,Nama:r.name,JOB:r.job,CTP:r.channel,'Area / Site':r.areaSite,Unit:r.unit};
+    data.months.forEach(m=>{item[`Tapping A, S, K ${ASK_SHORT_MONTHS[m]||m}`]=r.statuses[m]||'Tidak terdaftar'});
+    item['Total Kosong']=`${r.missingCount} / ${data.months.length} bln`;
+    return item;
+   });
+   const filename=`AUDREY-Tapping-Kosong-${data.months[0]}-${data.months.at(-1)}`;
+   if(format==='csv'){csvDownload(filename,mapped);notify('CSV tapping kosong berhasil disiapkan');return}
+   savePdfBlob(makeDashboardWorkbook([{name:'Tapping Kosong',rows:mapped}]),filename+'.xlsx');
+   notify('Excel tapping kosong berhasil disiapkan');
+  }catch{notify('Gagal mengekspor data tapping kosong')}
+ };
+ const dialog=document.getElementById('tappingPeriodDialog');
+ const trigger=document.getElementById('tappingPeriodTrigger');
+ if(dialog&&trigger){
+  let pickFrom=tappingMissingState.from,pickTo=tappingMissingState.to,pickYear=Number(tappingMissingState.to.slice(0,4))||2026;
+  const grid=document.getElementById('tappingPeriodGrid'),yearLbl=document.getElementById('tappingPeriodYearLabel'),summaryEl=document.getElementById('tappingPeriodSummary');
+  const renderGrid=()=>{
+   const availSet=new Set(availableMonths);
+   if(yearLbl)yearLbl.textContent=String(pickYear);
+   const a=pickFrom&&pickTo?(pickFrom<=pickTo?pickFrom:pickTo):pickFrom;
+   const b=pickFrom&&pickTo?(pickFrom<=pickTo?pickTo:pickFrom):pickFrom;
+   if(grid){
+    grid.innerHTML=Array.from({length:12},(_,i)=>{
+     const m=`${pickYear}-${String(i+1).padStart(2,'0')}`;
+     const lbl=ASK_SHORT_MONTHS[m]||m;
+     const avail=availSet.has(m);
+     const isEdge=a===m||b===m,inRange=a&&b&&m>=a&&m<=b;
+     const cls=`ask-period-month${isEdge?' is-edge':inRange?' is-in-range':''}`;
+     return `<button type="button" class="${cls}" data-tap-cell="${m}" ${avail?'':'disabled'}>${lbl}</button>`;
+    }).join('');
+    grid.querySelectorAll('[data-tap-cell]').forEach(btn=>btn.addEventListener('click',()=>{
+     const m=btn.dataset.tapCell;
+     if(!pickFrom||(pickFrom&&pickTo&&pickFrom!==pickTo)){pickFrom=m;pickTo=m}
+     else if(m<pickFrom){pickTo=pickFrom;pickFrom=m}
+     else{pickTo=m}
+     renderGrid();
+    }));
+   }
+   if(summaryEl){
+    const count=a&&b?availableMonths.filter(m=>m>=a&&m<=b).length:0;
+    summaryEl.textContent=a&&b?`${formatAskTriggerLabel(a,b)} · ${count} bulan dipilih`:'Klik bulan awal lalu bulan akhir.';
+   }
+  };
+  trigger.addEventListener('click',()=>{
+   pickFrom=tappingMissingState.from;pickTo=tappingMissingState.to;pickYear=Number(tappingMissingState.to.slice(0,4))||2026;
+   renderGrid();
+   if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  });
+  const closeDialog=()=>{if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open')};
+  document.getElementById('tappingPeriodClose')?.addEventListener('click',closeDialog);
+  document.getElementById('tappingPeriodCancel')?.addEventListener('click',closeDialog);
+  document.getElementById('tappingPeriodPrevYear')?.addEventListener('click',()=>{pickYear--;renderGrid()});
+  document.getElementById('tappingPeriodNextYear')?.addEventListener('click',()=>{pickYear++;renderGrid()});
+  dialog.querySelectorAll('[data-tapping-preset]').forEach(btn=>btn.addEventListener('click',()=>{
+   const p=btn.dataset.tappingPreset;
+   if(p==='last4'){const last4=availableMonths.slice(-4);pickFrom=last4[0];pickTo=last4.at(-1)}
+   else if(p==='q1'){pickFrom=`${pickYear}-01`;pickTo=`${pickYear}-03`}
+   else if(p==='q2'){pickFrom=`${pickYear}-04`;pickTo=`${pickYear}-06`}
+   else if(p==='q3'){pickFrom=`${pickYear}-07`;pickTo=`${pickYear}-09`}
+   else if(p==='all'){pickFrom=availableMonths[0];pickTo=availableMonths.at(-1)}
+   renderGrid();
+  }));
+  document.getElementById('tappingPeriodApply')?.addEventListener('click',()=>{
+   if(pickFrom&&pickTo){
+    tappingMissingState.from=pickFrom<=pickTo?pickFrom:pickTo;
+    tappingMissingState.to=pickFrom<=pickTo?pickTo:pickFrom;
+    tappingMissingState.page=1;
+    closeDialog();
+    load();
+   }
+  });
+ }
+ tabs.forEach(t=>t.addEventListener('click',()=>{tappingMissingState.channel=t.dataset.tappingChannel;tappingMissingState.areaSite='';tappingMissingState.unit='';tappingMissingState.page=1;load()}));
+ form.elements.q?.addEventListener('input',e=>{tappingMissingState.q=e.target.value;tappingMissingState.page=1;load()});
+ form.elements.job?.addEventListener('change',e=>{tappingMissingState.job=e.target.value;tappingMissingState.page=1;load()});
+ form.elements.areaSite?.addEventListener('change',e=>{tappingMissingState.areaSite=e.target.value;tappingMissingState.unit='';tappingMissingState.page=1;load()});
+ form.elements.unit?.addEventListener('change',e=>{tappingMissingState.unit=e.target.value;tappingMissingState.page=1;load()});
+ clearBtn?.addEventListener('click',()=>{Object.assign(tappingMissingState,{q:'',job:'',areaSite:'',unit:'',page:1});form.elements.q.value='';load()});
+ excelBtn?.addEventListener('click',()=>exportRows('xlsx'));
+ load();
+}

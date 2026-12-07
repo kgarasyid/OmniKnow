@@ -45,7 +45,7 @@ function momBadge(current, previous){
 }
 function priorSeries(rows,label){return rows.find(r=>r.label===(/^\d{4}-\d{2}$/.test(label)?previousMonthDay(label+'-01').slice(0,7):label))}
 function decoratePeriodPage(){
- if(![0,3,4,6,8].includes(page) || page===3) return;
+ if(![0,3,4,6,8].includes(page) || page===3 || page===6) return;
  if (!document.querySelector('.dw-trial-period')) document.querySelector('.intro')?.insertAdjacentHTML('afterend',periodControls());const intro=document.querySelector('.intro>.muted');if(intro)intro.textContent=`Reporting · ${reportFrom} to ${reportTo}`;
  const cards=root=>[...root.querySelectorAll('.dw-card,.card,.dw-metric')].filter(c=>!c.closest('.ctp-trial')&&(c.matches('.dw-metric,.assessment-pie,.score-card,.prepost-kpi')||c.querySelector('.dw-bars,.di-scatter,.ask-donut,.prepost-chart'))),current=cards(document),savedPage=dashboardRawPage;
  const previous=withPreviousPeriod(()=>new DOMParser().parseFromString(comparisonPageHtml(),'text/html'));dashboardRawPage=savedPage;const old=cards(previous);const used=new Map();

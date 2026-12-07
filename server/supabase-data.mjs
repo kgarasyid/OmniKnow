@@ -182,12 +182,23 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
         }
       }
 
+      const parseTapping = rawVal => {
+        if (rawVal == null || rawVal === '') return null;
+        const n = Number(rawVal);
+        return Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+      };
+      const tappingScores = [
+        parseTapping(r.tapping_attitude),
+        parseTapping(r.tapping_skill),
+        parseTapping(r.tapping_knowledge)
+      ];
+
       const quadrantRaw = String(r.kuadran_ask || '').trim();
       if (quadrantRaw.toLowerCase() === 'non kuadran') {
         excluded++;
         const sf = Number(r.skor_akhir);
         if (job.toLowerCase() === 'cs sar' && mappedCtp && Number.isFinite(sf) && sf >= 0 && sf <= 100) {
-          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), [0, 0, 0], 'unclassified', agentTryout, job, sf];
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), [0, 0, 0], 'unclassified', agentTryout, job, sf, tappingScores];
         }
         continue;
       }
@@ -204,7 +215,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       if (!segment) {
         unassigned++;
         if (mappedCtp) {
-          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), scores, 'unclassified', agentTryout, job, skorAkhir];
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), scores, 'unclassified', agentTryout, job, skorAkhir, tappingScores];
         }
         continue;
       }
@@ -213,7 +224,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       if (!/^(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)$/.test(label)) label = 'BELUM TERSEDIA';
       const talent = mapTalentBand(r.talent_pool, skorAkhir);
 
-      monthPlacements[agent] = [segment, label, loc, String(r.employee_name || ''), scores, talent, agentTryout, job, skorAkhir];
+      monthPlacements[agent] = [segment, label, loc, String(r.employee_name || ''), scores, talent, agentTryout, job, skorAkhir, tappingScores];
 
       const g = (groups[segment] ??= emptyGroup());
       g.total += 1;

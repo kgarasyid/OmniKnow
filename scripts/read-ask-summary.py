@@ -197,7 +197,7 @@ def summarize(path, period, include_details):
     # The September workbook labels its September iFest scores "iFest jul".
     if period == "2026-09":
         tryout_columns += ("ifest jul",)
-    optional = ("skor akhir", "notes qa", "nilai to", *tryout_columns)
+    optional = ("skor akhir", "notes qa", "nilai to", "tapping attitude", "tapping skill", "tapping knowledge", *tryout_columns)
     groups = {name: empty_group() for name in SEGMENTS}
     csr_counts = dict.fromkeys((*SEGMENTS, "GraPARI model belum tercatat", "CTP belum terpetakan"), 0)
     excluded = incomplete = unassigned = 0
@@ -262,6 +262,19 @@ def summarize(path, period, include_details):
                 group = bucket.setdefault(session, dict.fromkeys(result, 0))
                 for key, value in result.items():
                     group[key] += value
+        tapping_scores = None
+        if include_details:
+            tapping_scores = []
+            for tcol in ("tapping attitude", "tapping skill", "tapping knowledge"):
+                raw_t = row.get(tcol, "")
+                if not raw_t:
+                    tapping_scores.append(None)
+                    continue
+                try:
+                    tval = float(raw_t.replace(",", "."))
+                    tapping_scores.append(tval if math.isfinite(tval) and 0 <= tval <= 100 else None)
+                except ValueError:
+                    tapping_scores.append(None)
         if quadrant.casefold() == "non kuadran":
             excluded += 1
             if include_details and field("job").casefold() == "cs sar" and mapped_ctp:
@@ -269,7 +282,7 @@ def summarize(path, period, include_details):
                     candidate = Decimal(field("skor akhir").replace(",", "."))
                     if candidate.is_finite() and 0 <= candidate <= 100:
                         ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
-                                                 [], "unclassified", agent_tryout, field("job"), float(candidate))
+                                                 [], "unclassified", agent_tryout, field("job"), float(candidate), tapping_scores)
                 except InvalidOperation:
                     pass
             continue
@@ -292,7 +305,7 @@ def summarize(path, period, include_details):
             unassigned += 1
             if include_details and source_final is not None and mapped_ctp:
                 ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
-                                         scores, "unclassified", agent_tryout, field("job"), source_final)
+                                         scores, "unclassified", agent_tryout, field("job"), source_final, tapping_scores)
             continue
         label = quadrant.upper()
         if not re.fullmatch(r"(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)", label):
@@ -302,7 +315,7 @@ def summarize(path, period, include_details):
         placements[agent] = (segment, label, location, field("employee name") if include_details else "",
                              scores if include_details else None, talent,
                              agent_tryout if include_details else None,
-                             field("job") if include_details else "", source_final)
+                             field("job") if include_details else "", source_final, tapping_scores)
         buckets = [groups[segment]]
         for key in scoped_keys:
             by_segment = locations.setdefault(key, {})

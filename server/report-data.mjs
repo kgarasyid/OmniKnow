@@ -4,9 +4,10 @@ import {localLearningReport} from '../scripts/local-learning.mjs';
 import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
+import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
 import {getSupabaseConfig, getSupabaseDatasets} from './supabase-data.mjs';
 
-const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-grapari','/api/local-grapari-locations']);
+const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
 const reportSupabaseConfig=kind=>(process.env.SUPABASE_REPORTS_ENABLED==='true'||(kind==='ask'&&process.env.SUPABASE_ASK_REPORTS_ENABLED==='true'))?getSupabaseConfig():null;
 
@@ -28,7 +29,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
    const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
-   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
    const cfg=reportSupabaseConfig('learning');
    const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');
