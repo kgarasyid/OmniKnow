@@ -35,6 +35,10 @@ let dashboardTrialRangeStart = DASHBOARD_TRIAL_DEFAULT_START;
 let dashboardAskReportOpen = true;
 let dashboardNationalAskReportOpen = true;
 let dashboardReportTab = 'ask';
+try {
+  const savedReportTab = sessionStorage.getItem('omniknow-report-tab');
+  if (savedReportTab==='ask' || savedReportTab==='training') dashboardReportTab = savedReportTab;
+} catch {}
 const dashboardAskPassDisclosures = new Map();
 const dashboardOpenKpis = new Set();
 const dashboardLearningOpen = new Set();
@@ -456,6 +460,21 @@ function renderDashboardFilters(focusId) {
   if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
 }
 
+function dashboardActiveFilterChips() {
+  const chips = [];
+  if (ctp!=='All CTPs') chips.push({key:'ctp',label:`Channel: ${dashboardChannelLabel()}`});
+  if (dashboardReportAreas?.length) chips.push({key:'areas',label:`Area: ${dashboardReportAreas.join(', ')}`});
+  else if (ctpScope!=='All locations') chips.push({key:'scope',label:`Lokasi: ${ctpScope}`});
+  if (region!=='All Regions') chips.push({key:'region',label:`Region: ${region}`});
+  if (dashboardUnit) chips.push({key:'unit',label:`Unit: ${dashboardLocalUnit()?.[4] || dashboardUnit}`});
+  if (category!=='All Categories') chips.push({key:'category',label:`Kategori: ${category}`});
+  if (q) chips.push({key:'q',label:`Cari: ${q}`});
+  if (!chips.length) return '';
+  return `<div class="dw-active-chips" role="region" aria-label="Filter aktif">${chips.map(c=>
+    `<button type="button" class="dw-filter-chip" data-clear-filter="${c.key}" aria-label="Hapus filter ${el(c.label)}"><span>${el(c.label)}</span><span aria-hidden="true">×</span></button>`
+  ).join('')}</div>`;
+}
+
 function dashboardWorkspace() {
   const xs = filtered();
   const title = dashboardViewTitle();
@@ -503,6 +522,7 @@ function dashboardWorkspace() {
       <div class="dw-filter-title"><strong>Cakupan lokasi</strong><button type="button" class="dw-link" id="dashboardResetFilters">${trial?'Reset filter':'Nasional'}</button></div>
       ${trial ? dashboardTrialPeriodControls() : ''}
       ${dashboardLocationControls(trial)}
+      ${trial ? dashboardActiveFilterChips() : ''}
       <div class="dw-scope">${showExecutiveCards||trial?'':xs.length+' agents · '}${el(dashboardLocationLabel())}${category==='All Categories'?'':' · Activity: '+el(category)}${q?' · Search: '+el(q):''}<span>${trial ? 'Periode laporan · '+el(reportFrom)+' — '+el(reportTo) : 'Demo reporting · October 2026'}</span></div>
     </section>
     <section aria-label="${title}" class="dw-panel">
@@ -870,8 +890,12 @@ function bindDashboard(){
   const selectReportTab = key=>{
     if (!reportTabs.length) return;
     dashboardReportTab = key;
+    try {sessionStorage.setItem('omniknow-report-tab',key);} catch {}
     document.querySelectorAll('[data-dashboard-executive-tab]').forEach(panel=>{
       panel.hidden = panel.dataset.dashboardExecutiveTab!==key;
+    });
+    document.querySelectorAll('[data-dashboard-map-tab]').forEach(panel=>{
+      panel.hidden = panel.dataset.dashboardMapTab!==key;
     });
     document.querySelectorAll('[data-dashboard-kpi-tab]').forEach(group=>{
       group.hidden = group.dataset.dashboardKpiTab!==key;
@@ -916,11 +940,76 @@ function bindDashboard(){
     } else if (destination==='bad-ticket') {
       selectReportTab('training');
       openDashboardBadTickets();
+    } else if (destination==='ask-comparison') {
+      selectReportTab('ask');
+      const target = document.getElementById('canvas-ask-comparison');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start'});
+    } else if (destination==='ask-ranking') {
+      selectReportTab('ask');
+      const target = document.getElementById('canvas-ask-ranking-title');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start'});
     }
   }));
   askReport?.querySelectorAll('[data-ask-pass-group]').forEach(disclosure=>disclosure.addEventListener('toggle',()=>{
     if (disclosure.isConnected) dashboardAskPassDisclosures.set(disclosure.dataset.askPassGroup,disclosure.open);
   }));
+  askReport?.addEventListener('click',event=>{
+    const boxTab = event.target.closest('[data-pass-box-tab]');
+    if (boxTab) {
+      const boxName = boxTab.dataset.passBoxName;
+      const tabId = boxTab.dataset.passBoxTab;
+      dashboardAskPassDisclosures.set(`box:${boxName}`,tabId);
+      const box = boxTab.closest('.canvas-pass-box');
+      box?.querySelectorAll('[data-pass-box-tab]').forEach(btn=>{
+        btn.setAttribute('aria-selected',String(btn.dataset.passBoxTab===tabId));
+      });
+      box?.querySelectorAll('[data-pass-box-panel]').forEach(panel=>{
+        panel.hidden = panel.dataset.passBoxPanel!==`${boxName}:${tabId}`;
+      });
+      return;
+    }
+    const regionBtn = event.target.closest('[data-pass-region-name]');
+    if (regionBtn) {
+      const ch = regionBtn.dataset.passRegionChannel;
+      const areaVal = regionBtn.dataset.passRegionArea;
+      const regionVal = regionBtn.dataset.passRegionName;
+      if (ch) ctp = ch;
+      dashboardReportAreas = null;
+      area = 'All Areas';
+      ctpScope = areaVal || 'All locations';
+      region = regionVal || 'All Regions';
+      dashboardUnit = '';
+      renderDashboardFilters();
+      return;
+    }
+    const groupTab = event.target.closest('[data-pass-group-tab]');
+    if (groupTab) {
+      const selected = groupTab.dataset.passGroupTab;
+      dashboardAskPassDisclosures.set('active-group',selected);
+      const body = groupTab.closest('.canvas-ask-pass-body');
+      body?.querySelectorAll('[data-pass-group-tab]').forEach(btn=>{
+        btn.setAttribute('aria-selected',String(btn.dataset.passGroupTab===selected));
+      });
+      body?.querySelectorAll('[data-pass-group-panel]').forEach(panel=>{
+        panel.hidden = panel.dataset.passGroupPanel!==selected;
+      });
+      return;
+    }
+    const tab = event.target.closest('[data-pass-dim-group]');
+    if (!tab) return;
+    const group = tab.dataset.passDimGroup;
+    const index = Number(tab.dataset.passDimIndex);
+    dashboardAskPassDisclosures.set(`dim:${group}`,index);
+    const parent = tab.closest('.canvas-ask-pass-regions');
+    parent?.querySelectorAll('[data-pass-dim-group]').forEach(btn=>{
+      btn.setAttribute('aria-selected',String(Number(btn.dataset.passDimIndex)===index));
+    });
+    parent?.querySelectorAll('[data-pass-dim-panel]').forEach(panel=>{
+      panel.hidden = panel.dataset.passDimPanel!==`${group}:${index}`;
+    });
+  });
   const segmentPass = askReport?.querySelector('.canvas-ask-segment-pass');
   segmentPass?.addEventListener('click',event=>{
     const trigger = event.target.closest('[data-ask-donut-location]');
@@ -1031,6 +1120,25 @@ function bindDashboard(){
     page = 3;
     render();
   });
+  document.querySelectorAll('[data-clear-filter]').forEach(button=>button.addEventListener('click',()=>{
+    const key = button.dataset.clearFilter;
+    if (key==='ctp') {
+      ctp='All CTPs'; area='All Areas'; region='All Regions'; ctpScope='All locations';
+      dashboardReportAreas=null; dashboardUnit='';
+    } else if (key==='areas' || key==='scope') {
+      dashboardReportAreas=null; area='All Areas'; ctpScope='All locations'; region='All Regions'; dashboardUnit='';
+    } else if (key==='region') {
+      region='All Regions'; dashboardUnit='';
+    } else if (key==='unit') {
+      dashboardUnit='';
+    } else if (key==='category') {
+      category='All Categories';
+    } else if (key==='q') {
+      q='';
+    }
+    resetHardSkillDrilldown();
+    renderDashboardFilters('dashboardResetFilters');
+  }));
   document.getElementById('dashboardResetFilters')?.addEventListener('click',()=>{
     area='All Areas';
     region='All Regions';
