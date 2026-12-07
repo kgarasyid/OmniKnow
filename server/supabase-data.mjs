@@ -136,7 +136,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       const agent = String(r.nik_siad || '').trim();
       if (!agent) continue;
       const job = String(r.job || '').trim();
-      if (job.toLowerCase() === 'non agent') {
+      if (['non agent', 'cs sar'].includes(job.toLowerCase())) {
         excluded++;
         continue;
       }

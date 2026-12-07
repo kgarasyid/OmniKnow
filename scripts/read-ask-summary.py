@@ -218,7 +218,7 @@ def summarize(path, period, include_details):
             raise ValueError("Duplicate ASK ID")
         seen.add(agent)
         quadrant = field("kuadran ask")
-        if field("job").casefold() in {"non agent"}:
+        if field("job").casefold() in {"non agent", "cs sar"}:
             excluded += 1
             continue
         ctp = field("ctp").casefold()

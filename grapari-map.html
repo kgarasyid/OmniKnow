@@ -501,9 +501,19 @@ async function readMapRoster(month,channelFilter=mapChannel) {
     if ((channelFilter && channel!==channelFilter) || !unit || !mapAreaIncluded(area)) return [];
     return [{channel,area,region,id:String(id || ''),unit,count:Object.values(counts).reduce((sum,count)=>sum+count,0)}];
   });
+  const channelTotals = {};
+  for (const [key, metrics] of Object.entries(months[period]?.passLocations || {})) {
+    const [channel,area] = JSON.parse(key);
+    if (!channel || !mapAreaIncluded(area)) continue;
+    channelTotals[channel] = (channelTotals[channel] || 0) + (metrics?.total || 0);
+  }
+  if (!Object.keys(channelTotals).length) {
+    for (const row of units) channelTotals[row.channel] = (channelTotals[row.channel] || 0) + row.count;
+  }
+  const allTotal = Object.values(channelTotals).reduce((sum,value)=>sum+value,0);
   const periodLabel = period ? new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'})
     .format(new Date(period+'-01T00:00:00Z')) : '';
-  return {units,periodLabel,available:Boolean(months[period])};
+  return {units,channelTotals,allTotal,periodLabel,available:Boolean(months[period])};
 }
 
 function directoryWithWorkbook(source, workbook) {
@@ -806,7 +816,7 @@ async function showSiteMap(month) {
   const cities = Object.fromEntries(mapCities.map(city=>[unitPrefix+city.name.toLowerCase(),city]));
   const siteControls = document.querySelector('.area-controls');
   siteControls.setAttribute('aria-label','Pilih site '+mapChannel);
-  const siteButtons = new Map([['Semua','Semua'],...Object.values(cities).map(city=>[city.site,city.name])].map(([key,label])=>{
+  const siteButtons = new Map([['Semua','Semua'],...Object.values(cities).map(city=>[city.site,`${city.site} · ${city.name}`])].map(([key,label])=>{
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -886,15 +896,16 @@ async function showSiteMap(month) {
       marker.dataset.offsetY = city.offsetY;
       marker.dataset.unit = unit;
       marker.dataset.site = city.site;
-      marker.setAttribute('aria-label',mapChannel+' '+city.name);
+      marker.dataset.count = String(count);
+      marker.setAttribute('aria-label',`${mapChannel} · ${city.site} ${city.name}`);
       const selected = mapQuery.get('unitId') ? mapQuery.get('unitId')===id
         : mapQuery.get('unit') ? normalizeUnit(mapQuery.get('unit'))===normalizeUnit(unit) : mapQuery.get('region')===region;
       marker.setAttribute('aria-pressed',String(selected));
       marker.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPath}</svg>`;
       const label = document.createElement('span');
-      label.textContent = city.name;
+      label.textContent = `${city.site} · ${city.name} · ${mapNumber.format(count)}`;
       marker.append(label);
-      const caption = mapChannel+' '+city.name+' · '+mapNumber.format(count)+' CSR · '+periodLabel;
+      const caption = `${mapChannel} · ${city.site} ${city.name} · ${mapNumber.format(count)} CSR · ${periodLabel}`;
       if (selected) {
         detail.textContent = caption;
         selectSiteButton(city.site);
@@ -913,8 +924,9 @@ async function showSiteMap(month) {
     for (const [site,button] of siteButtons) {
       const pins = site==='Semua' ? sitePins : sitePins.filter(pin=>pin.dataset.site===site);
       const count = pins.length;
+      const csrTotal = pins.reduce((sum,pin)=>sum+Number(pin.dataset.count || 0),0);
       const baseLabel = button.dataset.label || site;
-      button.textContent = site==='Semua' ? `${baseLabel} (${mapNumber.format(count)})` : baseLabel;
+      button.textContent = csrTotal ? `${baseLabel} · ${mapNumber.format(csrTotal)}` : baseLabel;
       button.disabled = site!=='Semua' && count===0;
     }
     nationalQuery.disabled = false;
@@ -990,13 +1002,17 @@ async function showNationalMap(month) {
   for (const [index,city] of mapCities.entries()) {
     const pin = document.createElement('div');
     const label = document.createElement('span');
-    label.textContent = city.name;
+    label.textContent = `${city.site} · ${city.name}`;
     const buttons = document.createElement('div');
     buttons.className = 'national-map-sites';
     for (const channel of ['Call Center','E-Care']) {
-      const description = channel+' · '+city.site+' '+city.name;
-      buttons.append(targetButton(channel,city.site,'',description));
-      list.append(targetButton(channel,city.site,channel+' '+city.name,description));
+      const siteTotal = roster.units
+        .filter(row=>row.channel===channel && normalizeUnit(row.unit).includes(city.name.toLowerCase()))
+        .reduce((sum,row)=>sum+row.count,0);
+      const countText = roster.available && siteTotal ? mapNumber.format(siteTotal) : '';
+      const description = `${channel} · ${city.site} ${city.name}${countText?' · '+countText:''}`;
+      buttons.append(targetButton(channel,city.site,countText,description));
+      list.append(targetButton(channel,city.site,`${channel} · ${city.site} ${city.name}${countText?' · '+countText:''}`,description));
     }
     pin.append(label,buttons);
     const {x,y} = projectLocation(city);
@@ -1009,7 +1025,9 @@ async function showNationalMap(month) {
     button.dataset.channel = channel;
     button.setAttribute('aria-pressed',String(!channel));
     if (channel) button.innerHTML = icon(channel);
-    button.append(channel || 'Semua CTP');
+    const totalCount = channel ? roster.channelTotals?.[channel] : roster.allTotal;
+    const baseLabel = channel || 'All CTP';
+    button.append(roster.available && Number.isFinite(totalCount) ? `${baseLabel} · ${mapNumber.format(totalCount)}` : baseLabel);
     button.addEventListener('click',()=>{
       for (const option of filters.children) option.setAttribute('aria-pressed',String(option===button));
       for (const pin of sitePins) {
