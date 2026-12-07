@@ -1,5 +1,7 @@
 # Connect OmniKnow to GitHub and the existing Vercel project
 
+> Historical setup record from 4 November 2026. This checkout already has a GitHub `origin`, and [DASHBOARD-RELEASE.md](DASHBOARD-RELEASE.md) records a later production release. Do not run the repository-creation or `git remote add origin` steps below for this checkout. Use [DEVELOPER-HANDOFF.md](DEVELOPER-HANDOFF.md) for current work and verify the active deployment separately.
+
 ## Access status at handoff — 4 November 2026
 
 The local project and its ZIP provide editable source. They do not grant GitHub repository access, Vercel membership, or deployment permission.
