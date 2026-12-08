@@ -254,6 +254,7 @@ function applyDashboardNationalMapTarget(channel,target) {
 }
 
 function dashboardNationalMapPanel(month,period) {
+  if (typeof checkAuthSession === 'function') checkAuthSession();
   const params = new URLSearchParams({view:'national',month});
   return `<section class="canvas-national-map canvas-learning-report" aria-labelledby="canvas-national-map-title">
    <header class="canvas-national-map-heading">
@@ -499,7 +500,10 @@ function dashboardWorkspace() {
     unit:dashboardLocalUnit()?.[4] || '',
     unitId:dashboardLocalUnit()?.[3] || '',
   }) : null;
-  if (mapParams) appendDashboardReportAreaParams(mapParams);
+  if (mapParams) {
+    appendDashboardReportAreaParams(mapParams);
+    if (typeof checkAuthSession === 'function') checkAuthSession();
+  }
   const map = mapParams
     ? `<iframe class="dw-grapari-map" src="/local-grapari-map?${el(mapParams.toString())}" title="Peta persebaran ${el(dashboardChannelLabel())} 3D"></iframe>`
     : '';
@@ -519,7 +523,7 @@ function dashboardWorkspace() {
      <p>${ctp==='All CTPs'?'Semua CTP':dashboardChannelLabel()}${national?'':` · ${el(location)}`}</p></div>${actions}</header>`:''}
     ${dashboardTabs()}
     <section class="dw-filter${trial?' dw-wall-filters':''}" aria-label="${trial?'Filter dashboard':'Filter lokasi'}">
-      <div class="dw-filter-title"><strong>Cakupan lokasi</strong><button type="button" class="dw-link" id="dashboardResetFilters">${trial?'Reset filter':'Nasional'}</button></div>
+      <div class="dw-filter-title"><strong>Cakupan lokasi</strong><button type="button" class="dw-link" id="dashboardResetFilters">${trial?'Reset filter':'Nasional'}</button>${trial&&typeof audreyLogoutControl==='function'?audreyLogoutControl():''}</div>
       ${trial ? dashboardTrialPeriodControls() : ''}
       ${dashboardLocationControls(trial)}
       ${trial ? dashboardActiveFilterChips() : ''}
@@ -770,7 +774,7 @@ function bindDashboardAskDrilldown(report) {
           const fmt2 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
           const num2 = v => Number.isFinite(v) ? fmt2.format(v) : '—';
           const formatRank = rank => rank>=1&&rank<=3 ? `<span class="ask-rank-badge rank-${rank}">${rank}</span>` : (rank??'—');
-          return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table"><thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama</th><th scope="col">JOB</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${rosterMonths.map(m=>`<th scope="col" class="canvas-ask-rank-num">ASK ${el(shortM(m))}</th>`).join('')}<th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:`ASK${el(curMonthLbl)}`}</th>${!isMulti&&rosterMoM?`<th scope="col" class="canvas-ask-rank-num">ASK${el(prevMonthLbl)}</th><th scope="col" class="canvas-ask-rank-prior">MoM</th>`:''}<th scope="col" class="canvas-ask-rank-no">Rank</th></tr></thead><tbody>${result.rows.map((row,idx)=>`<tr><td class="canvas-ask-rank-no">${result.offset+idx+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th><td>${el(row.job || '—')}</td><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>${rosterMonths.map(m=>`<td class="canvas-ask-rank-num">${num2(row.scores?.[m])}</td>`).join('')}<td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>${!isMulti&&rosterMoM?`<td class="canvas-ask-rank-num">${num2(row.previousScore)}</td><td class="canvas-ask-rank-prior">${Number.isFinite(row.previousScore)?(()=>{const delta=row.score-row.previousScore;const symbol=delta>0.049?'▲':delta< -0.049?'▼':'→';const direction=symbol==='▲'?'Naik':symbol==='▼'?'Turun':'Tetap';return `<span class="canvas-ask-rank-move ${symbol==='▲'?'is-up':symbol==='▼'?'is-down':''}" title="Skor ${el(dashboardShortComparison(result.comparison.month).replace(/^vs /,''))}: ${num2(row.previousScore)}" aria-label="${direction} ${num2(Math.abs(delta))} poin">${symbol} ${num2(Math.abs(delta))} poin</span>`})():`<span title="${result.comparison?.available?'CSR belum dinilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`}</td>`:''}<td class="canvas-ask-rank-no">${formatRank(row.rank)}</td></tr>`).join('')}</tbody></table></div>`;
+          return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table"><thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama</th><th scope="col">JOB</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${rosterMonths.map(m=>`<th scope="col" class="canvas-ask-rank-num">ASK ${el(shortM(m))}</th>`).join('')}${!isMulti&&rosterMoM?`<th scope="col" class="canvas-ask-rank-num">ASK${el(prevMonthLbl)}</th>`:''}<th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:`ASK${el(curMonthLbl)}`}</th>${!isMulti&&rosterMoM?`<th scope="col" class="canvas-ask-rank-prior">MoM</th>`:''}<th scope="col" class="canvas-ask-rank-no">Rank</th></tr></thead><tbody>${result.rows.map((row,idx)=>`<tr><td class="canvas-ask-rank-no">${result.offset+idx+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th><td>${el(row.job || '—')}</td><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>${rosterMonths.map(m=>`<td class="canvas-ask-rank-num">${num2(row.scores?.[m])}</td>`).join('')}${!isMulti&&rosterMoM?`<td class="canvas-ask-rank-num">${num2(row.previousScore)}</td>`:''}<td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>${!isMulti&&rosterMoM?`<td class="canvas-ask-rank-prior">${Number.isFinite(row.previousScore)?(()=>{const delta=row.score-row.previousScore;const symbol=delta>0.049?'▲':delta< -0.049?'▼':'→';const direction=symbol==='▲'?'Naik':symbol==='▼'?'Turun':'Tetap';return `<span class="canvas-ask-rank-move ${symbol==='▲'?'is-up':symbol==='▼'?'is-down':''}" title="Skor ${el(dashboardShortComparison(result.comparison.month).replace(/^vs /,''))}: ${num2(row.previousScore)}" aria-label="${direction} ${num2(Math.abs(delta))} poin">${symbol} ${num2(Math.abs(delta))} poin</span>`})():`<span title="${result.comparison?.available?'CSR belum dinilai bulan lalu':'Data bulan lalu belum tersedia'}">—</span>`}</td>`:''}<td class="canvas-ask-rank-no">${formatRank(row.rank)}</td></tr>`).join('')}</tbody></table></div>`;
         };
         rows.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
           : !result.rows.length ? '<p>Tidak ada nama CSR yang cocok.</p>'

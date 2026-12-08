@@ -686,6 +686,31 @@
   border:1px solid var(--canvas-line);
   border-radius:5px;
 }
+.top-logout-form {
+  display:inline-flex;
+  margin:0;
+}
+.top-logout-btn {
+  min-height:31px;
+  padding:4px 10px;
+  font-size:11px;
+  font-weight:700;
+  color:#c90032;
+  background:#fff5f7;
+  border:1px solid #f0cfd7;
+  border-radius:6px;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.top-logout-btn:hover {
+  background:#ffe8ed;
+  border-color:#e2aab8;
+}
+.dw-wall-filters .dw-filter-title {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
 html:has(.dw-wall-filters) {scroll-padding-top:72px}
 .ctp-trial {
   display:grid;
@@ -2898,6 +2923,7 @@ button.canvas-quadrant-select::after {
 .canvas-pass-family-title svg{width:17px;height:17px}
 .canvas-pass-boxes-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .canvas-pass-box{border:1px solid #e2e8f0;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:8px;min-width:0}
+.canvas-pass-box:only-child{grid-column:1/-1}
 .canvas-pass-box-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:4px;background:#f1f5f9;border-radius:8px}
 .canvas-pass-box-tabs button{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:5px 10px;border-radius:6px;font-size:11.5px;font-weight:700;color:#475569;cursor:pointer}
 .canvas-pass-box-tabs button small{font-size:10.5px;color:#64748b}
@@ -3250,6 +3276,7 @@ button.canvas-quadrant-select::after {
 .canvas-pass-family-title svg{width:17px;height:17px}
 .canvas-pass-boxes-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .canvas-pass-box{border:1px solid #e2e8f0;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:8px;min-width:0}
+.canvas-pass-box:only-child{grid-column:1/-1}
 .canvas-pass-box-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:4px;background:#f1f5f9;border-radius:8px}
 .canvas-pass-box-tabs button{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:5px 10px;border-radius:6px;font-size:11.5px;font-weight:700;color:#475569;cursor:pointer}
 .canvas-pass-box-tabs button small{font-size:10.5px;color:#64748b}
