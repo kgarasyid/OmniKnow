@@ -915,7 +915,7 @@ function dashboardAskListControls(roster=false) {
  return `<p class="canvas-ask-drill-breakdown" hidden></p>
   <form class="canvas-ask-drill-search"><label class="field">Nama CSR / NIK<input type="search" name="q" maxlength="100" autocomplete="off" placeholder="Cari nama atau NIK…"></label>
    <label class="field">CTP<select name="channel"><option value="">${ctp==='All CTPs'?'Semua CTP':el(dashboardChannelLabel())}</option>${(ctp==='All CTPs'?['GraPARI','Call Center','E-Care']:[]).map(channel=>`<option value="${el(channel)}">${el(channel)}</option>`).join('')}</select></label>
-   <label class="field">Area / Site<select name="listArea"><option value="">Semua area / site</option></select></label><label class="field">Unit<select name="listUnit"><option value="">Semua unit</option></select></label>
+   <label class="field">Area / Site<select name="listArea"><option value="">Semua area / site</option></select></label><label class="field">Unit<select name="listUnit"><option value="">Semua unit</option></select></label>${roster?'<label class="field">JOB<select name="listJob"><option value="">Semua JOB</option></select></label>':''}
    <label class="field">Urutkan<select name="sort"><option value="name-asc">Nama A–Z</option><option value="name-desc">Nama Z–A</option><option value="score-desc">Terbesar ke terkecil</option><option value="score-asc">Terkecil ke terbesar</option></select></label>
    <button type="submit" class="btn">Cari</button></form>
   <div class="canvas-ask-drill-rows" aria-live="polite"></div>

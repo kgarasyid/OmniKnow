@@ -643,50 +643,80 @@ function bindDashboardAskDrilldown(report) {
       const direction = delta>0?'Naik':delta<0?'Turun':'Tetap';
       return `<strong title="Skor ${el(priorMonth)}">${scoreLabel(previousScore)}</strong><small class="canvas-ask-rank-move ${delta>0?'is-up':delta<0?'is-down':''}" aria-label="${direction} ${scoreLabel(Math.abs(delta))} poin">${symbol} ${scoreLabel(Math.abs(delta))} poin</small>`;
     };
-    let rankingMeta = { multiMonth: false, shortRange: '', monthCount: 3 };
+    let rankingMeta = { multiMonth: false, shortRange: '', monthCount: 1 };
     const fmt2 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
     const num2 = v => Number.isFinite(v) ? fmt2.format(v) : '—';
-    const rankingTable = (title,rows,comparison,cutoff=limit)=>{
+    const dimCell = (v, highlightLow) => {
+      const low = highlightLow && Number.isFinite(v) && v < 80;
+      return `<td class="canvas-ask-rank-num${low?' is-low':''}">${low?`<span>${num2(v)}</span>`:num2(v)}</td>`;
+    };
+    const rankingTable = (title,rows,comparison,opts={})=>{
       const isMulti = rankingMeta.multiMonth;
+      const askScoreOnly = Boolean(opts.askScoreOnly);
+      const omitCtp = Boolean(opts.omitCtp);
+      const highlightLow = Boolean(opts.highlightLow);
       const sub = isMulti && rankingMeta.shortRange ? `<br><small style="font-weight:500;opacity:.78">(${el(rankingMeta.shortRange)})</small>` : '';
+      if (askScoreOnly) {
+        const avgLabel = rankingMeta.shortRange ? `Avg ASK<br><small style="font-weight:500;opacity:.78">(${el(rankingMeta.shortRange)})</small>` : 'Avg ASK';
+        return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
+         <thead><tr><th scope="col" class="canvas-ask-rank-no">Rank</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama</th><th scope="col">JOB</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th><th scope="col" class="canvas-ask-rank-score">${avgLabel}</th></tr></thead>
+         <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${row.rank ?? (index+1)}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th><td>${el(row.job || '—')}</td><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td><td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong><small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small></td></tr>`).join('')}</tbody>
+        </table></div>`;
+      }
       return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
-       <thead><tr><th scope="col" class="canvas-ask-rank-no">No.</th><th scope="col" class="canvas-ask-rank-nik">NIK</th><th scope="col" class="canvas-ask-rank-name">Nama CSR</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>
+       <thead><tr><th scope="col" class="canvas-ask-rank-no">Rank</th><th scope="col" class="canvas-ask-rank-name">CSR</th>${omitCtp?'':'<th scope="col">CTP</th>'}<th scope="col">Unit / Area</th>
         <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Attitude">Avg A</abbr>${sub}`:'<abbr title="Attitude">A</abbr>'}</th><th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Skill">Avg S</abbr>${sub}`:'<abbr title="Skill">S</abbr>'}</th>
-        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Knowledge">Avg K</abbr>${sub}`:'<abbr title="Knowledge">K</abbr>'}</th><th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:'ASK'}</th>${isMulti?'':'<th scope="col" class="canvas-ask-rank-score canvas-ask-rank-avg">Avg 3 Bln</th>'}
+        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Knowledge">Avg K</abbr>${sub}`:'<abbr title="Knowledge">K</abbr>'}</th><th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:'Skor Akhir'}</th>
         ${!isMulti&&priorMonth?'<th scope="col" class="canvas-ask-rank-prior">MoM</th>':''}</tr></thead>
-       <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${index+1}</td><td class="canvas-ask-rank-nik">${el(row.id || '—')}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}</th>
-        <td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
-        <td class="canvas-ask-rank-num">${num2(row.attitude)}</td><td class="canvas-ask-rank-num">${num2(row.skill)}</td>
-        <td class="canvas-ask-rank-num">${num2(row.knowledge)}</td><td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>
-        ${isMulti?'':`<td class="canvas-ask-rank-score canvas-ask-rank-avg"><strong>${num2(row.threeMonthAvg ?? row.score)}</strong><small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small></td>`}
+       <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${row.rank ?? (index+1)}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}<small class="canvas-ask-rank-sub">${el(row.id || '—')}</small></th>
+        ${omitCtp?'':`<td>${el(row.channel || '—')}</td>`}<td><span class="canvas-ask-rank-unit">${el(row.unit || '—')}</span><small class="canvas-ask-rank-sub">${el(row.areaSite || row.area || '—')}</small></td>
+        ${dimCell(row.attitude,highlightLow)}${dimCell(row.skill,highlightLow)}${dimCell(row.knowledge,highlightLow)}
+        <td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>
         ${!isMulti&&priorMonth?`<td class="canvas-ask-rank-prior">${previousPosition(row.previousScore,row.score,comparison?.available)}</td>`:''}</tr>`).join('')}
        </tbody>
       </table></div>`;
     };
-    const perfectExtrasBlock = (extras,comparison,startIndex=limit)=>(extras?.length
-      ? `<details class="canvas-ask-rank-area canvas-ask-rank-extras"><summary>Lihat ${count.format(extras.length)} CSR lainnya dengan nilai 100 (${rankingMeta.monthCount} bln berturut-turut)</summary><div class="canvas-ask-rank-extras-scroll">${rankingTable(`CSR lainnya dengan nilai 100 (${rankingMeta.monthCount} bln berturut-turut)`,extras,comparison,startIndex)}</div></details>`
-      : '');
-    const rankingCard = (title,rows,comparison,extras=[])=>`<article><h4>${el(title)}</h4>${rankingTable(title,rows,comparison)}${perfectExtrasBlock(extras,comparison,rows.length)}</article>`;
+    const perfectExtrasBlock = (extras,comparison,opts={})=>{
+      if (!extras?.length) return '';
+      const scoreText = fmt2.format(extras[0].score);
+      const label = `Lihat ${count.format(extras.length)} CSR lainnya dengan nilai sama (${scoreText})`;
+      return `<details class="canvas-ask-rank-area canvas-ask-rank-extras"><summary>${label}</summary><div class="canvas-ask-rank-extras-scroll">${rankingTable(label,extras,comparison,opts)}</div></details>`;
+    };
+    const rankingCard = (title,rows,comparison,extras=[],opts={})=>`<article><h4>${el(title)}</h4>${rankingTable(title,rows,comparison,opts)}${perfectExtrasBlock(extras,comparison,opts)}</article>`;
     const areaBottom = areas=>{
       const title = 'Bottom '+limit+' per Area GraPARI';
       return `<article><h4>${title}</h4>${areas?.length?
         areas.map(area=>`<details class="canvas-ask-rank-area"${areas.length===1?' open':''}>
           <summary>${el(area.area)} <small>${count.format(area.total)} CSR dinilai</small></summary>
-          ${rankingTable(title+' · '+area.area,area.rows,area.comparison)}
+          ${rankingTable(title+' · '+area.area,area.rows,area.comparison,{omitCtp:true,highlightLow:true})}
         </details>`).join(''):'<p>Belum ada skor ASK GraPARI untuk area dalam cakupan ini.</p>'}</article>`;
     };
-    const ctpRanks = (title,key,groups)=>`<article><h4>${el(title)}</h4>${groups?.length?
-      groups.map(group=>`<details class="canvas-ask-rank-area"${groups.length===1?' open':''}>
-        <summary>${el(group.channel)} <small>${count.format(group.total)} CSR dinilai</small></summary>
-        ${rankingTable(title+' · '+group.channel,group[key],group.comparison)}
-        ${key==='top'?perfectExtrasBlock(group.topPerfectExtras,group.comparison,group[key]?.length):''}
-      </details>`).join(''):'<p>Belum ada skor ASK per CTP dalam cakupan ini.</p>'}</article>`;
+    const ctpTabbedRanks = groups=>{
+      if (!groups?.length) return '<p>Belum ada skor ASK per CTP dalam cakupan ini.</p>';
+      const saved = rank.dataset.activeCtp;
+      const activeChannel = groups.some(g=>g.channel===saved) ? saved : groups[0].channel;
+      rank.dataset.activeCtp = activeChannel;
+      const tabs = groups.map(g=>{
+        const selected = g.channel === activeChannel;
+        return `<button type="button" class="canvas-ask-ctp-tab${selected?' is-active':''}" role="tab" aria-selected="${selected}" data-ctp-tab="${el(g.channel)}">${el(g.channel)} <span>(${count.format(g.total)})</span></button>`;
+      }).join('');
+      const panels = groups.map(g=>{
+        const selected = g.channel === activeChannel;
+        return `<div class="canvas-ask-ctp-panel" role="tabpanel" data-ctp-panel="${el(g.channel)}"${selected?'':' hidden'}>
+          <div class="canvas-ask-rank-grid">
+            ${rankingCard(`Top ${limit} · ${g.channel}`,g.top,g.comparison,g.topPerfectExtras,{askScoreOnly:true})}
+            ${rankingCard(`Bottom ${limit} · ${g.channel}`,g.bottom,g.comparison,g.bottomTieExtras,{askScoreOnly:true})}
+          </div>
+        </div>`;
+      }).join('');
+      return `<div class="canvas-ask-ctp-tabs" role="tablist" aria-label="Pilih CTP">${tabs}</div>${panels}`;
+    };
     const locationRanks = (title,key,locations)=>{
       return `<article><h4>${title}</h4>${locations?.length?
         locations.map(location=>`<details class="canvas-ask-rank-area">
           <summary>${el(location.location)} <small>${count.format(location.total)} CSR dinilai</small></summary>
-          ${rankingTable(title+' · '+location.location,location[key],location.comparison)}
-          ${key==='top'?perfectExtrasBlock(location.topPerfectExtras,location.comparison,location[key]?.length):''}
+          ${rankingTable(title+' · '+location.location,location[key],location.comparison,{highlightLow:key==='bottom'})}
+          ${key==='top'?perfectExtrasBlock(location.topPerfectExtras,location.comparison,{highlightLow:false}):''}
         </details>`).join(''):'<p>Belum ada skor ASK per lokasi dalam cakupan ini.</p>'}</article>`;
     };
     try {
@@ -703,21 +733,33 @@ function bindDashboardAskDrilldown(report) {
       }
       const singleUnitList = !bottomBy && result?.total <= limit;
       const rankingNote = rankingMeta.multiMonth
-        ? `<p class="canvas-ask-rank-note">Peringkat CSR aktif dihitung dari rata-rata skor ASK selama periode ${el(rankingMeta.shortRange)}.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}</p>`
+        ? `<p class="canvas-ask-rank-note">Peringkat dihitung dari rata-rata Skor Akhir selama periode ${el(rankingMeta.shortRange)} (aturan sama dengan tab ASK Ranking; nilai sama mendapat peringkat yang sama).${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}</p>`
         : priorMonth ? `<p class="canvas-ask-rank-note">${result?.comparison?.available
-        ? `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut dan konsistensi jumlah bulan dinilai (bukan urutan abjad). Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
-        : `Peringkat dihitung dari rata-rata skor 3 bulan terakhir berturut-turut. Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
+        ? `Peringkat dihitung dari Skor Akhir bulan ini (aturan sama dengan tab ASK Ranking; nilai sama mendapat peringkat yang sama). Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
+        : `Peringkat dihitung dari Skor Akhir bulan ini (nilai sama mendapat peringkat yang sama). Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
       rank.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
-        : result.total ? `${rankingNote}${singleUnitList&&!priorMonth?`<p class="canvas-ask-rank-note">Unit ini memiliki ${count.format(result.total)} CSR dinilai; seluruhnya ditampilkan dalam satu daftar.</p>`:''}<div class="canvas-ask-rank-grid">${singleUnitList
+        : result.total ? `${rankingNote}${singleUnitList&&!priorMonth?`<p class="canvas-ask-rank-note">Unit ini memiliki ${count.format(result.total)} CSR dinilai; seluruhnya ditampilkan dalam satu daftar.</p>`:''}${bottomBy==='ctp'
+          ? ctpTabbedRanks(result.rankingsByCtp)
+          : `<div class="canvas-ask-rank-grid">${singleUnitList
           ? rankingCard('Semua CSR di unit ini · skor tertinggi ke terendah',result.top,result.comparison)
-          : bottomBy==='ctp'
-          ? `${ctpRanks('Top '+limit+' per CTP','top',result.rankingsByCtp)}${ctpRanks('Bottom '+limit+' per CTP','bottom',result.rankingsByCtp)}`
           : bottomBy==='location'
           ? `${locationRanks('Top '+limit+' per Lokasi','top',result.rankingsByLocation)}${locationRanks('Bottom '+limit+' per Lokasi','bottom',result.rankingsByLocation)}`
           : `${rankingCard('Top '+limit,result.top,result.comparison,result.topPerfectExtras)}${bottomBy
           ? areaBottom(result.bottomByArea)
-          : rankingCard('Bottom '+limit,result.bottom,result.comparison)}`}</div>`
+          : rankingCard('Bottom '+limit,result.bottom,result.comparison,result.bottomTieExtras,{highlightLow:true})}`}</div>`}`
         : '<p>Belum ada skor ASK untuk cakupan ini.</p>';
+      rank.querySelectorAll('[data-ctp-tab]').forEach(btn=>btn.addEventListener('click',()=>{
+        const target = btn.dataset.ctpTab;
+        rank.dataset.activeCtp = target;
+        rank.querySelectorAll('[data-ctp-tab]').forEach(b=>{
+          const on = b.dataset.ctpTab === target;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        rank.querySelectorAll('[data-ctp-panel]').forEach(p=>{
+          p.hidden = p.dataset.ctpPanel !== target;
+        });
+      }));
       alignNumericTableCells(rank);
     } catch {
       delete rank.dataset.loaded;
@@ -737,6 +779,7 @@ function bindDashboardAskDrilldown(report) {
     const channelFilter = form.elements.namedItem('channel');
     const areaFilter = form.elements.namedItem('listArea');
     const unitFilter = form.elements.namedItem('listUnit');
+    const jobFilter = form.elements.namedItem('listJob');
     const rows = panel.querySelector('.canvas-ask-drill-rows');
     const previous = panel.querySelector('[data-ask-page="previous"]');
     const next = panel.querySelector('[data-ask-page="next"]');
@@ -746,7 +789,7 @@ function bindDashboardAskDrilldown(report) {
 
     async function loadNames() {
       const id = ++requestId;
-      const {code,offset,query,sort,filters,view,band,channel,listArea,listUnit} = state;
+      const {code,offset,query,sort,filters,view,band,channel,listArea,listUnit,listJob} = state;
       const isDimension = Boolean(filters);
       const multiMonth = (isDimension || view==='talent') && dimensionScope.get('from').slice(0,7)!==dimensionScope.get('to').slice(0,7);
       previous.disabled = next.disabled = true;
@@ -754,10 +797,10 @@ function bindDashboardAskDrilldown(report) {
       rows.setAttribute('aria-busy','true');
       rows.innerHTML = '<p>Memuat daftar CSR…</p>';
       try {
-        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='talent'?{band}:view==='roster'?{}:{quadrant:code})),channel,listArea,listUnit,offset,q:query,sort});
+        const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='talent'?{band}:view==='roster'?{}:{quadrant:code})),channel,listArea,listUnit,listJob,offset,q:query,sort});
         if (id!==requestId || !panel.isConnected) return;
         if (result?.options) {
-          for (const [control,values,label,value] of [[areaFilter,result.options.areas,'Semua area / site',listArea],[unitFilter,result.options.units,'Semua unit',listUnit]]) {
+          for (const [control,values,label,value] of [[areaFilter,result.options.areas,'Semua area / site',listArea],[unitFilter,result.options.units,'Semua unit',listUnit],[jobFilter,result.options.jobs || [],'Semua JOB',listJob]]) {
             if (!control) continue;
             control.innerHTML = `<option value="">${label}</option>`+values.map(item=>`<option value="${el(item)}">${el(item)}</option>`).join('');
             control.value = value || '';
@@ -794,7 +837,7 @@ function bindDashboardAskDrilldown(report) {
     }
 
     const applyListFilters = ()=>{
-      Object.assign(state,{offset:0,query:search.value.trim(),sort:order.value,...(channelFilter?{channel:channelFilter.value,listArea:areaFilter.value,listUnit:unitFilter.value}:{})});
+      Object.assign(state,{offset:0,query:search.value.trim(),sort:order.value,...(channelFilter?{channel:channelFilter.value,listArea:areaFilter.value,listUnit:unitFilter.value,listJob:jobFilter?.value || ''}:{})});
       loadNames();
     };
     form.addEventListener('submit',event=>{
@@ -802,9 +845,10 @@ function bindDashboardAskDrilldown(report) {
       applyListFilters();
     });
     order.addEventListener('change',applyListFilters);
-    channelFilter?.addEventListener('change',()=>{areaFilter.value='';unitFilter.value='';applyListFilters()});
-    areaFilter?.addEventListener('change',()=>{unitFilter.value='';applyListFilters()});
-    unitFilter?.addEventListener('change',applyListFilters);
+    channelFilter?.addEventListener('change',()=>{areaFilter.value='';unitFilter.value='';if(jobFilter)jobFilter.value='';applyListFilters()});
+    areaFilter?.addEventListener('change',()=>{unitFilter.value='';if(jobFilter)jobFilter.value='';applyListFilters()});
+    unitFilter?.addEventListener('change',()=>{if(jobFilter)jobFilter.value='';applyListFilters()});
+    jobFilter?.addEventListener('change',applyListFilters);
     previous.addEventListener('click',()=>{state.offset -= pageSize;loadNames()});
     next.addEventListener('click',()=>{state.offset += pageSize;loadNames()});
 
@@ -822,7 +866,7 @@ function bindDashboardAskDrilldown(report) {
     };
   }
 
-  const selection = details=>({scope:scopeKey,offset:0,query:'',channel:'',listArea:'',listUnit:'',sort:'name-asc',...details});
+  const selection = details=>({scope:scopeKey,offset:0,query:'',channel:'',listArea:'',listUnit:'',listJob:'',sort:'name-asc',...details});
   const roster = report.querySelector('[data-ask-roster]');
   if (roster) {
     const list = bindNamesList(roster);
@@ -830,7 +874,7 @@ function bindDashboardAskDrilldown(report) {
     roster.addEventListener('toggle',()=>{
       if (roster.open && !loaded) {
         loaded = true;
-        list.show(selection({view:'roster',channel:'',listArea:'',listUnit:''}));
+        list.show(selection({view:'roster',channel:'',listArea:'',listUnit:'',listJob:''}));
       }
     });
   }
