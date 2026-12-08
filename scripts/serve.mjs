@@ -8,6 +8,7 @@ import { localLearningReport } from './local-learning.mjs';
 import { hardSkillReport } from './hard-skill-report.mjs';
 import { askUnitDetails, localAskDrilldown } from './local-ask-drilldown.mjs';
 import { askFourMonthRanking } from './ask-four-month-ranking.mjs';
+import { askTappingMissing } from './ask-tapping-missing.mjs';
 import { trainingResults } from '../server/training-results.mjs';
 import { handleCmsRequest } from '../server/cms.mjs';
 import { reportData } from '../server/report-data.mjs';
@@ -192,7 +193,7 @@ const server = createServer(async (request, response) => {
     const data = await askData;
     return jsonResponse(request,response,data ? 200 : 503,data?.summary ?? {error:'ASK workbook unavailable'});
   }
-  if (askData && askDetailsEnabled && ['/api/local-ask-unit-details', '/api/local-ask-drilldown', '/api/local-ask-four-month-ranking'].includes(path)) {
+  if (askData && askDetailsEnabled && ['/api/local-ask-unit-details', '/api/local-ask-drilldown', '/api/local-ask-four-month-ranking', '/api/local-ask-tapping-missing'].includes(path)) {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const {host, origin, 'sec-fetch-site':site} = request.headers;
     if (!hosts.includes(host) || (site && site !== 'same-origin' && site !== 'none') || (origin && origin !== `http://${host}`)) {
@@ -202,7 +203,8 @@ const server = createServer(async (request, response) => {
     if (!data) return jsonResponse(request,response,503,{error:'ASK workbook unavailable'});
     const report = path === '/api/local-ask-unit-details'
       ? askUnitDetails(data,url.searchParams) : path === '/api/local-ask-four-month-ranking'
-      ? askFourMonthRanking(data,url.searchParams) : localAskDrilldown(data,url.searchParams);
+      ? askFourMonthRanking(data,url.searchParams) : path === '/api/local-ask-tapping-missing'
+      ? askTappingMissing(data,url.searchParams) : localAskDrilldown(data,url.searchParams);
     return jsonResponse(request,response,report ? 200 : 400,report ?? {error:'Invalid ASK scope'});
   }
   const assets = {'/dashboard-period.js':'text/javascript; charset=utf-8','/dashboard-insights.js':'text/javascript; charset=utf-8','/dashboard-downloads.js':'text/javascript; charset=utf-8','/survey-monitor.js':'text/javascript; charset=utf-8','/survey-feed-template.gs':'text/plain; charset=utf-8','/dashboard-workspace.js':'text/javascript; charset=utf-8','/dashboard-workspace.css':'text/css; charset=utf-8','/help.html':'text/html; charset=utf-8','/help.js':'text/javascript; charset=utf-8'};

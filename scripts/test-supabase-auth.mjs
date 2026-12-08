@@ -30,6 +30,10 @@ try {
     const result = await gateway(request(path), { fetcher: () => { throw Error('Anonymous request reached data'); } });
     assert.equal(result.status, 401, path);
   }
+  const anonMap = await gateway(request('/local-grapari-map?view=national&month=2026-10'));
+  assert.equal(anonMap.status, 401);
+  assert.equal(anonMap.headers.get('x-frame-options'), 'DENY');
+  assert.match(anonMap.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
   const login = await gateway(request('/auth/login'));
   assert.equal(login.status, 200);
   assert.equal(login.headers.get('referrer-policy'), 'same-origin');
@@ -57,8 +61,15 @@ try {
   const userCookie = setCookie.split(';')[0];
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).role, 'user');
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), userOnlyConfig).role, 'user');
-  assert.equal((await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) })).status, 200);
-  assert.equal((await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) })).headers.get('referrer-policy'), 'same-origin');
+  const authedRoot = await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) });
+  assert.equal(authedRoot.status, 200);
+  assert.equal(authedRoot.headers.get('referrer-policy'), 'same-origin');
+  const authedRootHtml = await authedRoot.text();
+  assert.match(authedRootHtml, /<meta name="audrey-auth" content="1">/);
+  assert.doesNotMatch(authedRootHtml, /bottom:12px;right:14px/);
+  const authedMap = await gateway(request('/local-grapari-map?view=national&month=2026-10', { cookie: userCookie }), { root: new URL('../', import.meta.url) });
+  assert.equal(authedMap.status, 200);
+  assert.doesNotMatch(await authedMap.text(), /Keluar akun/);
   for (const path of ['/cms', '/cms.html', '/api/cms/status', '/api/cms/rows?table=ask_employees']) {
     assert.equal((await gateway(request(path, { cookie: userCookie }), { fetcher: () => { throw Error('User reached CMS'); } })).status, 403, path);
   }

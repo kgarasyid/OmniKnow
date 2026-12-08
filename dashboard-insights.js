@@ -851,6 +851,15 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
   const month = String(label).split(' ')[0].slice(0,3);
   return month==='Sep'?'Sept':month;
  };
+ const shortPeriod = (()=>{
+  const raw = String(period||'').trim();
+  if (raw.includes('–')) {
+   const [a,b] = raw.split('–').map(s=>s.trim());
+   return `${shortMonth(a)}–${shortMonth(b)}`;
+  }
+  return /^Q\d\b/i.test(raw) ? raw.split(' ')[0] : shortMonth(raw);
+ })();
+ const dimSub = shortPeriod ? `<br><small style="font-weight:500;opacity:.78">(${el(shortPeriod)})</small>` : '';
  const scoreCell = (value,overall=false,movement=null)=>{
   if (!Number.isFinite(value)) return '<td>—</td>';
   const band = value>=90 ? 'high' : value>=80 ? 'mid' : 'low';
@@ -866,7 +875,7 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
  return `<article class="canvas-panel canvas-ask-performance" aria-labelledby="canvas-ask-performance-title">
   <div class="canvas-ask-section-heading">
   <h3 id="canvas-ask-performance-title" tabindex="-1">Performa A–S–K per Area &amp; Channel</h3>
-  <p>${el(multiMonth?period:comparisonPeriod)} · Skor dari 100${multiMonth?'':' · Selisih ASK dalam poin'}</p>
+  <p>${el(multiMonth?period:comparisonPeriod)} · Skor dari 100${multiMonth?' · Total CSR = total data penilaian seluruh bulan terpilih (bukan jumlah CSR unik)':' · Selisih ASK dalam poin'}</p>
   </div>
   ${rows.some(row=>row.total)?`<ul class="canvas-ask-performance-legend" aria-label="Ambang warna skor ASK dan A–S–K">
    <li class="ask-score-high">≥ 90</li><li class="ask-score-mid">80 hingga &lt; 90</li><li class="ask-score-low">&lt; 80</li>
@@ -876,11 +885,11 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
     ${multiMonth?'':`<colgroup><col style="width:23%"><col style="width:12%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:12%"><col style="width:14%"></colgroup>`}
     <thead><tr>
      <th scope="col">Area / Channel</th>
-     ${multiMonth?'':`<th scope="col">ASK ${el(shortMonth(priorPeriod))}</th>`}
-     <th scope="col">Attitude</th><th scope="col">Skill</th><th scope="col">Knowledge</th>
-     <th scope="col">${ytd?'ASK YTD':range?'ASK periode':`ASK ${el(shortMonth(period))}`}</th>
+     ${multiMonth?'':`<th scope="col">Avg ASK<br><small style="font-weight:500;opacity:.78">(${el(shortMonth(priorPeriod))})</small></th>`}
+     <th scope="col">Avg Attitude${dimSub}</th><th scope="col">Avg Skill${dimSub}</th><th scope="col">Avg Knowledge${dimSub}</th>
+     <th scope="col">${ytd?'Avg ASK YTD':range?'Avg ASK Periode':'Avg ASK'}${dimSub}</th>
      ${multiMonth?'':`<th scope="col">${comparisonPeriod.includes('(QoQ)')?'QoQ':'MoM'}</th>`}
-     <th scope="col">${multiMonth?'Penilaian CSR':'CSR dinilai'}</th>
+     <th scope="col">${multiMonth?'Total CSR':'CSR dinilai'}</th>
     </tr></thead>
     <tbody>${rows.map(row=>{
      const movement = multiMonth ? null : dashboardMoMChange(row.score,row.previous);
@@ -1099,8 +1108,8 @@ function dashboardAskQuadrants(current,previous,{scope,comparisonPeriod,priorPer
     <span title="${number.format(priorShare)}% pada ${el(priorPeriod)}">${dashboardAskOverviewDelta(share,priorShare,'pp')}</span></td>`:''}
   </tr>`;
  });
- return `<article class="canvas-panel canvas-quadrant"><div class="canvas-ask-section-heading"><h3>Distribusi kuadran ASK</h3>
-  <p>${el(scope)}${total?` · ${number.format(total)} CSR${ytd?' pada penilaian terakhir':''}`:''}</p>
+ return `<article class="canvas-panel canvas-quadrant"${multiMonth?` data-ask-quadrant-summary="avg" data-ask-quadrant-scope="${el(scope)}"`:''}><div class="canvas-ask-section-heading"><h3>Distribusi kuadran ASK</h3>
+  <p>${el(scope)}${total?` · ${number.format(total)} CSR${multiMonth?' aktif · rata-rata A, S, K periode':ytd?' pada penilaian terakhir':''}`:''}</p>
   </div>
   ${total?`
    ${series.length?dashboardAskQuadrantChart(rows.filter(({levels,value})=>levels || value),series,number):''}

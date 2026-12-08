@@ -10,6 +10,8 @@ const isMonth = value => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(value ?? '');
 const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') &&
   Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 const isQuadrant = value => /^(?:(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)|BELUM TERSEDIA)$/.test(value ?? '');
+const QUADRANT_BY_KEY = { HHH:'HAHAKO (HA)', HHL:'HALOKO (HA)', HLL:'LOLOKO (HA)', LHH:'HAHAKO (LA)', LLL:'LOLOKO (LA)', LHL:'HALOKO (LA)', HLH:'LOHAKO (HA)', LLH:'LOHAKO (LA)' };
+const avgQuadrantLabel = (att, ski, kno) => QUADRANT_BY_KEY[(att >= 80 ? 'H' : 'L') + (ski >= 80 ? 'H' : 'L') + (kno >= 80 ? 'H' : 'L')];
 const normalize = value => String(value ?? '').trim().toLowerCase();
 const rosterAreaSite = row => {
   if (row.channel==='GraPARI') return row.area || 'Area belum tercatat';
@@ -68,8 +70,8 @@ export function localAskDrilldown(data, query) {
   const offset = Number(offsetValue);
   const exportAll = view === 'roster' && query.get('export') === 'all';
   if (!isDay(from) || !isDay(to) || from > to || (channel && !channels.has(channel)) ||
-      !['ranking', 'quadrant', 'dimension', 'roster', 'tryout', 'talent'].includes(view) ||
-      (view !== 'ranking' && (!/^\d+$/.test(offsetValue) || !Number.isSafeInteger(offset) || !nameOrders.has(sort))) ||
+      !['ranking', 'quadrant', 'quadrant-summary', 'dimension', 'roster', 'tryout', 'talent'].includes(view) ||
+      (!['ranking', 'quadrant-summary'].includes(view) && (!/^\d+$/.test(offsetValue) || !Number.isSafeInteger(offset) || !nameOrders.has(sort))) ||
       (view === 'quadrant' && !isQuadrant(quadrant)) ||
       (view === 'dimension' && (dimension<0 || !['high','low'].includes(level) || (segment && !segments.has(segment)))) ||
       (view === 'talent' && !['excellent','good','core','growth','unclassified'].includes(band))) return null;
@@ -93,11 +95,83 @@ export function localAskDrilldown(data, query) {
   const geoRegions = new Set(query.getAll('geoRegion').map(normalize).filter(Boolean));
   const nameQuery = view !== 'ranking' ? normalize(query.get('q')) : '';
   const months = monthsInScope(data.placements, startMonth, endMonth);
+  const byName = (a, b) => collator.compare(a.name, b.name) || collator.compare(a.channel, b.channel) ||
+    collator.compare(a.area, b.area) || collator.compare(a.region, b.region) || collator.compare(a.unit, b.unit);
+  if (view === 'quadrant-summary' || (view === 'quadrant' && query.get('mode') === 'avg' && months.length > 1)) {
+    const lastMonth = months[months.length - 1];
+    const activeEntries = lastMonth ? Object.entries(data.placements[lastMonth] || {}) : [];
+    const activeIds = new Set();
+    const latestMeta = new Map();
+    for (const [id, placement] of activeEntries) {
+      const [rowSegment, , [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name] = placement;
+      if ((channel && channel !== rowChannel) || !reportArea.matches({channel:rowChannel,area:rowArea}) ||
+          (area && area !== normalize(rowArea)) ||
+          (region && region !== normalize(rowRegion)) || (geoRegions.size && !geoRegions.has(normalize(rowRegion))) ||
+          (unitId ? unitId !== String(rowUnitId ?? '').trim() : unit && unit !== normalize(rowUnit))) continue;
+      activeIds.add(id);
+      latestMeta.set(id, {
+        id, segment: rowSegment, name: String(name ?? '').trim() || '—',
+        channel: rowChannel, area: rowArea,
+        areaSite: rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}),
+        region: rowRegion, unit: rowUnit
+      });
+    }
+    const sums = new Map();
+    for (const m of months) {
+      for (const [id, placement] of Object.entries(data.placements[m] || {})) {
+        if (!activeIds.has(id)) continue;
+        const scores = placement[4];
+        if (!Array.isArray(scores) || scores.length !== 3 || !scores.every(s => Number.isFinite(s) && s >= 0 && s <= 100)) continue;
+        const cur = sums.get(id) || { a: 0, s: 0, k: 0, n: 0 };
+        cur.a += scores[0]; cur.s += scores[1]; cur.k += scores[2]; cur.n += 1;
+        sums.set(id, cur);
+      }
+    }
+    if (view === 'quadrant-summary') {
+      const quadrants = {};
+      const bySegment = {};
+      let total = 0;
+      for (const [id, cur] of sums) {
+        const meta = latestMeta.get(id);
+        const label = avgQuadrantLabel(cur.a / cur.n, cur.s / cur.n, cur.k / cur.n);
+        quadrants[label] = (quadrants[label] || 0) + 1;
+        if (meta.segment) {
+          bySegment[meta.segment] ??= {};
+          bySegment[meta.segment][label] = (bySegment[meta.segment][label] || 0) + 1;
+        }
+        total += 1;
+      }
+      return { quadrants, bySegment, total, activeMonth: lastMonth || null, months };
+    }
+    const matching = [];
+    for (const [id, cur] of sums) {
+      const meta = latestMeta.get(id);
+      const avgA = cur.a / cur.n, avgS = cur.s / cur.n, avgK = cur.k / cur.n;
+      const label = avgQuadrantLabel(avgA, avgS, avgK);
+      if (label !== quadrant) continue;
+      if (nameQuery && !normalize(meta.name).includes(nameQuery) && !normalize(id).includes(nameQuery)) continue;
+      const score = Number(((avgA * 4 + avgS * 3 + avgK * 3) / 10).toFixed(12));
+      matching.push({
+        id, name: meta.name, score, channel: meta.channel, area: meta.area,
+        areaSite: meta.areaSite, region: meta.region, unit: meta.unit
+      });
+    }
+    const order = sort === 'name-desc' ? (a, b) => byName(b, a)
+      : sort === 'score-desc' ? (a, b) => b.score - a.score || byName(a, b)
+      : sort === 'score-asc' ? (a, b) => a.score - b.score || byName(a, b) : byName;
+    const sorted = matching.toSorted(order);
+    return { total: sorted.length, offset, rows: sorted.slice(offset, offset + pageSize) };
+  }
   const rowsForMonths = selectedMonths => (view==='dimension'
     ? selectedMonths.flatMap(month=>Object.entries(data.placements[month]).map(([id,placement])=>({id,placement,month})))
+    : ['roster','ranking'].includes(view)
+    ? selectedMonths.flatMap(month=>[
+        ...Object.entries(data.placements[month]||{}),
+        ...Object.entries(data.summary?.[month]?.rankingExtras||{}),
+      ].map(([id,placement])=>({id,placement,month})))
     : latestPlacements(data.placements, selectedMonths)).flatMap(({
     id,month,
-    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, , sourceFinal],
+    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, jobTitle, sourceFinal],
   }) => {
     if ((channel && channel !== rowChannel) || !reportArea.matches({channel:rowChannel,area:rowArea}) ||
         (area && area !== normalize(rowArea)) ||
@@ -133,15 +207,35 @@ export function localAskDrilldown(data, query) {
     const [attitude, skill, knowledge] = scores;
     // Preserve tied scores despite floating-point differences in the weighted sum.
     const score = Number(((attitude * 4 + skill * 3 + knowledge * 3) / 10).toFixed(12));
-    const row = {name:String(name ?? '').trim() || '—', score:view==='talent' && typeof sourceFinal==='number' && Number.isFinite(sourceFinal) ? sourceFinal : score,
+    const row = {name:String(name ?? '').trim() || '—', score:['talent','roster','ranking'].includes(view) && typeof sourceFinal==='number' && Number.isFinite(sourceFinal) ? sourceFinal : score,
+      ...(view==='roster'?{job:String(jobTitle ?? '').trim() || '—'}:{}),
       channel:rowChannel, area:rowArea, areaSite:rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}), region:rowRegion, unit:rowUnit};
     if (view==='dimension') return [{...row,id,month,dimensionScore:scores[dimension]}];
     if (view==='talent') return [{...row,id,month}];
     return [{...row,id,...(['ranking','roster'].includes(view)?{attitude,skill,knowledge}:{})}];
   });
-  const rows = rowsForMonths(months);
-  const byName = (a, b) => collator.compare(a.name, b.name) || collator.compare(a.channel, b.channel) ||
-    collator.compare(a.area, b.area) || collator.compare(a.region, b.region) || collator.compare(a.unit, b.unit);
+  const isMultiMonthRanking = ['ranking','roster'].includes(view) && months.length > 1;
+  let rows = rowsForMonths(isMultiMonthRanking ? [months[months.length - 1]] : months);
+  if (isMultiMonthRanking) {
+    const history = new Map();
+    for (const m of months) {
+      for (const r of rowsForMonths(monthsInScope(data.placements, m, m))) {
+        const cur = history.get(r.id) || { a: 0, s: 0, k: 0, sc: 0, n: 0, scores: {} };
+        cur.a += r.attitude; cur.s += r.skill; cur.k += r.knowledge; cur.sc += r.score; cur.n += 1;
+        cur.scores[m] = r.score;
+        history.set(r.id, cur);
+      }
+    }
+    rows = rows.map(row => {
+      const cur = history.get(row.id);
+      if (!cur || !cur.n) return { ...row, threeMonthAvg: row.score, threeMonthCount: 1, ...(view==='roster'?{scores:{[months[months.length-1]]:row.score}}:{}) };
+      const attitude = Number((cur.a / cur.n).toFixed(12));
+      const skill = Number((cur.s / cur.n).toFixed(12));
+      const knowledge = Number((cur.k / cur.n).toFixed(12));
+      const avgScore = Number((cur.sc / cur.n).toFixed(['roster','ranking'].includes(view)?2:12));
+      return { ...row, attitude, skill, knowledge, score: avgScore, threeMonthAvg: avgScore, threeMonthCount: cur.n, ...(view==='roster'?{scores:cur.scores}:{}) };
+    });
+  }
   if (view === 'ranking') {
     const requestedLimit = query.get('limit');
     const limit = requestedLimit === '5' ? 5 : requestedLimit === '10' ? 10 : !channel ? 10 : 5;
@@ -154,7 +248,7 @@ export function localAskDrilldown(data, query) {
       previousRows = rowsForMonths(monthsInScope(data.placements, month, month));
       comparison = {month, available:previousRows.length > 0};
     }
-    const threeMonthKeys = [2, 1, 0].map(offset => {
+    const threeMonthKeys = isMultiMonthRanking ? [] : [2, 1, 0].map(offset => {
       const d = new Date(endMonth + '-01T00:00:00Z');
       d.setUTCMonth(d.getUTCMonth() - offset);
       return d.toISOString().slice(0, 7);
@@ -167,7 +261,7 @@ export function localAskDrilldown(data, query) {
         threeMonthHistory.set(r.id, list);
       }
     }
-    const withThreeMonths = list => list.map(row => {
+    const withThreeMonths = list => isMultiMonthRanking ? list : list.map(row => {
       const scores = threeMonthHistory.get(row.id) || [row.score];
       const threeMonthAvg = Number((scores.reduce((s, v) => s + v, 0) / scores.length).toFixed(12));
       return {...row, threeMonthAvg, threeMonthCount: scores.length};
@@ -177,8 +271,9 @@ export function localAskDrilldown(data, query) {
       const previousScores = new Map(previous.map(({id,score})=>[id,score]));
       const enriched = withThreeMonths(current).map(row => comparison
         ? {...row, previousRank:previousRanks.get(row.id) ?? null, previousScore:previousScores.get(row.id) ?? null} : row);
-      const order = (a, b) =>
-        direction * (a.threeMonthAvg - b.threeMonthAvg) ||
+      const order = (a, b) => isMultiMonthRanking
+        ? direction * (a.threeMonthAvg - b.threeMonthAvg) || collator.compare(a.id, b.id)
+        : direction * (a.threeMonthAvg - b.threeMonthAvg) ||
         (b.threeMonthCount - a.threeMonthCount) ||
         direction * (a.score - b.score) ||
         direction * ((a.previousScore ?? a.score) - (b.previousScore ?? b.score)) ||
@@ -189,13 +284,20 @@ export function localAskDrilldown(data, query) {
     const perfect100Extras = (current = rows, previous = previousRows, take = limit) => {
       const previousRanks = new Map(previous.toSorted((a, b) => -1 * (a.score - b.score) || byName(a, b) || collator.compare(a.id, b.id)).map(({id},index)=>[id,index+1]));
       const previousScores = new Map(previous.map(({id,score})=>[id,score]));
+      const targetMonths = isMultiMonthRanking ? months.length : 3;
       const sorted = withThreeMonths(current)
-        .filter(r => r.threeMonthAvg === 100 && r.threeMonthCount === 3)
+        .filter(r => r.threeMonthAvg === 100 && r.threeMonthCount === targetMonths)
         .map(row => comparison ? {...row, previousRank:previousRanks.get(row.id) ?? null, previousScore:previousScores.get(row.id) ?? null} : row)
         .toSorted((a, b) => byName(a, b) || collator.compare(a.id, b.id));
       return sorted.slice(take);
     };
-    const result = {total:rows.length, top:ranking(-1), topPerfectExtras:perfect100Extras(), ...(comparison ? {comparison} : {})};
+    const result = {
+      total: rows.length,
+      ...(isMultiMonthRanking ? { multiMonth: true, monthCount: months.length, periodRange: [months[0], months[months.length - 1]] } : {}),
+      top: ranking(-1),
+      topPerfectExtras: perfect100Extras(),
+      ...(comparison ? {comparison} : {}),
+    };
     if (query.get('bottomBy') === 'ctp') {
       const rankingsByCtp = [...channels].flatMap(channel=>{
         const current = rows.filter(row=>row.channel===channel);
@@ -260,13 +362,35 @@ export function localAskDrilldown(data, query) {
   const values = (records,key)=>[...new Set(records.map(row=>row[key]).filter(Boolean))].sort(collator.compare);
   options = {areas:values(rosterRows,'areaSite'),units:values(areaRows,'unit')};
   listRows = areaRows.filter(row=>!listUnit || normalize(row.unit)===listUnit);
+  if (view === 'roster') {
+    const rankScore = r => Number((r.score ?? 0).toFixed(2));
+    const rankedAll = listRows.toSorted((a, b) => rankScore(b) - rankScore(a) || collator.compare(a.id ?? '', b.id ?? ''));
+    const ranks = new Map();
+    let priorScore, priorRank = 0;
+    for (const r of rankedAll) {
+      const s = rankScore(r);
+      if (s !== priorScore) { priorScore = s; priorRank += 1; }
+      ranks.set(r.id, priorRank);
+    }
+    listRows = listRows.map(r => ({ ...r, score: rankScore(r), rank: ranks.get(r.id) ?? null }));
+  }
   const direction = sort.endsWith('-desc') ? -1 : 1;
   const byScore = sort.startsWith('score-');
   const sortRows = (a,b)=>{
     const scoreA = view==='dimension' ? a.dimensionScore : a.score;
     const scoreB = view==='dimension' ? b.dimensionScore : b.score;
-    const order = byScore ? direction*(scoreA-scoreB) || byName(a,b) : direction*byName(a,b);
+    const order = byScore
+      ? (view==='roster' ? direction*(scoreA-scoreB) || collator.compare(a.id ?? '', b.id ?? '') : direction*(scoreA-scoreB) || ((b.threeMonthCount ?? 0) - (a.threeMonthCount ?? 0)) || byName(a,b))
+      : direction*byName(a,b);
     return order || collator.compare(a.month ?? '',b.month ?? '') || collator.compare(a.id ?? '',b.id ?? '');
   };
-  return {total:listRows.length,offset,...(options?{options}:{}),...(comparison?{comparison}:{}),rows:listRows.sort(sortRows).slice(offset,exportAll?undefined:offset+pageSize)};
+  return {
+    total: listRows.length,
+    offset,
+    ...(view==='roster' ? { currentMonth: months[months.length - 1] || startMonth, months } : {}),
+    ...(isMultiMonthRanking ? { multiMonth: true, monthCount: months.length, periodRange: [months[0], months[months.length - 1]] } : {}),
+    ...(options?{options}:{}),
+    ...(comparison?{comparison}:{}),
+    rows: listRows.sort(sortRows).slice(offset,exportAll?undefined:offset+pageSize),
+  };
 }
