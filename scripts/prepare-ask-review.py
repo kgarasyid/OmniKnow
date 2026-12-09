@@ -12,7 +12,7 @@ import sys
 
 
 def load_reader():
-    path = Path(__file__).with_name("clean-ask-raw.py")
+    path = Path(__file__).with_name("clean-ask-raw-final.py")
     spec = importlib.util.spec_from_file_location("ask_clean", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

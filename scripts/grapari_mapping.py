@@ -9,11 +9,17 @@ from xlsx_rows import xlsx_rows, xlsx_sheet_names
 FINAL_MAPPING_DIR = Path("private-data/mapping/mapping final")
 DEFAULT_MAPPING_CSV = FINAL_MAPPING_DIR / "grapari-aktif-2026.csv"
 
-REGION_TO_ASK = {
-    "jawa barat": "Jabar",
-    "jakarta banten": "Jakarta dan Banten",
-    "eastern jabotabek": "East Jakarta",
+REGION_TO_MASTER = {
+    "jabar": "Jawa Barat",
+    "jakarta dan banten": "Jakarta Banten",
+    "east jakarta": "Eastern Jabotabek",
 }
+
+
+def normalize_regional(value):
+    """Use the exact Region spelling from the final GraPARI mapping."""
+    regional = str(value or "").strip()
+    return REGION_TO_MASTER.get(regional.casefold(), regional)
 
 UNIT_ALIASES = {
     "grapari bintaro jaya xchange": "grapari bintaro",
@@ -79,10 +85,11 @@ def load_grapari_mapping(path=None):
             continue
         area = str(row.get("Area", "")).strip()
         raw_region = str(row.get("Region", "")).strip()
-        regional = REGION_TO_ASK.get(raw_region.casefold(), raw_region)
+        regional = raw_region
         model = str(row.get("Bisnis Model", "")).strip().upper()
         entry = {
             "unit_name": unit_name,
+            "unit_id": str(row.get("UNIT ID SIAD", "")).strip().removesuffix(".0"),
             "area": area,
             "regional": regional,
             "model": model if model in {"MOMO", "TOMO"} else "",
@@ -116,3 +123,26 @@ def normalize_grapari_unit(unit_name, regional, area, mapping):
         matched["regional"] or regional,
         matched["area"] or area,
     )
+
+
+def load_non_grapari_mapping(path=None):
+    """Read the separate final non-GraPARI workbook, keyed by Unit ID."""
+    if path is None:
+        files = sorted(FINAL_MAPPING_DIR.glob("non-grapari-aktif-*.xlsx"))
+        if not files:
+            raise ValueError("Final non-GraPARI mapping workbook is missing")
+        path = files[-1]
+    lookup = {}
+    for row in _iter_mapping_rows(Path(path)):
+        unit_id = str(row.get("Unit ID", "")).strip().removesuffix(".0")
+        if not unit_id:
+            continue
+        entry = {key: str(row.get(label, "")).strip() for key, label in (
+            ("unit_name", "Unit Name"), ("ctp", "CTP"),
+            ("model", "Business Model"), ("regional", "Regional"), ("area", "Area"))}
+        if not all(entry.values()) or entry["ctp"] not in {"Call Center", "E-Care"}:
+            raise ValueError(f"Invalid non-GraPARI mapping for Unit ID {unit_id}")
+        if unit_id in lookup:
+            raise ValueError(f"Duplicate non-GraPARI Unit ID {unit_id}")
+        lookup[unit_id] = entry
+    return lookup
