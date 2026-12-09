@@ -166,11 +166,12 @@ export function localAskDrilldown(data, query) {
     ? selectedMonths.flatMap(month=>Object.entries(data.placements[month]).map(([id,placement])=>({id,placement,month})))
     : ['roster','ranking'].includes(view)
     ? selectedMonths.flatMap(month=>[
-        ...Object.entries(data.placements[month]||{}),
-        ...Object.entries(data.summary?.[month]?.rankingExtras||{}),
-      ].map(([id,placement])=>({id,placement,month})))
+        ...Object.entries(data.placements[month]||{}).map(([id,placement])=>({id,placement,month,isExcluded:false})),
+        ...Object.entries(data.summary?.[month]?.rankingExtras||{}).map(([id,placement])=>({id,placement,month,isExcluded:false})),
+        ...(exportAll ? Object.entries(data.summary?.[month]?.excludedPlacements||{}).map(([id,placement])=>({id,placement,month,isExcluded:true})) : []),
+      ])
     : latestPlacements(data.placements, selectedMonths)).flatMap(({
-    id,month,
+    id,month,isExcluded,
     placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, jobTitle, sourceFinal],
   }) => {
     if ((channel && channel !== rowChannel) || !reportArea.matches({channel:rowChannel,area:rowArea}) ||
@@ -200,15 +201,18 @@ export function localAskDrilldown(data, query) {
         channel: rowChannel, area: rowArea, region: rowRegion, unit: rowUnit,
       }];
     }
-    if (!Array.isArray(scores) || scores.length !== 3 || !scores.every(score => Number.isFinite(score) && score >= 0 && score <= 100)) return [];
+    const hasScores = Array.isArray(scores) && scores.length === 3 && scores.every(score => Number.isFinite(score) && score >= 0 && score <= 100);
+    if (!hasScores && !isExcluded) return [];
     if (view==='dimension' && ((segment && rowSegment!==segment) || (locationArea && locationArea!==normalize(rowArea)) ||
         (locationRegionSet.size && !locationRegionSet.has(normalize(rowRegion))) ||
         (scores[dimension]>=80)!==(level==='high'))) return [];
-    const [attitude, skill, knowledge] = scores;
+    const [attitude, skill, knowledge] = hasScores ? scores : [null, null, null];
     // Preserve tied scores despite floating-point differences in the weighted sum.
-    const score = Number(((attitude * 4 + skill * 3 + knowledge * 3) / 10).toFixed(12));
-    const row = {name:String(name ?? '').trim() || '—', score:['talent','roster','ranking'].includes(view) && typeof sourceFinal==='number' && Number.isFinite(sourceFinal) ? sourceFinal : score,
+    const score = hasScores ? Number(((attitude * 4 + skill * 3 + knowledge * 3) / 10).toFixed(12)) : null;
+    const finalScore = ['talent','roster','ranking'].includes(view) && typeof sourceFinal==='number' && Number.isFinite(sourceFinal) ? sourceFinal : score;
+    const row = {name:String(name ?? '').trim() || '—', score:finalScore,
       ...(['roster','ranking'].includes(view)?{job:String(jobTitle ?? '').trim() || '—'}:{}),
+      ...(exportAll ? {kpiStatus: isExcluded ? (String(jobTitle ?? '').trim() || 'Excluded') : 'KPI'} : {}),
       channel:rowChannel, area:rowArea, areaSite:rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}), region:rowRegion, unit:rowUnit};
     if (view==='dimension') return [{...row,id,month,dimensionScore:scores[dimension]}];
     if (view==='talent') return [{...row,id,month}];
@@ -367,7 +371,7 @@ export function localAskDrilldown(data, query) {
   listRows = unitRows.filter(row=>!listJob || normalize(row.job)===listJob);
   if (view === 'roster') {
     const rankScore = r => Number((r.score ?? 0).toFixed(2));
-    const rankedAll = listRows.toSorted((a, b) => rankScore(b) - rankScore(a) || collator.compare(a.id ?? '', b.id ?? ''));
+    const rankedAll = listRows.filter(r => !r.kpiStatus || r.kpiStatus === 'KPI').toSorted((a, b) => rankScore(b) - rankScore(a) || collator.compare(a.id ?? '', b.id ?? ''));
     const ranks = new Map();
     let priorScore, priorRank = 0;
     for (const r of rankedAll) {
@@ -375,7 +379,11 @@ export function localAskDrilldown(data, query) {
       if (s !== priorScore) { priorScore = s; priorRank += 1; }
       ranks.set(r.id, priorRank);
     }
-    listRows = listRows.map(r => ({ ...r, score: rankScore(r), rank: ranks.get(r.id) ?? null }));
+    listRows = listRows.map(r => ({
+      ...r,
+      score: typeof r.score === 'number' ? rankScore(r) : null,
+      rank: (!r.kpiStatus || r.kpiStatus === 'KPI') ? (ranks.get(r.id) ?? null) : null,
+    }));
   }
   const direction = sort.endsWith('-desc') ? -1 : 1;
   const byScore = sort.startsWith('score-');

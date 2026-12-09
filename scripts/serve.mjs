@@ -129,6 +129,14 @@ const server = createServer(async (request, response) => {
     response.writeHead(result.status,Object.fromEntries(result.headers));
     return response.end(Buffer.from(await result.arrayBuffer()));
   }
+  if (!learningData && ['/api/local-learning','/api/local-hard-skill','/local-hard-skill-documentation.png'].includes(path)) {
+    const snapRes = await reportData(new Request(url, { method: request.method, headers: request.headers }));
+    if (snapRes) {
+      const out = Buffer.from(await snapRes.arrayBuffer());
+      response.writeHead(snapRes.status, { ...Object.fromEntries(snapRes.headers.entries()), 'Content-Length': out.length });
+      return response.end(request.method === 'HEAD' ? undefined : out);
+    }
+  }
   if (learningData && ['/api/local-learning','/api/local-hard-skill','/local-hard-skill-documentation.png'].includes(path)) {
     const {host, origin, 'sec-fetch-site':site} = request.headers;
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(host) ||

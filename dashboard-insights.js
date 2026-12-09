@@ -2253,6 +2253,12 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    tryoutCount ? `${number.format(tryoutCount)} nilai TO` : '',
    tryoutBenchmark || (!multiMonth ? monthLabel(reportMonth) : ''),
   ].filter(Boolean).join(' · ');
+  const pairDetails = Array.isArray(learning?.testBreakdown?.pairDetails) ? learning.testBreakdown.pairDetails : [];
+  const passTotal = pairDetails.length;
+  const passCount = pairDetails.filter(row=>Number(row.post)>=80).length;
+  const passRate = passTotal ? (100*passCount/passTotal) : null;
+  const dropCount = pairDetails.filter(row=>row.movement==='turun').length;
+  const passKpiNote = passTotal ? `${number.format(passCount)} dari ${number.format(passTotal)} peserta ≥80` : 'Mengikuti pasangan tes reguler';
   const kpis = [
    kpi('csr',locationLabel==='Nasional'&&ctp==='All CTPs'?'Total CSR Nasional':'Total CSR',
     icon(DASHBOARD_CSR_ICON_PATH),
@@ -2261,7 +2267,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    kpi('ask','Rata-rata ASK',icon('M3 4v16h18M6 15l4-4 4 2 5-6m-4 0h4v4'),
     headline(averageAsk,'/100',priorAsk)+mom(averageAsk,priorAsk,'pts'),`Skor berbobot · ${askCoverage}`,
     `<p>Workbook ASK lokal · Attitude 40%, Skill 30%, Knowledge 30%</p>${datedComparison(averageAsk,priorAsk,'/100')}`),
-   kpi('skills','Training Hard Skill',icon('M14 6a4 4 0 0 0-5 5.5l-5.5 5.6a2.4 2.4 0 0 0 3.4 3.4l5.6-5.5A4 4 0 0 0 18 10l-2 2-3-3 2-2Z'),
+   kpi('skills','Peserta Training Hard Skill',icon('M14 6a4 4 0 0 0-5 5.5l-5.5 5.6a2.4 2.4 0 0 0 3.4 3.4l5.6-5.5A4 4 0 0 0 18 10l-2 2-3-3 2-2Z'),
     headline(hardTotal,'CSR',priorHard,hardSkillParticipantTone)+mom(hardTotal,priorHard,'CSR',hardSkillParticipantTone),'Peserta unik · Penurunan = remedial berkurang',
     `<p>${trainingLocal?loadingMessage || 'Workbook Training lokal':source(programs[hard])}${hardCoverage?' · '+hardCoverage:''}</p><p>Penurunan jumlah peserta menandakan berkurangnya kebutuhan remedial atau eskalasi.</p>${datedComparison(hardTotal,priorHard,'CSR')}`),
    kpi('tryout',tryoutScoped?'Rata-rata Tryout':'Rata-rata Tryout Nasional',icon('M9 4H5v17h14V4h-4m-6-1h6v4H9zM8 14l2.5 2.5L16 11'),
@@ -2270,6 +2276,9 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
     `<p>${tryoutScoped?'Rata-rata nilai TO terisi untuk cakupan filter ini.':'Rata-rata seluruh nilai TO terisi secara nasional pada periode ini.'}</p>${tryoutBenchmark?`<p>${tryoutBenchmark}</p>`:''}${datedComparison(tryoutDisplay,tryoutPrior,'/100')}`),
    kpi('tests','Pre-test &amp; Post-test Reguler',icon('M3 7h17m-4-4 4 4-4 4m5 6H4m4-4-4 4 4 4'),
     pairedKpi,pairedCountNote,`<p>${pairNote}</p>${pairedComparisons}`),
+   kpi('passrate','Kelulusan Post-test (≥80)',icon('M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'),
+    headline(passRate,'%'),passKpiNote,
+    `<p>Persentase peserta evaluasi reguler yang mencapai ambang skor target 80 pada post-test.</p>${dropCount?`<p>${number.format(dropCount)} peserta mengalami penurunan skor dari pre-test ke post-test.</p>`:''}`),
   ];
   const channelTrend = ytd ? askMonthlyTrend(trendRows,`Jan–${monthLabel(reportMonth)}`,trendChannels.map(([label])=>label),{
      heading:'Tren ASK per Channel',
@@ -2385,31 +2394,22 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   const trainingExecKey = `training:${ctp}`;
   const trainingDelta = !noComparison && Number.isFinite(hardTotal) && Number.isFinite(priorHard) ? hardTotal - priorHard : null;
   const trainingDeltaText = trainingDelta==null ? '' : trainingDelta===0 ? `Sama dibanding ${priorLabel}.` : `${trainingDelta<0?'Turun':'Naik'} ${number.format(Math.abs(trainingDelta))} CSR dibanding ${priorLabel}.`;
-  const trainingSummaryGrid = `<div class="canvas-ask-exec-grid">
-    ${dashboardExecCard('Summary','summary',[
-     `Peserta unik Training Hard Skill: <strong>${fmt(hardTotal,'CSR')}</strong>${hardCoverage?' ('+el(hardCoverage)+')':''}. ${el(trainingDeltaText)}`,
-     pairedGain!=null?`Evaluasi reguler: Pre-test <strong>${fmt(pairedPre,'/ 100')}</strong> → Post-test <strong>${fmt(pairedPost,'/ 100')}</strong> (${pairedGain>=0?'+':''}${score.format(pairedGain)} pts).`:el(pairNote),
-     Number.isFinite(tryoutDisplay)?`Rata-rata Tryout ${tryoutScoped?el(dashboardChannelLabel()):'Nasional'}: <strong>${fmt(tryoutDisplay,'/ 100')}</strong>.`:'',
-    ])}
-    ${dashboardExecCard('Pain Points','pain',[
-     trainingDelta>0?`Kenaikan <strong>${number.format(trainingDelta)} CSR</strong> pada Hard Skill menandakan masih tingginya kebutuhan remedial/eskalasi.`:'',
-     Number.isFinite(pairedPost)&&pairedPost<80?`Rata-rata Post-test reguler (<strong>${fmt(pairedPost,'/ 100')}</strong>) masih di bawah ambang target 80.`:'',
-     Number.isFinite(tryoutDisplay)&&tryoutDisplay<80?`Rata-rata Tryout (<strong>${fmt(tryoutDisplay,'/ 100')}</strong>) perlu penguatan materi.`:'',
-     'Nilai pre/post dan ASK berasal dari populasi berbeda; perubahan skor ASK tidak disimpulkan sebagai akibat langsung training.',
-    ])}
-    ${dashboardExecCard('Action Plan / Recommendation','action',[
-     'Tinjau topik materi dengan skor post-test atau Tryout terendah pada rincian distribusi Hard Skill di bawah.',
-     'Fokuskan coaching lanjutan pada unit atau channel dengan frekuensi Bad Ticket tertinggi.',
-     'Pastikan peserta remedial menyelesaikan evaluasi ulang pada periode berikutnya.',
-    ])}
-   </div>`;
+  dashboardTrainingExecContext = {
+   hardTotal, hardCoverage, trainingDelta, trainingDeltaText,
+   pairedPre, pairedPost, pairedGain, pairNote, passRate, passCount, passTotal, dropCount,
+   tryoutDisplay, tryoutScoped, channelLabel: dashboardChannelLabel(),
+   learningGroups, practice,
+  };
+  const cachedHardReport = typeof hardSkillResults!=='undefined' && typeof localLearningQuery==='function'
+   ? hardSkillResults.get(localLearningQuery())?.report : null;
+  const trainingSummaryGrid = buildTrainingExecutiveSummary(dashboardTrainingExecContext, cachedHardReport);
   const trainingExecutive = `<details class="canvas-ask-executive canvas-executive-disclosure" data-executive-channel="${el(trainingExecKey)}"${dashboardExecutiveDisclosures.get(trainingExecKey)!==false?' open':''}>
    <summary><h2>Executive Summary</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
-   <div class="canvas-executive-body">${trainingSummaryGrid}</div>
+   <div class="canvas-executive-body" data-training-executive-body>${trainingSummaryGrid}</div>
   </details>`;
   return `<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
    <div class="canvas-report-tablist" role="tablist" aria-label="Laporan Learning Overview">
-    ${[['ask','Detail ASK'],['training','Detail Training']].map(([key,label])=>`
+    ${[['ask','Performance ASK'],['training','Performance Training']].map(([key,label])=>`
      <button type="button" id="canvas-report-tab-${key}" role="tab" data-dashboard-report-tab="${key}"
       aria-controls="canvas-report-panel-${key}" aria-selected="${dashboardReportTab===key}" tabindex="${dashboardReportTab===key?0:-1}">${label}</button>`).join('')}
    </div>
@@ -2417,8 +2417,8 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    <section class="canvas-kpis" aria-label="KPI dashboard" data-dashboard-kpi-tab="training"${dashboardReportTab==='training'?'':' hidden'}>
     ${noComparison?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
     <div class="canvas-kpi-group is-learning" role="group" aria-labelledby="canvas-kpi-learning-title">
-     <h2 class="canvas-kpi-group-title" id="canvas-kpi-learning-title">Training</h2>
-     <div class="canvas-kpi-group-cards">${[kpis[2],kpis[3],kpis[4]].join('')}</div>
+     <h2 class="canvas-kpi-group-title" id="canvas-kpi-learning-title">Performance Training</h2>
+     <div class="canvas-kpi-group-cards">${[kpis[2],kpis[4],kpis[5]].join('')}</div>
     </div>
    </section>
    <div class="canvas-exec-slot" data-dashboard-executive-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${executiveSummaryPanel}</div>
@@ -2457,6 +2457,89 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
     ${trainingChart}${testChart}${tryoutDetail}</div>
   </section>
  </section>`;
+}
+
+let dashboardTrainingExecContext = null;
+
+function buildTrainingExecutiveSummary(ctx, hardReport = null) {
+ if (!ctx) return '';
+ const number = new Intl.NumberFormat('id-ID');
+ const score = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 1});
+ const fmt = (value, unit = '') => Number.isFinite(value) ? `${score.format(value)}${unit ? ' ' + unit : ''}` : 'Data belum tersedia';
+ const {
+  hardTotal, hardCoverage, trainingDelta, trainingDeltaText,
+  pairedPre, pairedPost, pairedGain, pairNote, passRate, passCount, passTotal, dropCount,
+  tryoutDisplay, tryoutScoped, channelLabel, learningGroups = [], practice = {},
+ } = ctx;
+
+ // Dynamic insights from learningGroups & practice
+ const lowestTryoutLevel = [...(practice.levels || [])]
+  .filter(level => level.attempts > 0 && Number.isFinite(level.score))
+  .sort((a, b) => a.score - b.score)[0] || null;
+ const lowestTryoutChannel = [...learningGroups]
+  .filter(g => g.tryout?.attempts > 0 && Number.isFinite(g.tryout?.score))
+  .sort((a, b) => a.tryout.score - b.tryout.score)[0] || null;
+ const lowestPostChannel = [...learningGroups]
+  .filter(g => g.training?.pairs > 0 && Number.isFinite(g.training?.pairPost))
+  .sort((a, b) => a.training.pairPost - b.training.pairPost)[0] || null;
+
+ // Dynamic insights from hardReport (Bad Ticket & VoC)
+ const ticketChannels = (hardReport?.badTickets || []).map(ticket => {
+  const total = (ticket.serviceTotals || []).reduce((sum, s) => sum + (Number(s.count) || 0), 0)
+   || (ticket.categories || []).reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  return {channel: ticket.channel, total, ticket};
+ }).filter(item => item.total > 0).sort((a, b) => b.total - a.total);
+ const topTicketChannel = ticketChannels[0] || null;
+
+ const categoryMap = new Map();
+ for (const ticket of (hardReport?.badTickets || [])) {
+  for (const row of (ticket.categoryDetails || ticket.categories || [])) {
+   const label = row.category || row.label;
+   const count = Number(row.count) || 0;
+   if (!label || !count) continue;
+   categoryMap.set(label, (categoryMap.get(label) || 0) + count);
+  }
+ }
+ const topTicketCategory = [...categoryMap.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+ const voc = hardReport?.voc;
+ const vocOverall = voc?.responses ? voc.averages?.overall : null;
+ const vocPosShare = voc?.responses ? (100 * (voc.sentiment?.positive || 0) / voc.responses) : null;
+
+ const summaryLines = [
+  `Peserta unik Training Hard Skill: <strong>${fmt(hardTotal, 'CSR')}</strong>${hardCoverage ? ' (' + el(hardCoverage) + ')' : ''}. ${el(trainingDeltaText)}`,
+  pairedGain != null
+   ? `Evaluasi reguler: Pre-test <strong>${fmt(pairedPre, '/ 100')}</strong> → Post-test <strong>${fmt(pairedPost, '/ 100')}</strong> (${pairedGain >= 0 ? '+' : ''}${score.format(pairedGain)} pts${passTotal ? `, ${score.format(passRate)}% lulus ≥80` : ''}).`
+   : el(pairNote),
+ ];
+
+ const painLines = [
+  trainingDelta > 0 ? `Kenaikan <strong>${number.format(trainingDelta)} CSR</strong> pada Hard Skill menandakan masih tingginya kebutuhan remedial/eskalasi.` : '',
+  Number.isFinite(pairedPost) && pairedPost < 80
+   ? `Rata-rata Post-test reguler (<strong>${fmt(pairedPost, '/ 100')}</strong>) masih di bawah target 80${lowestPostChannel ? ` · terendah di <strong>${el(lowestPostChannel.label)}</strong> (${score.format(lowestPostChannel.training.pairPost)})` : ''}.`
+   : (dropCount > 0 ? `Terdapat <strong>${number.format(dropCount)} peserta</strong> yang mengalami penurunan skor dari Pre-test ke Post-test.` : ''),
+  topTicketChannel
+   ? `Volume Bad Ticket tertinggi pada <strong>${el(topTicketChannel.channel)}</strong> (${number.format(topTicketChannel.total)} tiket)${topTicketCategory ? `, didominasi kategori <strong>${el(topTicketCategory[0])}</strong> (${number.format(topTicketCategory[1])} tiket)` : ''}.`
+   : '',
+ ];
+
+ const jumpBtn = (target, label) => `<button type="button" class="canvas-exec-jump" data-training-jump="${target}">${label} →</button>`;
+ const actionLines = [
+  `${topTicketCategory ? `Prioritaskan materi coaching untuk isu <strong>${el(topTicketCategory[0])}</strong>${topTicketChannel ? ` di channel <strong>${el(topTicketChannel.channel)}</strong>` : ''}.` : 'Fokuskan coaching lanjutan pada unit atau channel dengan frekuensi Bad Ticket tertinggi.'} ${jumpBtn('bad-tickets', 'Lihat Bad Ticket')}`,
+  `${passTotal && passTotal - passCount > 0 ? `Pantau <strong>${number.format(passTotal - passCount)} peserta</strong> yang belum mencapai target 80 pada evaluasi Pre/Post.` : 'Tinjau topik materi dengan skor Post-test reguler terendah pada evaluasi di bawah.'} ${jumpBtn('evaluation', 'Buka Evaluasi Pre/Post')}`,
+  `Pantau kelengkapan kehadiran sesi dan tindak lanjut peserta remedial pada periode berjalan. ${jumpBtn('sessions', 'Rincian Sesi')}`,
+ ];
+
+ return `<div class="canvas-ask-exec-grid">
+  ${dashboardExecCard('Summary', 'summary', summaryLines)}
+  ${dashboardExecCard('Pain Points', 'pain', painLines.filter(Boolean).length ? painLines : ['Tidak ada gap signifikan terhadap ambang target 80 pada cakupan ini.'])}
+  ${dashboardExecCard('Action Plan / Recommendation', 'action', actionLines)}
+ </div>`;
+}
+
+function refreshTrainingExecutiveSummary(hardReport) {
+ const slot = document.querySelector('[data-training-executive-body]');
+ if (!slot || !dashboardTrainingExecContext) return;
+ slot.innerHTML = buildTrainingExecutiveSummary(dashboardTrainingExecContext, hardReport);
 }
 
 function executiveSummary(xs){
