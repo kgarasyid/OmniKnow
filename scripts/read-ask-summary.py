@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 from xlsx_rows import xlsx_records, xlsx_rows, xlsx_sheet_names
+from grapari_mapping import load_grapari_mapping, normalize_grapari_unit
 
 SOURCE_MONTHS = {
     alias: month
@@ -189,6 +190,7 @@ def band_for_score(score):
 
 
 def summarize(path, period, include_details):
+    grapari_mapping = load_grapari_mapping()
     year, month = map(int, period.split("-"))
     required = (*REQUIRED, "employee name", "skor akhir") if include_details else REQUIRED
     suffixes = ["", *(f" {alias}" for alias, number in SOURCE_MONTHS.items() if number == month)]
@@ -203,6 +205,7 @@ def summarize(path, period, include_details):
     excluded = incomplete = unassigned = 0
     seen = set()
     placements = {}
+    excluded_placements = {}
     ranking_extras = {}
     roster = {}
     locations = {}
@@ -218,8 +221,50 @@ def summarize(path, period, include_details):
             raise ValueError("Duplicate ASK ID")
         seen.add(agent)
         quadrant = field("kuadran ask")
-        if field("job").casefold() in {"non agent", "cs sar"}:
+        job_raw = field("job")
+        if job_raw.casefold() in {"non agent", "cs sar"}:
             excluded += 1
+            if include_details:
+                ctp = field("ctp").casefold()
+                model = field("business model").casefold()
+                channel = {"grapari": "GraPARI", "call center": "Call Center"}.get(ctp, "E-Care") if ctp in {"grapari", "call center", "ecare", "e-care"} else ""
+                if channel:
+                    area = (field("area") or "Area belum tersedia") if channel == "GraPARI" else ""
+                    region = field("regional") or "Region belum tersedia"
+                    unit_name = field("unit name") or "Unit belum tersedia"
+                    if channel == "GraPARI" and grapari_mapping:
+                        unit_name, region, area = normalize_grapari_unit(unit_name, region, area, grapari_mapping)
+                    elif channel in {"E-Care", "Call Center"} and region.casefold() == "headquarter":
+                        unit_lower = unit_name.casefold()
+                        if "bandung" in unit_lower:
+                            region = "Jabar"
+                        elif "semarang" in unit_lower:
+                            region = "Jateng"
+                    segment = {
+                        ("grapari", "momo"): "Walk In Mitra",
+                        ("grapari", "tomo"): "Walk In TOMO",
+                    }.get((ctp, model)) if ctp == "grapari" else {
+                        "call center": "Call In", "ecare": "E-Care", "e-care": "E-Care",
+                    }.get(ctp)
+                    try:
+                        ex_scores = [float(field(key)) for key in DIMENSIONS]
+                        if len(ex_scores) != 3 or not all(math.isfinite(s) and 0 <= s <= 100 for s in ex_scores):
+                            ex_scores = []
+                    except ValueError:
+                        ex_scores = []
+                    ex_final = None
+                    try:
+                        cand = Decimal(field("skor akhir").replace(",", "."))
+                        if cand.is_finite() and 0 <= cand <= 100:
+                            ex_final = float(cand)
+                    except InvalidOperation:
+                        pass
+                    excluded_placements[agent] = (
+                        segment, quadrant.upper() or "BELUM TERSEDIA",
+                        (channel, area, region, field("unit id"), unit_name),
+                        field("employee name"), ex_scores, "unclassified", None,
+                        job_raw, ex_final, None,
+                    )
             continue
         ctp = field("ctp").casefold()
         model = field("business model").casefold()
@@ -235,6 +280,14 @@ def summarize(path, period, include_details):
         area = (field("area") or "Area belum tersedia") if channel == "GraPARI" else ""
         region = field("regional") or "Region belum tersedia"
         unit_name = field("unit name") or "Unit belum tersedia"
+        if channel == "GraPARI" and grapari_mapping:
+            unit_name, region, area = normalize_grapari_unit(unit_name, region, area, grapari_mapping)
+        elif channel in {"E-Care", "Call Center"} and region.casefold() == "headquarter":
+            unit_lower = unit_name.casefold()
+            if "bandung" in unit_lower:
+                region = "Jabar"
+            elif "semarang" in unit_lower:
+                region = "Jateng"
         location = (channel, area, region, field("unit id"), unit_name)
         mapped_ctp = ctp in {"grapari", "call center", "ecare", "e-care"}
         scoped_keys = list(location_keys(location)) if mapped_ctp else []
@@ -337,7 +390,8 @@ def summarize(path, period, include_details):
             "tryoutScores": tryout_scores, "tryoutLocations": tryout_locations,
             "tappingParameters": tapping_parameters(path, period, roster), "excluded": excluded,
             "incomplete": incomplete, "unassigned": unassigned,
-            "rankingExtras": ranking_extras}, placements
+            "rankingExtras": ranking_extras,
+            **({"excludedPlacements": excluded_placements} if include_details else {})}, placements
 
 
 def read_months(folder, include_details=False):

@@ -17,6 +17,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
+from grapari_mapping import load_grapari_mapping, normalize_grapari_unit
+
 MONTHS = {alias: month for month, aliases in enumerate((
     ("jan", "januari"), ("feb", "februari"), ("mar", "maret"),
     ("apr", "april"), ("mei", "may"), ("jun", "juni"), ("jul", "juli"),
@@ -279,7 +281,7 @@ def match_siad_record(siad_ref, nik, employee_name, unit_id, unit_name, job_name
     return candidates[0] if len(candidates) == 1 else None
 
 
-def clean_row(period, source_file, number, source, siad_ref=None):
+def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None):
     get = lambda label: source.get(label, "").strip()
     nik_siad = get("nik siad")
     employee_name = get("employee name")
@@ -310,6 +312,17 @@ def clean_row(period, source_file, number, source, siad_ref=None):
 
     ctp = get("ctp").casefold().replace("-", "").replace(" ", "")
     channel = {"grapari": "GraPARI", "callcenter": "Call Center", "ecare": "E-Care"}.get(ctp, "")
+    regional = get("regional")
+    if channel == "GraPARI" and grapari_mapping:
+        unit_name, regional, area = normalize_grapari_unit(unit_name, regional, area, grapari_mapping)
+    elif channel in {"E-Care", "Call Center"}:
+        area = channel
+        if regional.casefold() == "headquarter":
+            unit_lower = unit_name.casefold()
+            if "bandung" in unit_lower:
+                regional = "Jabar"
+            elif "semarang" in unit_lower:
+                regional = "Jateng"
     model_raw = get("business model").casefold()
     if channel == "GraPARI":
         if not model_raw:
@@ -322,7 +335,7 @@ def clean_row(period, source_file, number, source, siad_ref=None):
         else:
             model = {"momo": "MOMO", "mitra": "MOMO", "tomo": "TOMO"}.get(model_raw, "")
     else:
-        model = ""
+        model = channel
     segment = ({"MOMO": "MOMO", "TOMO": "TOMO"}.get(model, "") if channel == "GraPARI"
                else {"Call Center": "Call In", "E-Care": "E-Care"}.get(channel, ""))
     quadrant = get("kuadran ask")
@@ -386,8 +399,8 @@ def clean_row(period, source_file, number, source, siad_ref=None):
     siad_source = siad_ref["file_name"] if (siad_ref and imputed_fields) else ""
     clean = dict(zip(FIELDS, (period, f"{period}-01", source_file, "Data ASK", number,
         nik_siad, employee_name, job, job_name,
-        unit_id, unit_name, get("regional"), area,
-        channel or get("ctp"), get("unit third party"), model if channel == "GraPARI" else "",
+        unit_id, unit_name, regional, area,
+        channel or get("ctp"), get("unit third party"), model,
         *(str(score) if score is not None else "" for score in to_scores[:4]),
         get("ifest source column"), str(to_scores[4]) if to_scores[4] is not None else "",
         *(str(score) if score is not None else "" for score in tapping_scores),
@@ -403,7 +416,7 @@ def clean_row(period, source_file, number, source, siad_ref=None):
     return clean, issues, policy_excluded, quality_excluded, scores
 
 
-def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None):
+def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None):
     period = month_from_name(path.name)
     if not period:
         raise ValueError(f"Unrecognized ASK filename: {path.name}")
@@ -434,7 +447,8 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
             source[canonical] = source.get(original, "")
         if detail_headers:
             source["ifest source column"] = detail_headers["ifest"]
-        clean, issues, policy_excluded, quality_excluded, scores = clean_row(period, path.name, number, source, siad_ref)
+        clean, issues, policy_excluded, quality_excluded, scores = clean_row(
+            period, path.name, number, source, siad_ref, grapari_mapping=grapari_mapping)
         nik = clean["nik_siad"]
         if nik:
             if nik in seen_nik:
@@ -526,6 +540,7 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
                                             *detail_headers.values(), *extra_columns)))
     siad_file = find_siad_file(siad_path, raw_dir=folder)
     siad_ref = load_siad_reference(siad_file) if siad_file else None
+    grapari_mapping = load_grapari_mapping()
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ask-clean-", dir=output.parent) as temp_dir:
         temp = Path(temp_dir)
@@ -540,7 +555,8 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
             for writer in (selected_writer, clean_writer, issue_writer, summary_writer):
                 writer.writeheader()
             summary = process_file(path, clean_writer, issue_writer, selected_writer,
-                                   selected_columns, detail_headers, siad_ref)
+                                   selected_columns, detail_headers, siad_ref,
+                                   grapari_mapping=grapari_mapping)
             summary_writer.writerow(summary)
         for name in ("selected_columns.csv", "clean_rows.csv", "issues.csv", "reconciliation.csv"):
             os.replace(temp / name, output / name)
