@@ -119,3 +119,17 @@ Untuk impor ASK mulai Januari, proses bulan secara berurutan. Setiap bulan menda
 
 
 Mapping final non-GraPARI (`non-grapari-aktif-*.xlsx`) dibaca terpisah berdasarkan Unit ID. CTP, Business Model, Unit Name, Regional, dan Area mengikuti master ini; koreksi channel/model dicatat. Untuk pengisian data penempatan dari SIAD, unit raw dan unit SIAD harus cocok agar snapshot terbaru tidak mengubah penempatan historis. Unit ID yang kosong pada raw tetap kosong sesuai keputusan pengguna; dicatat sebagai temuan dan tidak otomatis menggugurkan KPI.
+
+
+### Cleaning Report Training
+
+`scripts/final-data-training.py` mempertahankan seluruh peserta selain dua baris template terverifikasi pada Online/Offline. NIK terisi tidak diganti. Lookup ASK memakai bulan tanggal training, lalu SIAD dipakai sebagai referensi tambahan dengan pemeriksaan unit/wilayah. Area Contact Center 1/2 dan Unit Type menentukan Bandung/Semarang melalui master non-GraPARI; dua identitas OBC yang sudah diverifikasi dikoreksi menjadi Call Center. Raw Area Contact Center tetap dipertahankan. Nama unit GraPARI yang cocok mengikuti New Name GraPARI 2026; nama pendek hanya ditambah prefiks GraPARI untuk lookup persis, bukan fuzzy matching. Konflik unit/wilayah tidak ditebak, dan unit lama dicatat sebagai informasi.
+
+Tanggal disajikan ISO; tahun selain 2026 dipertahankan dan ditandai untuk review. Nilai kosong dan X tidak diubah menjadi nol. Submit V dengan nilai kosong/X dan submit X dengan nilai positif menjadi temuan. Pre/post dan NIK asli terisi tetap dipertahankan. Data Clean memuat Status Imputasi dan Catatan Imputasi; Catatan Cleaning memuat ringkasan serta setiap perubahan dan temuan. File sumber tidak diubah.
+
+Lima koreksi Online yang telah diverifikasi ASK/SIAD dan disetujui pengguna disimpan pada referensi privat `training-approved-record-corrections.json` di script Training. Koreksi dibatasi ke sheet, NIK raw, nama raw dan tanggal training: dua NIK diperbaiki, satu nama typo dan tiga Area diperbaiki. Semua perubahan dicatat; NIK lain yang sudah terisi tetap dipertahankan.
+
+Offline: pengguna menyetujui standardisasi 30 unit melalui kecocokan NIK dan nama pada ASK bulan training dengan wilayah yang kompatibel. Singkatan Pahlawan dicocokkan secara unik berdasarkan regional/area agar Pahlawan Semarang tidak tertukar dengan Madiun. Tanggal dua sesi batch 12/13 dikoreksi secara terbatas dari 2016-11-26 dan 2016-12-02 menjadi tahun 2026 sesuai persetujuan. Nilai pre-test kosong pada 241 baris tetap kosong dan menjadi temuan; status submit raw V tidak ditebak ulang.
+
+
+Script final Training: `python3 -B scripts/final-data-training.py`. Output default adalah `private-data/DATA TRAINING CLEAN FINAL/DATA TRAINING CLEAN FINAL.xlsx` dan `CATATAN CLEANING TRAINING FINAL.xlsx`. Simpan sumber raw, ASK clean, SIAD, dua master mapping, `training-approved-record-corrections.json`, dan `training-approved-name-corrections.csv` secara privat. Dua file persetujuan ini wajib tersedia agar koreksi peserta yang sudah direview dapat diulang; keduanya tidak masuk Git. Nama raw dan nama setelah standardisasi dicatat. Nilai pre-test Offline yang kosong dengan submit V telah diterima pengguna: tetap kosong, tidak dijadikan nol dan tidak ditandai merah.

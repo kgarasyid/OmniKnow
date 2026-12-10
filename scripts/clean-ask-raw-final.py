@@ -334,7 +334,7 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
                 regional = "Jateng"
     regional = normalize_regional(regional)
     unit_aliases = {
-        "cc bandung": "Call Center Bandung", "cc semarang": "Call Center Semarang",
+        "cc bandung": "CC Bandung", "cc semarang": "CC Semarang",
         "ecare bandung": "E-Care Bandung", "ecare semarang": "E-Care Semarang",
     }
     raw_unit_key = normalize_unit_key(unit_name)

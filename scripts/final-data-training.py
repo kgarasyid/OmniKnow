@@ -1,9 +1,11 @@
 """Clean Report Training.xlsx into dated CLEAN and CATATAN CLEANING workbooks.
 
-Usage: python3 -B scripts/clean-report-training.py [INPUT_XLSX] [OUTPUT_DIR]
+Usage: python3 -B scripts/final-data-training.py [INPUT_XLSX] [OUTPUT_DIR]
 """
 
 import csv
+import importlib.util
+import json
 from datetime import date, timedelta
 from pathlib import Path
 import re
@@ -11,11 +13,11 @@ import sys
 from xml.sax.saxutils import escape
 import zipfile
 
-from grapari_mapping import load_grapari_mapping, normalize_unit_key
+from grapari_mapping import load_grapari_mapping, normalize_unit_key, load_non_grapari_mapping
 from xlsx_rows import xlsx_rows, xlsx_sheet_names
 
 DEFAULT_INPUT = Path("private-data/training-raw/Report Training.xlsx")
-DEFAULT_OUTPUT_DIR = Path("private-data/DATA TRAINING CLEAN")
+DEFAULT_OUTPUT_DIR = Path("private-data/DATA TRAINING CLEAN FINAL")
 ASK_CLEAN_DIR = Path("private-data/ask-clean-2026")
 
 DROP_COLUMNS = {"email", "gmail", "attitude", "skill", "knowledge", "ask"}
@@ -53,6 +55,7 @@ UNIT_TYPE_NORMALIZE = {
 }
 
 NUMERIC_COLS = {"no", "nilai pre test", "nilai post test", "attitude", "skill", "knowledge", "ask"}
+
 
 
 def clean_cell(value):
@@ -97,18 +100,17 @@ def load_ask_nik_lookup(ask_dir=ASK_CLEAN_DIR):
                     continue
                 info = {
                     "nik": nik,
+                    "employee_name": row.get("employee_name", "").strip(),
                     "unit_name": row.get("unit_name", "").strip(),
                     "regional": row.get("regional", "").strip(),
                     "area": row.get("area", "").strip(),
                     "ctp": row.get("ctp", "").strip(),
                 }
-                by_nik[nik] = info
-                stripped = nik.lstrip("0")
-                if stripped and stripped not in by_nik:
-                    by_nik[stripped] = info
+                period = month_dir.name
+                by_nik[(period, nik)] = info
                 nkey = normalize_name_key(row.get("employee_name", ""))
                 if nkey:
-                    by_name.setdefault(nkey, {})[nik] = info
+                    by_name.setdefault((period, nkey), {})[nik] = info
     return by_nik, by_name
 
 
@@ -175,8 +177,17 @@ def parse_score(raw):
 
 def _sheet_xml(headers, rows, highlight_col=None):
     ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    def width(header):
+        key = header.lower()
+        if key in {"catatan imputasi", "catatan", "alasan"}:
+            return 90
+        if key in {"unit grapari", "training", "file"}:
+            return 48
+        if key in {"nama", "status imputasi"}:
+            return 36
+        return 18
     cols_xml = "".join(
-        f'<col min="{i}" max="{i}" width="{70 if h.lower() == "catatan imputasi" else 26 if h.lower() in {"unit grapari", "training", "file", "catatan", "alasan"} else 16}" customWidth="1"/>'
+        f'<col min="{i}" max="{i}" width="{width(h)}" customWidth="1"/>'
         for i, h in enumerate(headers, 1)
     )
     header_cells = "".join(
@@ -204,7 +215,9 @@ def _sheet_xml(headers, rows, highlight_col=None):
                 except ValueError:
                     pass
             cells.append(f'<c r="{ref}"{style_attr} t="inlineStr"><is><t xml:space="preserve">{xml_clean(text_cell(val))}</t></is></c>')
-        row_xmls.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+        lines = max((len(str(row.get(h, ""))) // max(8, int(width(h)) - 4) + 1 for h in headers), default=1)
+        height = max(16, 15 * lines)
+        row_xmls.append(f'<row r="{r_idx}" ht="{height}" customHeight="1">{"".join(cells)}</row>')
 
     last_col = col_letter(max(1, len(headers)))
     last_row = max(1, len(rows) + 1)
@@ -239,9 +252,9 @@ def write_xlsx(output_path, sheets):
         f'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
         f'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
         f'<cellXfs count="3">'
-        f'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        f'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
         f'<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
-        f'<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+        f'<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
         f'</cellXfs>'
         f'</styleSheet>'
     )
@@ -296,8 +309,34 @@ def write_xlsx(output_path, sheets):
     return output_path
 
 
-def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
-    raw_rows = list(xlsx_rows(src_path, sheet_name))
+def load_ask_cleaner():
+    spec = importlib.util.spec_from_file_location("ask_training_reference", Path(__file__).with_name("clean-ask-raw-final.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def load_training_decisions():
+    path = Path("private-data/mapping/mapping final/training-approved-record-corrections.json")
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing approved private Training corrections: {path}")
+    return json.loads(path.read_text())
+
+
+def load_approved_name_corrections():
+    path = Path("private-data/mapping/mapping final/training-approved-name-corrections.csv")
+    if not path.exists():
+        raise FileNotFoundError(f"Missing approved private Training name corrections: {path}")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return {(r["sheet"], r["nik"], r["tanggal"], clean_cell(r["nama_raw"]).upper()): r
+                for r in csv.DictReader(stream)}
+
+
+def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name,
+                siad_ref=None, non_grapari=None, reader=None, approved_names=None, decisions=None):
+    reader = reader or load_ask_cleaner()
+    raw_numbered = list(reader.workbook_rows(src_path, sheet_name))
+    raw_rows = [row for _, row in raw_numbered]
     if not raw_rows:
         raise ValueError(f"Empty sheet {sheet_name} in {src_path}")
 
@@ -311,7 +350,9 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
         "raw_rows": len(raw_rows) - 1,
         "template_removed": 0,
         "duplicates_flagged": 0,
+        "duplicates_removed_approved": 0,
         "nik_changed": 0,
+        "name_standardized": 0,
         "unit_standardized_mapping": 0,
         "unit_standardized_ask_fallback": 0,
         "regional_filled_or_normalized": 0,
@@ -322,15 +363,39 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
     cleaned_rows = []
     open_notes = []
     seen_keys = set()
+    decisions = decisions or {}
+    approved_records = {(r["sheet"], r["nik"], clean_cell(r["nama_raw"]).upper(), r["tanggal"]): r["changes"]
+                        for r in decisions.get("record_corrections", [])}
+    selected = decisions.get("duplicate_selection", {})
+
+    def approved_session(raw):
+        get = lambda key: clean_cell(raw.get(col_for.get(key, ""), ""))
+        return (bool(selected) and sheet_name == selected["sheet"] and get("NIK SIAD") == selected["nik"]
+                and get("Training") == selected["training"]
+                and format_tanggal(get("Tanggal")) == selected["tanggal"] and get("Batch") == selected["batch"])
+
+    selected_exists = any(approved_session(raw)
+                          and parse_score(raw.get(col_for["NILAI PRE TEST"], ""))[0] == selected.get("keep_pre")
+                          and parse_score(raw.get(col_for["NILAI POST TEST"], ""))[0] == selected.get("keep_post")
+                          for _, raw in raw_numbered[1:])
 
     # Row 2 in both Online and Offline is the yellow example/template row (No=1, NIK=24282244, GraPARI Padang Panjang).
-    for excel_row_num, raw in enumerate(raw_rows[1:], 2):
+    for excel_row_num, raw in raw_numbered[1:]:
         if excel_row_num == 2 and clean_cell(raw.get(col_for.get("NIK SIAD", ""), "")) == "24282244":
             stats["template_removed"] += 1
             continue
 
         row = {h: clean_cell(raw.get(col_for[h], "")) for h in kept_headers}
         if not any(row.values()):
+            continue
+
+        if (selected_exists and approved_session(raw)
+                and parse_score(row.get("NILAI PRE TEST", ""))[0] == selected.get("drop_pre")
+                and parse_score(row.get("NILAI POST TEST", ""))[0] == selected.get("drop_post")):
+            stats["duplicates_removed_approved"] += 1
+            open_notes.append({"Sheet": sheet_name, "Baris Raw": excel_row_num,
+                               "NIK SIAD": row["NIK SIAD"], "Kategori": "Duplikat Dikeluarkan (Disetujui)",
+                               "Catatan": f"{row.get('Nama', '')}: catatan pre {selected['drop_pre']}/post {selected['drop_post']} dikeluarkan; pengguna memilih pre {selected['keep_pre']}/post {selected['keep_post']} pada sesi yang sama. Raw dipertahankan."})
             continue
 
         nik = row.get("NIK SIAD", "")
@@ -354,41 +419,123 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
         unit = orig_unit
         area = orig_area
 
-        ask_info = (ask_by_nik.get(nik) or ask_by_nik.get(nik.lstrip("0"))) if nik else None
-        ask_source = "lookup NIK di ASK" if ask_info else ""
-        if not ask_info:
-            nkey = normalize_name_key(row.get("Nama", ""))
-            candidates = list(ask_by_name.get(nkey, {}).values())
+        row_issues = []
+        tanggal_clean = format_tanggal(tanggal)
+        approved_changes = []
+        approved_nik = False
+        if sheet_name in {"Online", "Offline"}:
+            correction = approved_records.get(
+                (sheet_name, nik, clean_cell(row.get("Nama", "")).upper(), tanggal_clean), {})
+            for field, value in correction.items():
+                reason = ("nilai pre-test raw tersedia, disetujui pengguna" if field == "SUBMIT PRE TEST"
+                          else "koreksi terverifikasi ASK/SIAD, disetujui pengguna")
+                approved_changes.append(f"{field} '{row.get(field, '')}' → '{value}' ({reason})")
+                row[field] = value
+            approved_nik = "NIK SIAD" in correction
+            nik = row.get("NIK SIAD", "")
+            area = row.get("Area", "")
+        if (sheet_name == "Offline"
+                and training == "Training Refreshment From Bad Ticket To Best Resolution"):
+            approved_date = {
+                ("2016-11-26", "12"): "2026-11-26",
+                ("2016-12-02", "13"): "2026-12-02",
+            }.get((tanggal_clean, row.get("Batch", "")))
+            if approved_date:
+                approved_changes.append(f"Tanggal '{tanggal_clean}' → '{approved_date}' (koreksi tahun 2016 menjadi 2026, disetujui pengguna)")
+                tanggal_clean = approved_date
+        period = tanggal_clean[:7]
+        try:
+            parsed_date = date.fromisoformat(tanggal_clean)
+            if parsed_date.year != 2026:
+                row_issues.append(f"Tahun tanggal {parsed_date.year}, perlu konfirmasi; tanggal raw dipertahankan")
+        except ValueError:
+            row_issues.append(f"Tanggal tidak valid ({tanggal})")
+
+        ask_info = ask_by_nik.get((period, nik)) if nik else None
+        ask_source = f"NIK pada ASK {period}" if ask_info else ""
+        if not nik:
+            candidates = list(ask_by_name.get((period, normalize_name_key(row.get("Nama", ""))), {}).values())
             compatible = [c for c in candidates if _name_match_compatible(c, unit_type, orig_area, regional)]
             if len(compatible) == 1:
                 ask_info = compatible[0]
-                ask_source = "Nama persis di ASK, NIK tidak ketemu"
+                ask_source = f"nama unik pada ASK {period}"
 
-        # Step 1: Primary standardization via GraPARI active mapping
+        siad = reader.match_siad_record(siad_ref, nik, row.get("Nama", ""), "", unit, "")
+        reference = ask_info
+        reference_source = ask_source
+        if reference is None and siad:
+            master = mapping.get(normalize_unit_key(siad["unit_name"]))
+            non = (non_grapari or {}).get(siad["unit_id"])
+            reference = {
+                "nik": siad["nik"], "unit_name": (master or non or {}).get("unit_name", siad["unit_name"]),
+                "regional": (master or non or {}).get("regional", ""),
+                "area": (master or non or {}).get("area", siad.get("area", "")),
+                "ctp": "GraPARI" if master else (non or {}).get("ctp", ""),
+            }
+            reference_source = f"SIAD {siad_ref['file_name']} (snapshot, bukan bulan training)"
+
+        # Only the two OBC identities verified by the user are reclassified.
+        if unit_type == "OBC" and nik in decisions.get("obc_niks", []):
+            unit_type = "Call Center"
+            reference_source = "koreksi OBC terverifikasi melalui NIK pada ASK dan SIAD"
+
+        cc_id = {
+            ("contact center 1", "Call Center"): "50003",
+            ("contact center 2", "Call Center"): "1001127",
+            ("contact center 1", "E-Care"): "90001",
+            ("contact center 2", "E-Care"): "1002755",
+        }.get((orig_area.casefold(), unit_type))
+        cc = (non_grapari or {}).get(cc_id)
         matched_map = mapping.get(normalize_unit_key(unit)) if unit else None
-        if matched_map:
-            if unit != matched_map["unit_name"]:
-                stats["unit_standardized_mapping"] += 1
+        if not matched_map and unit:
+            matched_map = mapping.get(normalize_unit_key("GraPARI " + unit))
+        # "Pahlawan" exists in Semarang and Madiun: require the supplied region/area.
+        if not matched_map and normalize_unit_key(unit) in {"pahlawan", "grapari pahlawan"}:
+            candidates = {entry["unit_name"]: entry for entry in mapping.values()
+                          if "pahlawan" in normalize_unit_key(entry["unit_name"])
+                          and regional and entry["regional"] == regional
+                          and area and entry["area"] == area}
+            if len(candidates) == 1:
+                matched_map = next(iter(candidates.values()))
+        source_label = "penyeragaman penamaan"
+        if cc:
+            if orig_unit and normalize_unit_key(orig_unit) not in {
+                    normalize_unit_key(cc["unit_name"]), normalize_unit_key(cc["unit_name"].replace("CC ", "Call Center "))}:
+                row_issues.append(f"Unit raw '{orig_unit}' berbeda dari aturan Contact Center/Unit Type")
+            unit, regional = cc["unit_name"], cc["regional"]
+            source_label = "aturan Contact Center 1=Bandung, 2=Semarang + mapping final non-GraPARI"
+            if orig_utype.upper() == "OBC":
+                source_label += "; OBC dikoreksi berdasarkan NIK terverifikasi"
+        elif matched_map:
+            stats["unit_standardized_mapping"] += unit != matched_map["unit_name"]
             unit = matched_map["unit_name"]
-            regional = matched_map["regional"] or regional
-            area = matched_map["area"] or area
-            if not unit_type:
-                unit_type = "GraPARI"
-        elif ask_info:
-            # Step 2: Fallback via NIK SIAD in ASK when unit is blank/shorthand/unmatched
-            if ask_info["ctp"] == "GraPARI":
-                if ask_info["unit_name"] and unit != ask_info["unit_name"]:
-                    stats["unit_standardized_ask_fallback"] += 1
-                unit = ask_info["unit_name"] or unit
-                regional = ask_info["regional"] or regional
-                area = ask_info["area"] or area
-                unit_type = "GraPARI"
-            elif ask_info["ctp"] in {"Call Center", "E-Care"}:
-                if not unit and ask_info["unit_name"]:
-                    unit = ask_info["unit_name"]
-                regional = ask_info["regional"] or regional
-                if not unit_type or unit_type != ask_info["ctp"]:
-                    unit_type = ask_info["ctp"]
+            regional, area = matched_map["regional"] or regional, matched_map["area"] or area
+            unit_type = "GraPARI"
+            source_label = "mapping final GraPARI"
+        elif reference:
+            compatible = _name_match_compatible(reference, unit_type, area, regional)
+            same_unit = not orig_unit or _unit_consistent(orig_unit, reference["unit_name"])
+            verified_identity = (
+                sheet_name == "Offline" and ask_info is not None
+                and ask_info["nik"] == nik
+                and normalize_name_key(ask_info.get("employee_name", "")) == normalize_name_key(row.get("Nama", ""))
+                and bool(normalize_name_key(row.get("Nama", ""))))
+            if compatible and verified_identity:
+                same_unit = True
+            if compatible and same_unit:
+                unit = reference["unit_name"] or unit
+                regional = reference["regional"] or regional
+                if not area:
+                    area = reference["area"]
+                unit_type = reference["ctp"] or unit_type
+                stats["unit_standardized_ask_fallback"] += bool(unit != orig_unit)
+                source_label = reference_source
+            else:
+                row_issues.append(f"Unit/wilayah raw berbeda dari referensi {reference_source}: {reference['unit_name']}; perlu review")
+        if unit_type == "GraPARI" and unit:
+            final_map = mapping.get(normalize_unit_key(unit))
+            if final_map:
+                unit, regional, area = final_map["unit_name"], final_map["regional"], final_map["area"]
 
         regional = normalize_region(regional)
         if regional != orig_reg and regional:
@@ -396,31 +543,29 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
         if unit_type != orig_utype and unit_type:
             stats["unit_type_filled_or_normalized"] += 1
 
+        approved_name = (approved_names or {}).get(
+            (sheet_name, nik, tanggal_clean, clean_cell(row.get("Nama", "")).upper()))
+        if approved_name:
+            old_name = row["Nama"]
+            row["Nama"] = approved_name["nama_standar"]
+            approved_changes.append(f"Nama '{old_name}' → '{row['Nama']}' (NIK terverifikasi; {approved_name['sumber']}; disetujui pengguna)")
+            stats["name_standardized"] += 1
         row["Unit GraPARI"] = unit
         row["Regional"] = regional
         row["Area"] = area
         row["Unit Type"] = unit_type
         if "Tanggal" in row:
-            row["Tanggal"] = format_tanggal(row["Tanggal"])
+            row["Tanggal"] = tanggal_clean
 
         # Record every imputed/changed field with its reason in one column.
-        changes = []
+        changes = list(approved_changes)
         filled_empty = False
-        if matched_map:
-            source_label = "sesuai mapping GraPARI aktif"
-        elif ask_info:
-            source_label = f"dari ASK: {ask_source}"
-        else:
-            source_label = "penyeragaman penamaan"
-        nik_changed = False
-        if ask_info and nik and ask_info["nik"] != nik:
-            if ask_info["nik"] == nik.lstrip("0"):
-                nik_reason = "nol di depan dihapus mengikuti format NIK di ASK"
-            else:
-                nik_reason = ("NIK tidak ketemu di ASK; Nama persis cocok dengan 1 agen ASK "
-                              "dan Unit Type/Area/Regional konsisten")
-            changes.append(f"NIK '{nik}' → '{ask_info['nik']}' ({nik_reason})")
-            row["NIK SIAD"] = ask_info["nik"]
+        nik_changed = approved_nik
+        stats["nik_changed"] += int(approved_nik)
+        if not nik and reference and reference.get("nik"):
+            row["NIK SIAD"] = reference["nik"]
+            nik = reference["nik"]
+            changes.append(f"NIK kosong diisi dari {reference_source}")
             nik_changed = True
             stats["nik_changed"] += 1
         for label, before, after in (("Unit GraPARI", orig_unit, unit), ("Regional", orig_reg, regional),
@@ -438,32 +583,41 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
         )
         row["Catatan Imputasi"] = " | ".join(changes)
 
-        row_issues = []
-        if (ask_info and ask_source.startswith("Nama persis") and not matched_map and orig_unit
-                and unit != orig_unit and not _unit_consistent(orig_unit, unit)):
-            row_issues.append(f"Unit di form ('{orig_unit}') berbeda dengan unit ASK ('{unit}'), mohon dicek")
         if is_duplicate:
             row_issues.append("Duplikat: seluruh kolom sama persis dengan baris sebelumnya")
         if not nik:
             row_issues.append("NIK SIAD kosong")
         if unit_type == "GraPARI" and (not unit or normalize_unit_key(unit) not in mapping):
-            row_issues.append(f"Unit GraPARI belum ada di mapping ({unit or 'kosong'})")
+            if unit:
+                open_notes.append({"Sheet": sheet_name, "Baris Raw": excel_row_num, "NIK SIAD": nik,
+                                   "Kategori": "Info GraPARI Lama", "Catatan": f"Unit di luar master terbaru: {unit}"})
+        if not unit:
+            row_issues.append("Unit kosong, belum dapat dilengkapi dengan referensi yang cocok")
         if not regional:
             row_issues.append("Regional kosong")
+        if not unit_type:
+            row_issues.append("Unit Type kosong")
         for score_col in ("NILAI PRE TEST", "NILAI POST TEST"):
             # "X" = peserta tidak submit tes tersebut (bukan data salah), jadi tidak ditandai.
             if score_col in row and row[score_col] and row[score_col].strip().upper() != "X":
                 _, ok = parse_score(row[score_col])
                 if not ok:
                     row_issues.append(f"{score_col} tidak valid ({row[score_col]})")
-        if nik_changed:
-            open_notes.append({
-                "Sheet": sheet_name,
-                "Baris Raw": excel_row_num,
-                "NIK SIAD": row["NIK SIAD"],
-                "Kategori": "Info NIK Diganti",
-                "Catatan": changes[0],
-            })
+        for flag_col, score_col in (("SUBMIT PRE TEST", "NILAI PRE TEST"), ("SUBMIT POST TEST", "NILAI POST TEST")):
+            flag, score = row.get(flag_col, "").upper(), row.get(score_col, "")
+            if flag == "V" and (not score or score.upper() == "X"):
+                if sheet_name == "Offline" and score_col == "NILAI PRE TEST" and not score:
+                    open_notes.append({"Sheet": sheet_name, "Baris Raw": excel_row_num,
+                                       "NIK SIAD": nik, "Kategori": "Info Diterima Pengguna",
+                                       "Catatan": "Nilai pre-test kosong dengan submit V diterima pengguna; nilai tetap kosong, status raw dipertahankan. Tidak dihitung sebagai nilai nol."})
+                else:
+                    row_issues.append(f"{flag_col}=V tetapi {score_col} kosong/X")
+            parsed, valid = parse_score(score)
+            if flag == "X" and valid and isinstance(parsed, (int, float)) and parsed > 0:
+                row_issues.append(f"{flag_col}=X tetapi {score_col} bernilai {score}")
+        if changes:
+            open_notes.append({"Sheet": sheet_name, "Baris Raw": excel_row_num, "NIK SIAD": row["NIK SIAD"],
+                               "Kategori": "Perubahan/Imputasi", "Catatan": " | ".join(changes)})
 
         if row_issues:
             stats["open_issues"] += 1
@@ -478,7 +632,7 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
         row["_has_issue"] = "1" if row_issues else ""
         cleaned_rows.append(row)
 
-    # Re-number 'No' sequentially after removing template & duplicate rows
+    # Re-number after removing template; retain duplicates for review.
     for idx, row in enumerate(cleaned_rows, 1):
         if "No" in row:
             row["No"] = str(idx)
@@ -487,17 +641,24 @@ def clean_sheet(src_path, sheet_name, mapping, ask_by_nik, ask_by_name):
     return [*kept_headers, "Status Imputasi", "Catatan Imputasi"], cleaned_rows, stats, open_notes
 
 
-def run_clean(input_path=DEFAULT_INPUT, output_dir=DEFAULT_OUTPUT_DIR, run_date=None):
+def run_clean(input_path=DEFAULT_INPUT, output_dir=DEFAULT_OUTPUT_DIR, run_date=None,
+              clean_filename=None, notes_filename=None):
     stamp = (run_date or date.today()).isoformat()
     mapping = load_grapari_mapping()
     ask_by_nik, ask_by_name = load_ask_nik_lookup()
+    reader = load_ask_cleaner()
+    siad_path = reader.find_siad_file()
+    siad_ref = reader.load_siad_reference(siad_path) if siad_path else None
+    non_grapari = load_non_grapari_mapping()
+    approved_names = load_approved_name_corrections()
+    decisions = load_training_decisions()
 
     clean_sheets = []
     summary_rows = []
     all_notes = []
 
     for sheet in xlsx_sheet_names(input_path):
-        headers, rows, stats, notes = clean_sheet(input_path, sheet, mapping, ask_by_nik, ask_by_name)
+        headers, rows, stats, notes = clean_sheet(input_path, sheet, mapping, ask_by_nik, ask_by_name, siad_ref, non_grapari, reader, approved_names, decisions)
         clean_sheets.append((sheet, headers, rows, "_has_issue"))
         summary_rows.append({
             "Tanggal Cleaning": stamp,
@@ -505,7 +666,9 @@ def run_clean(input_path=DEFAULT_INPUT, output_dir=DEFAULT_OUTPUT_DIR, run_date=
             "Baris Raw": stats["raw_rows"],
             "Baris Template Dihapus": stats["template_removed"],
             "Duplikat Ditandai": stats["duplicates_flagged"],
+            "Duplikat Dikeluarkan (Disetujui)": stats["duplicates_removed_approved"],
             "NIK Diganti": stats["nik_changed"],
+            "Nama Distandarisasi": stats["name_standardized"],
             "Unit Standar (Mapping)": stats["unit_standardized_mapping"],
             "Unit Standar (Fallback NIK)": stats["unit_standardized_ask_fallback"],
             "Regional Diisi/Diseragamkan": stats["regional_filled_or_normalized"],
@@ -515,8 +678,8 @@ def run_clean(input_path=DEFAULT_INPUT, output_dir=DEFAULT_OUTPUT_DIR, run_date=
         })
         all_notes.extend(notes)
 
-    clean_out = output_dir / f"Report Training - CLEAN - {stamp}.xlsx"
-    notes_out = output_dir / f"Report Training - CATATAN CLEANING - {stamp}.xlsx"
+    clean_out = output_dir / (clean_filename or "DATA TRAINING CLEAN FINAL.xlsx")
+    notes_out = output_dir / (notes_filename or "CATATAN CLEANING TRAINING FINAL.xlsx")
 
     write_xlsx(clean_out, clean_sheets)
     summary_headers = list(summary_rows[0].keys()) if summary_rows else ["Tanggal Cleaning"]
