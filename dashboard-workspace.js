@@ -1690,16 +1690,16 @@ function bindAskFourMonthRanking(){
    if(titleEl)titleEl.textContent=formatAskRangeTitle(data.months);
    if(descEl)descEl.textContent=data.singleMonth
     ? `Menampilkan Skor Akhir bulan ${lastFull} tanpa AVG, disertai perbandingan MoM terhadap ${data.previousMonth?(ASK_FULL_MONTHS[data.previousMonth]||data.previousMonth):'bulan sebelumnya'}.`
-    : `ASK bulanan diambil dari kolom Skor Akhir. AVG adalah rata-rata nilai Skor Akhir pada rentang terpilih. Rank diberikan untuk agent yang aktif di bulan terakhir (${lastFull}).`;
+    : `ASK bulanan diambil dari kolom Skor Akhir. AVG adalah rata-rata nilai pada rentang terpilih. Nilai 0 pada bulan terakhir masuk Perlu Konfirmasi jika bulan tepat sebelumnya ada nilai; jika sebelumnya —, tetap masuk Aktif.`;
    if(Array.isArray(data.availableMonths)){
     availableAskMonths=data.availableMonths;
    }
    const periodLbl=document.getElementById('askPeriodLabel');
    if(periodLbl)periodLbl.textContent=formatAskTriggerLabel(askFourMonthState.from,askFourMonthState.to);
-   const activeFilters=[askFourMonthState.q,askFourMonthState.job,askFourMonthState.areaSite,askFourMonthState.unit].filter(Boolean).length+(askFourMonthState.sort!=='desc'?1:0)+(askFourMonthState.status==='inactive'?1:0);
+   const activeFilters=[askFourMonthState.q,askFourMonthState.job,askFourMonthState.areaSite,askFourMonthState.unit].filter(Boolean).length+(askFourMonthState.sort!=='desc'?1:0)+(askFourMonthState.status!=='active'?1:0);
    if(clearButton){clearButton.textContent=activeFilters?`Clear (${activeFilters})`:'Clear';clearButton.disabled=activeFilters===0}
    const pageSize=askFourMonthState.limit||100,start=(askFourMonthState.page-1)*pageSize+1,end=start+data.rows.length-1;
-   const statusPills=`<div class="ask-status-pills" role="group" aria-label="Status keaktifan agent"><button type="button" class="ask-status-pill${askFourMonthState.status==='active'?' is-active':''}" data-ask-four-status="active">Aktif (${fmt.format(data.complete)})</button>${(data.incomplete||askFourMonthState.status==='inactive')?`<button type="button" class="ask-status-pill${askFourMonthState.status==='inactive'?' is-active':''}" data-ask-four-status="inactive">Resign / Tidak Aktif (${fmt.format(data.incomplete)})</button>`:''}</div>`;
+   const statusPills=`<div class="ask-status-pills" role="group" aria-label="Status keaktifan agent"><button type="button" class="ask-status-pill${askFourMonthState.status==='active'?' is-active':''}" data-ask-four-status="active">Aktif (${fmt.format(data.complete)})</button>${(data.incomplete||askFourMonthState.status==='inactive')?`<button type="button" class="ask-status-pill${askFourMonthState.status==='inactive'?' is-active':''}" data-ask-four-status="inactive">Resign / Tidak Aktif (${fmt.format(data.incomplete)})</button>`:''}${(data.needsConfirmation||askFourMonthState.status==='review')?`<button type="button" class="ask-status-pill${askFourMonthState.status==='review'?' is-active':''}" data-ask-four-status="review">Perlu Konfirmasi (${fmt.format(data.needsConfirmation)})</button>`:''}</div>`;
    const limitSelect=`<label class="ask-limit-select">Tampilkan <select id="askFourMonthLimit" aria-label="Jumlah baris per halaman">${[25,50,100].map(n=>`<option value="${n}"${n===pageSize?' selected':''}>${n}</option>`).join('')}</select> baris</label>`;
    const toolbar=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta"><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)} agent</span>${limitSelect}</div></div>`;
    const monthHeaders=data.months.map(m=>`ASK ${ASK_SHORT_MONTHS[m]||m}`);
@@ -1819,11 +1819,15 @@ function bindAskFourMonthRanking(){
     return;
    }
    const sheets=[];
+   const lastMonthName=ASK_FULL_MONTHS[data.months[data.months.length-1]]||data.months[data.months.length-1];
    if(askFourMonthState.status==='inactive'){
-    if(!data.rows.length){if(typeof notify==='function')notify('Tidak ada agent resign / tidak aktif Okt pada filter ini');return}
-    sheets.push({name:'Resign - Tidak Aktif Okt',rows:formatRows(data.rows,data.months,data.singleMonth)});
+    if(!data.rows.length){if(typeof notify==='function')notify('Tidak ada agent resign / tidak aktif pada filter ini');return}
+    sheets.push({name:'Resign - Tidak Aktif',rows:formatRows(data.rows,data.months,data.singleMonth)});
+   }else if(askFourMonthState.status==='review'){
+    if(!data.rows.length){if(typeof notify==='function')notify('Tidak ada agent yang perlu konfirmasi pada filter ini');return}
+    sheets.push({name:'Perlu Konfirmasi',rows:formatRows(data.rows,data.months,data.singleMonth)});
    }else{
-    if(!data.rows.length&&!data.incomplete){if(typeof notify==='function')notify('Tidak ada data ranking ASK untuk diunduh');return}
+    if(!data.rows.length&&!data.incomplete&&!data.needsConfirmation){if(typeof notify==='function')notify('Tidak ada data ranking ASK untuk diunduh');return}
     if(data.rows.length)sheets.push({name:formatAskRangeTitle(data.months).slice(0,31),rows:formatRows(data.rows,data.months,data.singleMonth)});
     if(data.incomplete){
      const inactiveParams=new URLSearchParams(params);
@@ -1831,20 +1835,30 @@ function bindAskFourMonthRanking(){
      const inactiveRes=await fetch('/api/local-ask-four-month-ranking?'+inactiveParams);
      if(inactiveRes.ok){
       const inactiveData=await inactiveRes.json();
-      if(inactiveData.rows?.length)sheets.push({name:'Resign - Tidak Aktif Okt',rows:formatRows(inactiveData.rows,inactiveData.months,inactiveData.singleMonth)});
+      if(inactiveData.rows?.length)sheets.push({name:'Resign - Tidak Aktif',rows:formatRows(inactiveData.rows,inactiveData.months,inactiveData.singleMonth)});
+     }
+    }
+    if(data.needsConfirmation){
+     const reviewParams=new URLSearchParams(params);
+     reviewParams.set('status','review');
+     const reviewRes=await fetch('/api/local-ask-four-month-ranking?'+reviewParams);
+     if(reviewRes.ok){
+      const reviewData=await reviewRes.json();
+      if(reviewData.rows?.length)sheets.push({name:'Perlu Konfirmasi',rows:formatRows(reviewData.rows,reviewData.months,reviewData.singleMonth)});
      }
     }
    }
    sheets.push({name:'Scope',rows:[{
-    Tampilan:askFourMonthState.status==='inactive'?'Resign / Tidak Aktif Okt':'Aktif Oktober',
+    Tampilan:askFourMonthState.status==='inactive'?`Resign / Tidak Aktif ${lastMonthName}`:askFourMonthState.status==='review'?'Perlu Konfirmasi':`Aktif ${lastMonthName}`,
     CTP:askFourMonthState.channel||'All CTP',
     Pencarian:askFourMonthState.q||'Semua',
     JOB:askFourMonthState.job||'Semua JOB',
     'Area / Site':askFourMonthState.areaSite||'Semua area / site',
     Unit:askFourMonthState.unit||'Semua unit',
     'Urutkan AVG':askFourMonthState.sort==='asc'?'Terkecil ke terbesar':'Terbesar ke terkecil',
-    Masuk_Rank_Aktif_Okt:data.complete,
-    Resign_Tidak_Aktif_Okt:data.incomplete,
+    Masuk_Rank_Aktif:data.complete,
+    Resign_Tidak_Aktif:data.incomplete,
+    Perlu_Konfirmasi:data.needsConfirmation,
     Generated:new Date().toISOString()
    }]});
    const blob=makeDashboardWorkbook(sheets);
