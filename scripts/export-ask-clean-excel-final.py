@@ -1,8 +1,9 @@
 """Export private ASK cleaning CSVs to reviewable XLSX workbooks (zero-dependency).
 
 Usage:
-  python3 -B scripts/export-ask-clean-excel.py INPUT_DIR OUTPUT.xlsx
-  python3 -B scripts/export-ask-clean-excel.py INPUT_DIR --split
+  python3 -B scripts/export-ask-clean-excel-final.py INPUT_DIR OUTPUT.xlsx
+  python3 -B scripts/export-ask-clean-excel-final.py INPUT_DIR --split
+  python3 -B scripts/export-ask-clean-excel-final.py INPUT_DIR --cms OUTPUT.xlsx
 """
 
 import csv
@@ -24,6 +25,9 @@ CLEAN_COLUMNS = (
     "quadrant", "recommendation_ask", "skor_akhir", "talent_pool",
     "kpi_included", "excluded_quality_reason", "imputed_fields", "siad_source",
 )
+CMS_COLUMNS = tuple(field for field in CLEAN_COLUMNS if field not in {
+    "excluded_quality_reason", "imputed_fields", "siad_source",
+})
 FLOAT_FIELDS = {
     "to_1", "to_2", "to_3", "ifest", "to_ifest",
     "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
@@ -75,7 +79,7 @@ HEADERS = {
     "siad_source": "Sumber SIAD",
     "issue": "Kode Temuan",
     "explanation": "Penjelasan",
-    "kpi_included": "Masuk KPI",
+    "kpi_included": "kpi_included",
 }
 
 
@@ -263,10 +267,7 @@ def build_data_and_notes(input_dir):
         for issue in issue_rows
     ]
     selected_fields, selected_rows = read_csv(input_dir / "selected_columns.csv")
-    export_rows = [
-        row for row in clean_rows
-        if row.get("kpi_included") == "1" or row.get("job", "").strip().casefold() in {"non agent", "cs sar"}
-    ]
+    export_rows = sorted(clean_rows, key=lambda row: row.get("kpi_included") != "1")
     period = summary_rows[0].get("period", input_dir.name) if summary_rows else input_dir.name
     return period, summary_fields, summary_rows, temuan_fields, temuan_rows, selected_fields, selected_rows, export_rows
 
@@ -284,7 +285,7 @@ def export(input_dir, output_path):
 def export_split(input_dir):
     period, summary_fields, summary_rows, temuan_fields, temuan_rows, selected_fields, selected_rows, export_rows = build_data_and_notes(input_dir)
     clean_xlsx = write_xlsx(input_dir / f"ASK_Data_Clean_{period}.xlsx", [
-        ("Data ASK", CLEAN_COLUMNS, export_rows, True),
+        ("Data ASK", CMS_COLUMNS, export_rows, True),
     ])
     notes_xlsx = write_xlsx(input_dir / f"ASK_Catatan_Cleaning_{period}.xlsx", [
         ("Ringkasan", summary_fields, summary_rows, False),
@@ -294,13 +295,23 @@ def export_split(input_dir):
     return clean_xlsx, notes_xlsx
 
 
+def export_cms(input_dir, output_path):
+    """Write the reviewed ASK rows with only public.ask_employees columns."""
+    *_, export_rows = build_data_and_notes(input_dir)
+    return write_xlsx(output_path, [("Data ASK", CMS_COLUMNS, export_rows, True)])
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     in_dir = Path(sys.argv[1])
-    if sys.argv[2] == "--split":
+    if len(sys.argv) == 4 and sys.argv[2] == "--cms":
+        print(export_cms(in_dir, Path(sys.argv[3])))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--split":
         c_path, n_path = export_split(in_dir)
         print(c_path)
         print(n_path)
-    else:
+    elif len(sys.argv) == 3:
         print(export(in_dir, Path(sys.argv[2])))
+    else:
+        raise SystemExit(__doc__)

@@ -50,7 +50,7 @@ export function askFourMonthRanking(data,query) {
  const sort=query.get('sort')||'desc';
  const status=query.get('status')||'active';
  const page=Number(query.get('page')||'1');
- if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['asc','desc'].includes(sort)||!['active','inactive'].includes(status)||!Number.isSafeInteger(page)||page<1)return null;
+ if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['asc','desc'].includes(sort)||!['active','inactive','review'].includes(status)||!Number.isSafeInteger(page)||page<1)return null;
 
  const prevScores=new Map();
  if(hasPrevData){
@@ -101,25 +101,38 @@ export function askFourMonthRanking(data,query) {
  const matchingIds=new Set(rows.map(row=>row.id));
  const lastMonth=months[months.length-1];
  const hasLastMonth=row=>Number.isFinite(row.scores[lastMonth]);
- const completeCohort=cohort.filter(hasLastMonth).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
+ const priorMonth=prevCalendarMonth(lastMonth);
+ const sourceScore=(row,month)=>{
+  const placement=data.placements?.[month]?.[row.id]??data.summary?.[month]?.rankingExtras?.[row.id];
+  return placement?.[8];
+ };
+ const reviewIds=new Set();
+ for(const row of cohort){
+  if(row.scores[lastMonth]===0&&Number.isFinite(sourceScore(row,priorMonth)))reviewIds.add(row.id);
+ }
+ const reviewOrder=(a,b)=>(sort==='asc'?a.average-b.average:b.average-a.average)||collator.compare(a.id,b.id);
+ const reviewCohort=cohort.filter(row=>reviewIds.has(row.id)).toSorted(reviewOrder);
+ const completeCohort=cohort.filter(row=>hasLastMonth(row)&&!reviewIds.has(row.id)).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const ranks=new Map();
  let priorScore,priorRank=0;
  completeCohort.forEach(row=>{if(row.average!==priorScore){priorScore=row.average;priorRank+=1}ranks.set(row.id,priorRank)});
  const incompleteCohort=cohort.filter(row=>!hasLastMonth(row)).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const complete=completeCohort.filter(row=>matchingIds.has(row.id));
  const incomplete=incompleteCohort.filter(row=>matchingIds.has(row.id));
+ const review=reviewCohort.filter(row=>matchingIds.has(row.id));
  const fullComplete=sort==='asc'?[...completeCohort].reverse():completeCohort;
  const fullIncomplete=sort==='asc'?[...incompleteCohort].reverse():incompleteCohort;
+ const fullReview=reviewCohort;
  if(sort==='asc'){complete.reverse();incomplete.reverse()}
- const fullList=status==='inactive'?fullIncomplete:fullComplete;
+ const fullList=status==='inactive'?fullIncomplete:status==='review'?fullReview:fullComplete;
  const globalNumbers=new Map(fullList.map((row,index)=>[row.id,index+1]));
- const ranked=status==='inactive'?incomplete:complete;
+ const ranked=status==='inactive'?incomplete:status==='review'?review:complete;
  const reqSize=Number(query.get('limit'));
  const size=[25,50,100].includes(reqSize)?reqSize:100,start=(page-1)*size,end=Math.min(start+size,ranked.length);
  const visible=exportAll?ranked:ranked.slice(start,end);
  return {
   available:true,availableMonths,months,singleMonth,previousMonth:hasPrevData?previousMonth:null,status,
-  total:ranked.length,complete:complete.length,incomplete:incomplete.length,
+  total:ranked.length,complete:complete.length,incomplete:incomplete.length,needsConfirmation:review.length,
   page:exportAll?1:page,pages:Math.max(1,Math.ceil(ranked.length/size)),
   start:exportAll?(ranked.length?1:0):start+1,end:exportAll?ranked.length:end,options,
   rows:visible.map(row=>({...row,average:status==='inactive'?null:row.average,no:globalNumbers.get(row.id)??null,rank:ranks.get(row.id)??null}))

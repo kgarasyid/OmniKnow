@@ -1,6 +1,6 @@
 """Dry-run ASK cleaning. Keep source workbooks unchanged and output files private.
 
-Usage: python3 -B scripts/clean-ask-raw.py RAW_DIR OUTPUT_DIR YYYY-MM [SIAD_PATH]
+Usage: python3 -B scripts/clean-ask-raw-final.py RAW_DIR OUTPUT_DIR YYYY-MM [SIAD_PATH]
 """
 
 import csv
@@ -17,7 +17,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 
-from grapari_mapping import load_grapari_mapping, normalize_grapari_unit
+from grapari_mapping import load_grapari_mapping, normalize_grapari_unit, normalize_regional, normalize_unit_key, load_non_grapari_mapping
 
 MONTHS = {alias: month for month, aliases in enumerate((
     ("jan", "januari"), ("feb", "februari"), ("mar", "maret"),
@@ -45,6 +45,18 @@ FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_si
           "imputed_fields", "siad_source", "issues")
 ISSUE_FIELDS = ("period", "source_file", "sheet", "excel_row", "issue", "explanation", "kpi_included")
 ISSUE_DESCRIPTIONS = {
+    "siad_unit_conflict": "Unit pada snapshot SIAD berbeda dari unit raw bulan laporan; data penempatan yang kosong tidak diisi dari SIAD.",
+    "imputed_unit_id_mapping": "Unit ID kosong diisi dari UNIT ID SIAD pada mapping final setelah nama unit, regional dan area cocok.",
+    "imputed_unit_id": "Unit ID kosong diisi dari referensi SIAD.",
+    "imputed_unit_name": "Unit Name kosong diisi dari referensi SIAD.",
+    "imputed_area": "Area kosong diisi dari referensi SIAD.",
+    "imputed_regional": "Regional kosong diisi dari SIAD atau mapping final berdasarkan unit SIAD.",
+    "imputed_job_name": "Job Name kosong diisi dari referensi SIAD.",
+    "imputed_nik_siad": "NIK kosong diisi dari SIAD berdasarkan satu identitas dengan nama yang sama.",
+    "imputed_business_model": "Business Model kosong diisi dari mapping final setelah unit, regional, area dan Unit ID yang tersedia cocok.",
+    "unmapped_grapari_unit": "Nama GraPARI tidak ditemukan pada mapping final; nama raw dipertahankan.",
+    "corrected_non_grapari_mapping": "CTP/Business Model raw dikoreksi mengikuti mapping final non-GraPARI berdasarkan Unit ID; nilai raw tersedia di Kolom Terpilih.",
+    "unit_channel_mismatch": "Nama unit dan CTP raw tidak selaras; perlu konfirmasi sebelum koreksi channel.",
     "missing_nik_siad": "NIK SIAD kosong; tetap dihitung di agregat jika skor & segmen valid, perlu dilengkapi.",
     "duplicate_nik_siad": "NIK SIAD duplikat dalam file yang sama; baris duplikat dikeluarkan dari KPI.",
     "missing_unit_id": "Unit ID kosong; perlu dilengkapi untuk pemetaan unit.",
@@ -186,8 +198,10 @@ def find_siad_file(siad_path=None, raw_dir=None):
 
 
 def _is_active_siad(status):
-    norm = status.casefold()
-    return "active" in norm or "aktif" in norm
+    norm = re.sub(r"[^a-z]+", " ", status.casefold()).strip()
+    if re.search(r"\b(?:inactive|nonaktif|non active|tidak aktif|not active)\b", norm):
+        return False
+    return bool(re.search(r"\b(?:active|aktif)\b", norm))
 
 
 def load_siad_reference(siad_file):
@@ -240,7 +254,8 @@ def load_siad_reference(siad_file):
             "job_name": cells.get(header.get("job_name", ""), "").strip(),
             "company_or_vendor": cells.get(header.get("company_or_vendor", ""), "").strip(),
             "employee_status": cells.get(header.get("employee_status", ""), "").strip(),
-            "area": grapari_area.get(nik, ""),
+            "area": grapari_area.get(nik, "") or cells.get(header.get("area", ""), "").strip(),
+            "regional": cells.get(header.get("regional", header.get("region", "")), "").strip(),
         }
         if nik:
             existing = by_nik.get(nik)
@@ -259,29 +274,11 @@ def match_siad_record(siad_ref, nik, employee_name, unit_id, unit_name, job_name
     if not employee_name:
         return None
     candidates = siad_ref["by_name"].get(normalize_text(employee_name), [])
-    if not candidates:
-        return None
-    active = [c for c in candidates if _is_active_siad(c["employee_status"])]
-    if active:
-        candidates = active
-    if len(candidates) > 1 and unit_id:
-        narrowed = [c for c in candidates if c["unit_id"] == unit_id]
-        if narrowed:
-            candidates = narrowed
-    if len(candidates) > 1 and unit_name:
-        target = normalize_text(unit_name)
-        narrowed = [c for c in candidates if normalize_text(c["unit_name"]) == target]
-        if narrowed:
-            candidates = narrowed
-    if len(candidates) > 1 and job_name:
-        target = normalize_text(job_name)
-        narrowed = [c for c in candidates if normalize_text(c["job_name"]) == target]
-        if narrowed:
-            candidates = narrowed
-    return candidates[0] if len(candidates) == 1 else None
+    by_identity = {c["nik"]: c for c in candidates if c["nik"]}
+    return next(iter(by_identity.values())) if len(by_identity) == 1 else None
 
 
-def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None):
+def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None):
     get = lambda label: source.get(label, "").strip()
     nik_siad = get("nik siad")
     employee_name = get("employee name")
@@ -290,29 +287,41 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     unit_id = clean_unit_id(get("unit id"))
     unit_name = get("unit name")
     area = get("area")
-    mitra = get("mitra pengelola")
+    regional = get("regional")
     imputed_fields = []
     siad = match_siad_record(siad_ref, nik_siad, employee_name, unit_id, unit_name, job_name)
+    placement_matches = False
     if siad:
+        def unit_key(name):
+            entry = (grapari_mapping or {}).get(normalize_unit_key(name))
+            return normalize_unit_key(entry["unit_name"] if entry else name)
+        placement_matches = not unit_name or unit_key(unit_name) == unit_key(siad["unit_name"])
+        if unit_id and siad["unit_id"] and unit_id != siad["unit_id"]:
+            placement_matches = False
         if not nik_siad and siad["nik"]:
             nik_siad = siad["nik"]
             imputed_fields.append("nik_siad")
-        if not unit_id and siad["unit_id"]:
-            unit_id = siad["unit_id"]
-            imputed_fields.append("unit_id")
-        if not unit_name and siad["unit_name"]:
+        if placement_matches and not unit_name and siad["unit_name"]:
             unit_name = siad["unit_name"]
             imputed_fields.append("unit_name")
         if not job_name and siad["job_name"]:
             job_name = siad["job_name"]
             imputed_fields.append("job_name")
-        if not area and siad["area"]:
+        if placement_matches and not area and siad["area"]:
             area = siad["area"]
             imputed_fields.append("area")
 
+    if siad and placement_matches and not regional:
+        siad_mapping = (grapari_mapping or {}).get(normalize_unit_key(siad["unit_name"]))
+        regional = siad.get("regional", "") or (siad_mapping or {}).get("regional", "")
+        if regional:
+            imputed_fields.append("regional")
+    mapping_match = (grapari_mapping or {}).get(normalize_unit_key(unit_name))
+    raw_regional = normalize_regional(regional)
+    raw_area = area
+    raw_unit_id = unit_id
     ctp = get("ctp").casefold().replace("-", "").replace(" ", "")
     channel = {"grapari": "GraPARI", "callcenter": "Call Center", "ecare": "E-Care"}.get(ctp, "")
-    regional = get("regional")
     if channel == "GraPARI" and grapari_mapping:
         unit_name, regional, area = normalize_grapari_unit(unit_name, regional, area, grapari_mapping)
     elif channel in {"E-Care", "Call Center"}:
@@ -323,19 +332,35 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
                 regional = "Jabar"
             elif "semarang" in unit_lower:
                 regional = "Jateng"
+    regional = normalize_regional(regional)
+    unit_aliases = {
+        "cc bandung": "CC Bandung", "cc semarang": "CC Semarang",
+        "ecare bandung": "E-Care Bandung", "ecare semarang": "E-Care Semarang",
+    }
+    raw_unit_key = normalize_unit_key(unit_name)
+    if channel in {"E-Care", "Call Center"}:
+        unit_name = unit_aliases.get(raw_unit_key, unit_name)
     model_raw = get("business model").casefold()
     if channel == "GraPARI":
-        if not model_raw:
-            mitra_source = mitra
-            if not mitra_source and siad and siad["company_or_vendor"]:
-                mitra_source = siad["company_or_vendor"]
-                imputed_fields.append("business_model")
-            mitra_norm = re.sub(r"[^a-z0-9]+", " ", mitra_source.casefold()).strip()
-            model = "TOMO" if mitra_norm == "pt infomedia nusantara" else "MOMO"
-        else:
-            model = {"momo": "MOMO", "mitra": "MOMO", "tomo": "TOMO"}.get(model_raw, "")
+        model = {"momo": "MOMO", "mitra": "MOMO", "tomo": "TOMO"}.get(model_raw, "")
+        if (not model_raw and mapping_match and mapping_match.get("model")
+                and raw_regional and raw_area
+                and raw_regional == mapping_match["regional"]
+                and raw_area == mapping_match["area"]
+                and (not raw_unit_id or raw_unit_id == mapping_match.get("unit_id", ""))):
+            model = mapping_match["model"]
+            imputed_fields.append("business_model")
     else:
         model = channel
+    non_grapari_match = (non_grapari_mapping or {}).get(unit_id)
+    corrected_non_grapari = False
+    if non_grapari_match:
+        corrected_non_grapari = (channel != non_grapari_match["ctp"] or model != non_grapari_match["model"])
+        unit_name = non_grapari_match["unit_name"]
+        channel = non_grapari_match["ctp"]
+        model = non_grapari_match["model"]
+        regional = non_grapari_match["regional"]
+        area = non_grapari_match["area"]
     segment = ({"MOMO": "MOMO", "TOMO": "TOMO"}.get(model, "") if channel == "GraPARI"
                else {"Call Center": "Call In", "E-Care": "E-Care"}.get(channel, ""))
     quadrant = get("kuadran ask")
@@ -346,7 +371,16 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     calculated_final = (sum((score * weight for score, weight in zip(scores, (4, 3, 3))), Decimal(0)) / 10
                         if all(score is not None for score in scores) else None)
     source_final = score_value(get("skor akhir"))
-    issues = []
+    issues = ["imputed_" + field for field in imputed_fields]
+    if siad and not placement_matches and (not get("unit id") or not get("area") or not get("regional")):
+        issues.append("siad_unit_conflict")
+    if channel == "GraPARI" and grapari_mapping and not mapping_match:
+        issues.append("unmapped_grapari_unit")
+    if corrected_non_grapari:
+        issues.append("corrected_non_grapari_mapping")
+    if not non_grapari_match and ((channel == "E-Care" and raw_unit_key.startswith("cc "))
+            or (channel == "Call Center" and raw_unit_key.startswith("ecare "))):
+        issues.append("unit_channel_mismatch")
     if not nik_siad:
         issues.append("missing_nik_siad")
     if not unit_id:
@@ -355,7 +389,7 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         issues.append("unmapped_ctp")
     if channel == "GraPARI" and not model:
         issues.append("unmapped_business_model")
-    if channel != "GraPARI" and model_raw.replace("-", "").replace(" ", "") != ctp:
+    if not non_grapari_match and channel != "GraPARI" and model_raw.replace("-", "").replace(" ", "") != ctp:
         issues.append("ctp_business_model_mismatch")
     for key, score in zip(("attitude", "skill", "knowledge"), scores):
         if score is None:
@@ -396,7 +430,7 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     kpi_included = not policy_excluded and not quality_excluded
     quality_reasons = [item for item in issues if item in QUALITY_ISSUES] if not policy_excluded else []
     excluded_quality_reason = " | ".join(ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
-    siad_source = siad_ref["file_name"] if (siad_ref and imputed_fields) else ""
+    siad_source = siad_ref["file_name"] if (siad_ref and any(f not in {"business_model", "unit_id_mapping"} for f in imputed_fields)) else ""
     clean = dict(zip(FIELDS, (period, f"{period}-01", source_file, "Data ASK", number,
         nik_siad, employee_name, job, job_name,
         unit_id, unit_name, regional, area,
@@ -416,7 +450,7 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     return clean, issues, policy_excluded, quality_excluded, scores
 
 
-def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None):
+def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None):
     period = month_from_name(path.name)
     if not period:
         raise ValueError(f"Unrecognized ASK filename: {path.name}")
@@ -432,7 +466,7 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
             raise ValueError(f"Required cleaning columns not selected: {sorted(missing_selected)}")
     counts = Counter(period=period)
     quality_reason_counts = Counter()
-    seen_nik = set()
+    pending_rows = []
     for number, cells in rows:
         if not any(cells.values()):
             continue
@@ -448,17 +482,19 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
         if detail_headers:
             source["ifest source column"] = detail_headers["ifest"]
         clean, issues, policy_excluded, quality_excluded, scores = clean_row(
-            period, path.name, number, source, siad_ref, grapari_mapping=grapari_mapping)
+            period, path.name, number, source, siad_ref, grapari_mapping=grapari_mapping,
+            non_grapari_mapping=non_grapari_mapping)
+        pending_rows.append((number, clean, issues, policy_excluded, quality_excluded, scores))
+    nik_counts = Counter(clean["nik_siad"] for _, clean, *_ in pending_rows if clean["nik_siad"])
+    for number, clean, issues, policy_excluded, quality_excluded, scores in pending_rows:
         nik = clean["nik_siad"]
-        if nik:
-            if nik in seen_nik:
-                issues.append("duplicate_nik_siad")
-                clean["kpi_included"] = 0
-                if not policy_excluded:
-                    quality_reasons = [item for item in issues if item in QUALITY_ISSUES]
-                    clean["excluded_quality_reason"] = " | ".join(
-                        ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
-            seen_nik.add(nik)
+        if nik and nik_counts[nik] > 1:
+            issues.append("duplicate_nik_siad")
+            clean["kpi_included"] = 0
+            if not policy_excluded:
+                quality_reasons = [item for item in issues if item in QUALITY_ISSUES]
+                clean["excluded_quality_reason"] = " | ".join(
+                    ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
         clean["issues"] = "|".join(issues)
         clean_writer.writerow(clean)
         counts["raw_rows"] += 1
@@ -541,6 +577,7 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
     siad_file = find_siad_file(siad_path, raw_dir=folder)
     siad_ref = load_siad_reference(siad_file) if siad_file else None
     grapari_mapping = load_grapari_mapping()
+    non_grapari_mapping = load_non_grapari_mapping()
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ask-clean-", dir=output.parent) as temp_dir:
         temp = Path(temp_dir)
@@ -556,7 +593,8 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
                 writer.writeheader()
             summary = process_file(path, clean_writer, issue_writer, selected_writer,
                                    selected_columns, detail_headers, siad_ref,
-                                   grapari_mapping=grapari_mapping)
+                                   grapari_mapping=grapari_mapping,
+                                   non_grapari_mapping=non_grapari_mapping)
             summary_writer.writerow(summary)
         for name in ("selected_columns.csv", "clean_rows.csv", "issues.csv", "reconciliation.csv"):
             os.replace(temp / name, output / name)
