@@ -6,6 +6,7 @@ import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.m
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
 import {getSupabaseConfig, getSupabaseDatasets} from './supabase-data.mjs';
+import {getGrapariMapping} from './grapari-mapping.mjs';
 
 const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
@@ -24,7 +25,13 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
  try {
   if(path==='/local-hard-skill-documentation.png')return new Response(request.method==='HEAD'?null:await readFile(new URL('call-center-training-slide.png',root)),{headers:{...headers,'Content-Type':'image/png'}});
   let data;
-  if(path==='/api/local-grapari')data=await read('grapari-units');
+  if(path==='/api/local-grapari'){
+   if(process.env.SUPABASE_GRAPARI_MAP_ENABLED==='true'){
+    const cfg=getSupabaseConfig();
+    if(!cfg)throw new Error('Supabase GraPARI map credentials are not configured');
+    data=await getGrapariMapping(cfg);
+   }else data=await read('grapari-units');
+  }
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');

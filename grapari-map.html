@@ -420,16 +420,18 @@ const note = document.getElementById('map-note');
 const regionalLocations = {
   Sumbagut:[111,72], Sumbagteng:[159,105], Sumbagsel:[190,154],
   'Jakarta dan Banten':[217,181], 'East Jakarta':[225,183], Jabar:[233,195],
+  'Jakarta Banten':[217,181], 'Eastern Jabotabek':[225,183], 'Jawa Barat':[233,195],
   Jateng:[264,195], Jatim:[293,201], BaliNusra:[358,216],
   Kalimantan:[311,113], Sulawesi:[388,140], PapuaMaluku:[528,147],
 };
 const labelOffsets = {
   Sumbagut:[14,-13], Sumbagteng:[-1,-8], Sumbagsel:[-22,18],
   'Jakarta dan Banten':[-25,40], 'East Jakarta':[-1,-46], Jabar:[33,57],
+  'Jakarta Banten':[-25,40], 'Eastern Jabotabek':[-1,-46], 'Jawa Barat':[33,57],
   Jateng:[41,-21], Jatim:[48,43], BaliNusra:[43,16],
   Kalimantan:[10,-36], Sulawesi:[31,-15], PapuaMaluku:[16,-21],
 };
-const compactRegionLabels = {'Jakarta dan Banten':'Jakarta & Banten','East Jakarta':'East Jakarta',Jabar:'Jabar'};
+const compactRegionLabels = {'Jakarta dan Banten':'Jakarta & Banten','Jakarta Banten':'Jakarta & Banten','East Jakarta':'East Jakarta',Jabar:'Jabar'};
 const clusterLines = new Map();
 const pinIcon = '<span class="pin-icon" aria-hidden="true"><svg viewBox="0 0 16 20"><path d="M8 0a8 8 0 0 0-8 8c0 5 8 12 8 12s8-7 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg></span>';
 let regionPins = [];
@@ -537,6 +539,30 @@ function directoryWithWorkbook(source, workbook) {
         return matches.map(row=>({...row,name,label:matches.length>1 ? `${name} · ID ${row.id || 'belum tercatat'}` : name}));
       });
     }
+  }
+  return areas;
+}
+
+function directoryFromSnapshot(snapshot, workbook) {
+  const byId = new Map();
+  const byName = new Map();
+  const add = (index,key,row) => {
+    const previous = index.get(key);
+    index.set(key,{...row,count:(previous?.count || 0)+(row.count || 0)});
+  };
+  for (const row of workbook) {
+    if (row.id) add(byId,row.id,row);
+    add(byName,JSON.stringify([row.area,row.region,normalizeUnit(row.unit)]),row);
+  }
+  const areas = {};
+  for (const unit of snapshot.units) {
+    if (!mapAreaIncluded(unit.area)) continue;
+    const match = byId.get(unit.id) || byName.get(JSON.stringify([unit.area,unit.region,normalizeUnit(unit.unit)]));
+    const names = ((areas[unit.area] ||= {})[unit.region] ||= []);
+    names.push({unit:unit.unit,id:unit.id,name:unit.unit,label:unit.unit,count:match?.count ?? null});
+  }
+  for (const regions of Object.values(areas)) {
+    for (const names of Object.values(regions)) names.sort((a,b)=>a.unit.localeCompare(b.unit,'id'));
   }
   return areas;
 }
@@ -987,17 +1013,21 @@ async function showNationalMap(month) {
     sitePins.push(pin);
     stage.append(pin);
   };
-  const roster = await readMapRoster(month,'').catch(()=>({units:[],available:false,periodLabel:''}));
+  const [roster, mapping] = await Promise.all([
+    readMapRoster(month,'').catch(()=>({units:[],available:false,periodLabel:''})),
+    fetch('/api/local-grapari').then(response=>response.ok?response.json():null).catch(()=>null)
+  ]);
   const areas = [[148,102,17,-30],[224,197,-28,43],[341,202,14,34],[471,122,20,-28]];
   areas.forEach(([x,y,offsetX,offsetY],index)=>{
     const area = 'Area '+(index+1);
-    const units = new Set(roster.units.filter(row=>row.channel==='GraPARI' && row.area===area)
-      .map(row=>row.id || normalizeUnit(row.unit)));
-    const count = roster.available ? mapNumber.format(units.size)+' unit' : 'Jumlah unit belum tersedia';
+    const units = mapping?.units ? mapping.units.filter(row=>row.area===area)
+      : [...new Set(roster.units.filter(row=>row.channel==='GraPARI' && row.area===area)
+        .map(row=>row.id || normalizeUnit(row.unit)))];
+    const count = mapping?.units || roster.available ? mapNumber.format(units.length)+' unit' : 'Jumlah unit belum tersedia';
     const pin = document.createElement('div');
-    pin.append(targetButton('GraPARI',area,roster.available ? area+' · '+count : area,'GraPARI '+area+' · '+count));
+    pin.append(targetButton('GraPARI',area,mapping?.units || roster.available ? area+' · '+count : area,'GraPARI '+area+' · '+count));
     placePin(pin,x,y,offsetX,offsetY,'GraPARI');
-    list.append(targetButton('GraPARI',area,roster.available ? area+' · '+count : area,'GraPARI '+area+' · '+count));
+    list.append(targetButton('GraPARI',area,mapping?.units || roster.available ? area+' · '+count : area,'GraPARI '+area+' · '+count));
   });
   for (const [index,city] of mapCities.entries()) {
     const pin = document.createElement('div');
@@ -1041,8 +1071,11 @@ async function showNationalMap(month) {
     });
     filters.append(button);
   }
-  note.textContent = (roster.periodLabel ? 'Jumlah unit dari roster '+roster.periodLabel+'. ' : '') +
+  note.textContent = (mapping?.units ? 'Jumlah unit GraPARI dari mapping terbaru. ' :
+    roster.periodLabel ? 'Jumlah unit dari roster '+roster.periodLabel+'. ' : '') +
     'Pilih area GraPARI atau ikon site untuk membuka tab terkait.';
+  const outsideAreas = mapping?.units?.filter(row=>!/^Area [1-4]$/.test(row.area)).length || 0;
+  if (outsideAreas) note.textContent += ' '+outsideAreas+' unit di luar Area 1–4 tercatat pada daftar GraPARI tanpa pin area.';
   drawMap();
 }
 
@@ -1061,7 +1094,8 @@ if (isNationalMap) {
   });
   const rosterRequest = readMapRoster(mapQuery.get('month')).catch(()=>({units:[]}));
   Promise.all([directoryRequest, locationsRequest, rosterRequest]).then(([data, branchLocations, roster]) => {
-    directory = directoryWithWorkbook(Object.fromEntries(Object.entries(data).filter(([area])=>mapAreaIncluded(area))),roster.units);
+    directory = data?.units ? directoryFromSnapshot(data,roster.units)
+      : directoryWithWorkbook(Object.fromEntries(Object.entries(data).filter(([area])=>mapAreaIncluded(area))),roster.units);
     locations = branchLocations;
     nationalQuery.disabled = false;
     nationalSearch.querySelector('[type=submit]').disabled = false;

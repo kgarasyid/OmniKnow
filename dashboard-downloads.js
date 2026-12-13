@@ -60,18 +60,34 @@ async function downloadDashboardExcel(){
  const sheets=dashboardWorkbookSheets();
  let askUnavailable=false;
  if (page===0 && localAskReport && category==='All Categories' && !q) {
-  const query=new URLSearchParams(localLearningQuery());
-  query.set('view','roster');
-  query.set('export','all');
   try {
-   const response=await fetch('/api/local-ask-drilldown?'+query);
-   if (!response.ok) throw new Error('ASK detail unavailable');
-   const result=await response.json();
-   if (!Array.isArray(result.rows) || result.rows.length!==result.total) throw new Error('ASK export incomplete');
-   sheets.unshift({name:'ASK CSR',rows:result.rows.map(row=>({
-    Nama_CSR:row.name,Job:row.job||'—',Status_KPI:row.kpiStatus||'KPI',CTP:row.channel,Area:row.area,Region:row.region,Unit:row.unit,
+   const baseQuery=new URLSearchParams(localLearningQuery());
+   baseQuery.set('view','roster');
+   baseQuery.set('export','all');
+   const from=baseQuery.get('from'),to=baseQuery.get('to');
+   const months=[];
+   for(let month=from.slice(0,7);month<=to.slice(0,7)&&months.length<12;){
+    months.push(month);
+    const next=new Date(month+'-01T00:00:00Z');next.setUTCMonth(next.getUTCMonth()+1);
+    month=next.toISOString().slice(0,7);
+   }
+   if(!months.length||months.at(-1)!==to.slice(0,7))throw new Error('ASK export period exceeds 12 months');
+   const askRows=[];
+   for(const month of months){
+    const query=new URLSearchParams(baseQuery);
+    query.set('from',from>month+'-01'?from:month+'-01');
+    const monthEnd=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).toISOString().slice(0,10);
+    query.set('to',to<monthEnd?to:monthEnd);
+    const response=await fetch('/api/local-ask-drilldown?'+query);
+    if(!response.ok)throw new Error('ASK detail unavailable');
+    const result=await response.json();
+    if(!Array.isArray(result.rows)||result.rows.length!==result.total)throw new Error('ASK export incomplete');
+    askRows.push(...result.rows);
+   }
+   sheets.unshift({name:'ASK CSR',rows:askRows.map(row=>({
+    NIK_SIAD:row.id,Nama_CSR:row.name,Job:row.job||'—',Status_KPI:row.kpiStatus==='KPI'?1:0,CTP:row.channel,Area:row.area,Region:row.region,Unit:row.unit,
     Attitude:row.attitude,Skill:row.skill,Knowledge:row.knowledge,ASK_Berbobot:row.score,
-    Periode:row.month||`${reportFrom} – ${reportTo}`,Sumber:'Workbook ASK lokal',
+    Periode:row.month||`${reportFrom} – ${reportTo}`,Sumber:'ASK dashboard',
     _highlightRed:Boolean(row.kpiStatus&&row.kpiStatus!=='KPI')
    }))});
   } catch (error) {askUnavailable=true;}
