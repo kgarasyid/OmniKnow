@@ -22,7 +22,7 @@ CLEAN_COLUMNS = (
     "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
     "attitude", "skill", "knowledge",
     "level_attitude", "level_skill", "level_knowledge",
-    "quadrant", "recommendation_ask", "skor_akhir", "talent_pool",
+    "quadrant", "recommendation_ask", "skor_akhir", "talent_pool", "notes_qa",
     "kpi_included", "excluded_quality_reason", "imputed_fields", "siad_source",
 )
 CMS_COLUMNS = tuple(field for field in CLEAN_COLUMNS if field not in {
@@ -73,6 +73,7 @@ HEADERS = {
     "recommendation_ask": "Recommendation ASK",
     "skor_akhir": "Skor Akhir",
     "talent_pool": "Talent Pool",
+    "notes_qa": "Notes QA",
     "excluded_quality_reason": "Alasan Excluded Quality",
     "excluded_quality_reasons": "Ringkasan Alasan Excluded Quality",
     "imputed_fields": "Kolom Imputasi",
@@ -298,7 +299,7 @@ def export_split(input_dir):
 
 
 def export_cms(input_dir, output_path):
-    """Write the reviewed ASK rows with only public.ask_employees columns."""
+    """Write review-ready ASK rows; Supabase still needs the kpi_included column."""
     *_, export_rows = build_data_and_notes(input_dir)
     return write_xlsx(output_path, [("Data ASK", CMS_COLUMNS, export_rows, True)])
 

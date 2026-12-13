@@ -40,7 +40,7 @@ FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_si
           "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
           "attitude", "skill", "knowledge",
           "level_attitude", "level_skill", "level_knowledge", "quadrant",
-          "recommendation_ask", "skor_akhir", "skor_akhir_source", "talent_pool",
+          "recommendation_ask", "skor_akhir", "skor_akhir_source", "talent_pool", "notes_qa",
           "segment", "kpi_included", "excluded_quality_reason", "identity_review",
           "imputed_fields", "siad_source", "issues")
 ISSUE_FIELDS = ("period", "source_file", "sheet", "excel_row", "issue", "explanation", "kpi_included")
@@ -578,7 +578,7 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         get("recommendation ask"),
         str(calculated_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if calculated_final is not None else "",
         str(source_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if source_final is not None else "",
-        get("talent pool"), segment,
+        get("talent pool"), get("notes qa"), segment,
         int(kpi_included), excluded_quality_reason, int(not nik_siad or matched_vendor_by_name),
         "|".join(imputed_fields), siad_source, "|".join(issues))))
     return clean, issues, policy_excluded, quality_excluded, scores
@@ -713,7 +713,9 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
         raise ValueError(f"Selected columns are absent from {path.name}: {sorted(unknown)}")
     detail_headers = month_detail_headers(available, period)
     selected_columns = tuple(dict.fromkeys((*REQUIRED, *DETAIL_REQUIRED,
-                                            *detail_headers.values(), *extra_columns)))
+                                            *detail_headers.values(),
+                                            *(label for label in ("notes qa",) if label in available),
+                                            *extra_columns)))
     siad_file = find_siad_file(siad_path, raw_dir=folder)
     siad_ref = load_siad_reference(siad_file) if siad_file else None
     november_vendor_ref = (load_november_vendor_reference(siad_file)

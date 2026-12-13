@@ -149,9 +149,11 @@ def check_operator_spelling_without_company_substitution():
 def check_operator_source_and_export():
     # Distinct values protect against silently substituting a staffing vendor.
     source = {**BASE, "nik siad": "TEST-OPERATOR", "employee name": "Fictional Agent",
-              "unit third party": "PT Fictional Staffing", "mitra pengelola": "CV Fictional Operator"}
+              "unit third party": "PT Fictional Staffing", "mitra pengelola": "CV Fictional Operator",
+              "notes qa": "Fictional QA note"}
     clean, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2, source)
     assert clean["mitra_pengelola"] == "CV Fictional Operator"
+    assert clean["notes_qa"] == source["notes qa"]
     assert "unit_third_party" not in clean
     november, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2,
                                     {**source, "unit third party": ""})
@@ -181,6 +183,8 @@ def check_operator_source_and_export():
         header, data = list(xlsx_rows(path, "Data ASK"))
         col = next(k for k, v in header.items() if v == "Mitra Pengelola")
         assert data[col] == "CV Fictional Operator"
+        notes_col = next(k for k, v in header.items() if v == "Notes QA")
+        assert data[notes_col] == source["notes qa"]
         assert "Unit Third Party" not in header.values()
         # Old CSVs must fail explicitly instead of exporting a blank operator.
         (folder / "clean_rows.csv").write_text("unit_third_party\nPT Fictional Staffing\n", encoding="utf-8")
