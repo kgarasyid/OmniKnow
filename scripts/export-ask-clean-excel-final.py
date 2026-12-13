@@ -17,7 +17,7 @@ CLEAN_COLUMNS = (
     "periode_date",
     "nik_siad", "employee_name", "job", "job_name",
     "unit_id", "unit_name", "regional", "area", "ctp",
-    "unit_third_party", "business_model",
+    "mitra_pengelola", "business_model",
     "to_1", "to_2", "to_3", "ifest", "to_ifest",
     "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
     "attitude", "skill", "knowledge",
@@ -52,7 +52,7 @@ HEADERS = {
     "regional": "Regional",
     "area": "Area",
     "ctp": "CTP",
-    "unit_third_party": "Unit Third Party",
+    "mitra_pengelola": "Mitra Pengelola",
     "business_model": "Business Model",
     "to_1": "TO 1",
     "to_2": "TO 2",
@@ -110,7 +110,7 @@ def read_csv(path):
 
 
 def _col_width(field):
-    if field in {"source_file", "employee_name", "unit_name", "unit_third_party",
+    if field in {"source_file", "employee_name", "unit_name", "mitra_pengelola",
                  "issue", "explanation", "recommendation_ask", "talent_pool",
                  "excluded_quality_reason", "excluded_quality_reasons"}:
         return 35
@@ -257,7 +257,9 @@ def write_xlsx(output_path, sheets):
 
 def build_data_and_notes(input_dir):
     summary_fields, summary_rows = read_csv(input_dir / "reconciliation.csv")
-    _, clean_rows = read_csv(input_dir / "clean_rows.csv")
+    clean_fields, clean_rows = read_csv(input_dir / "clean_rows.csv")
+    if "mitra_pengelola" not in clean_fields:
+        raise ValueError("clean_rows.csv masih memakai format lama; jalankan ulang cleaning agar Mitra Pengelola diambil dari raw.")
     row_lookup = {(r["source_file"], r["excel_row"]): r for r in clean_rows}
     issue_fields, issue_rows = read_csv(input_dir / "issues.csv")
     temuan_fields = [*issue_fields, *CLEAN_COLUMNS]

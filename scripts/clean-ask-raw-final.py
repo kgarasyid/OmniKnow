@@ -5,7 +5,7 @@ Usage: python3 -B scripts/clean-ask-raw-final.py RAW_DIR OUTPUT_DIR YYYY-MM [SIA
 
 import csv
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import os
@@ -35,7 +35,7 @@ DETAIL_REQUIRED = ("job name", "unit third party", "mitra pengelola", "to - ifes
                    "recommendation ask", "talent pool")
 FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_siad", "employee_name",
           "job", "job_name", "unit_id", "unit_name", "regional", "area", "ctp",
-          "unit_third_party", "business_model",
+          "mitra_pengelola", "business_model",
           "to_1", "to_2", "to_3", "ifest", "ifest_source_column", "to_ifest",
           "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
           "attitude", "skill", "knowledge",
@@ -45,6 +45,14 @@ FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_si
           "imputed_fields", "siad_source", "issues")
 ISSUE_FIELDS = ("period", "source_file", "sheet", "excel_row", "issue", "explanation", "kpi_included")
 ISSUE_DESCRIPTIONS = {
+    "sourced_call_center_mitra_from_third_party": "Mitra Pengelola Call Center mengikuti Unit Third Party raw yang terisi; kedua nilai raw tetap tersedia di Kolom Terpilih.",
+    "sourced_ecare_mitra_from_third_party": "Mitra Pengelola E-Care mengikuti Unit Third Party raw yang terisi; kedua nilai raw tetap tersedia di Kolom Terpilih.",
+    "imputed_mitra_pengelola_siad_november": "Mitra Pengelola Call Center/E-Care November diisi dari SIAD setelah NIK, nama, Unit ID, nama unit, CTP, dan masa kontrak cocok.",
+    "imputed_mitra_pengelola_siad_november_name": "NIK ASK tidak ditemukan di SIAD; nama unik, Unit ID, nama unit, CTP, dan masa kontrak cocok. NIK berbeda tetap perlu review identitas.",
+    "partial_november_siad_contract": "Kontrak SIAD hanya mencakup sebagian November; tanggal penempatan perlu review.",
+    "standardized_mitra_pengelola_spelling": "Kapital, spasi, dan tanda baca Mitra Pengelola diseragamkan dengan ejaan perusahaan yang sama pada mapping final; tidak mengganti perusahaan atau PT/CV.",
+    "standardized_mitra_pengelola_mapping_approved": "Penulisan Mitra Pengelola diseragamkan persis dengan mapping unit berdasarkan pasangan nama dan bulan yang disetujui pengguna; nilai raw tetap tersedia di Kolom Terpilih.",
+    "corrected_mitra_pengelola_approved": "Mitra Pengelola dikoreksi sesuai keputusan pengguna untuk identitas, unit, dan bulan yang disetujui; nilai raw tetap tersedia di Kolom Terpilih.",
     "siad_unit_conflict": "Unit pada snapshot SIAD berbeda dari unit raw bulan laporan; data penempatan yang kosong tidak diisi dari SIAD.",
     "imputed_unit_id_mapping": "Unit ID kosong diisi dari UNIT ID SIAD pada mapping final setelah nama unit, regional dan area cocok.",
     "imputed_unit_id": "Unit ID kosong diisi dari referensi SIAD.",
@@ -278,7 +286,93 @@ def match_siad_record(siad_ref, nik, employee_name, unit_id, unit_name, job_name
     return next(iter(by_identity.values())) if len(by_identity) == 1 else None
 
 
-def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None):
+def load_november_vendor_reference(siad_file):
+    """Read SIAD's CTP-qualified roster without altering the usual SIAD lookup."""
+    rows = iter(workbook_rows(siad_file, "clean data"))
+    _, header_cells = next(rows)
+    header = {label.strip().casefold(): column for column, label in header_cells.items() if label.strip()}
+    required = {"nik", "full_name", "unit_id", "unit_name", "ctp", "company_or_vendor",
+                "contract_start_date", "contract_end_date"}
+    if missing := required - header.keys():
+        raise ValueError(f"Missing SIAD November vendor columns: {sorted(missing)}")
+    by_nik, by_name = {}, {}
+    for _, cells in rows:
+        record = {label: cells.get(header[label], "").strip() for label in required}
+        if record["nik"]:
+            by_nik.setdefault(record["nik"], []).append(record)
+        if record["full_name"]:
+            by_name.setdefault(normalize_text(record["full_name"]), []).append(record)
+    return {"file_name": siad_file.name, "by_nik": by_nik, "by_name": by_name}
+
+
+def excel_date(value):
+    try:
+        return date(1899, 12, 30) + timedelta(days=int(Decimal(value))) if value else None
+    except (InvalidOperation, OverflowError, ValueError):
+        return None
+
+
+def november_siad_vendor(source, unit_id, unit_name, channel, reference):
+    """Return a uniquely matched vendor and method when its contract overlaps November."""
+    if not reference or channel not in {"Call Center", "E-Care"}:
+        return None
+    nik = source.get("nik siad", "").strip()
+    name = normalize_text(source.get("employee name", ""))
+    candidates = reference["by_nik"].get(nik, []) if nik else []
+    method = "nik"
+    if not candidates:
+        candidates = reference["by_name"].get(name, []) if name else []
+        method = "name"
+    if len(candidates) != 1:
+        return None
+    record = candidates[0]
+    ctp_key = lambda value: re.sub(r"[^a-z0-9]", "", value.casefold())
+    if (not name or normalize_text(record["full_name"]) != name
+            or clean_unit_id(record["unit_id"]) != unit_id
+            or ctp_key(record["unit_name"]) != ctp_key(unit_name)
+            or ctp_key(record["ctp"]) != ctp_key(channel)
+            or not record["company_or_vendor"]):
+        return None
+    start, end = (excel_date(record[field]) for field in ("contract_start_date", "contract_end_date"))
+    if not start or not end or start > date(2026, 11, 30) or end < date(2026, 11, 1):
+        return None
+    partial = start > date(2026, 11, 1) or end < date(2026, 11, 30)
+    return record["company_or_vendor"], method, partial
+
+
+def approved_operator_value(period, source, rules):
+    """Apply narrowly scoped private approvals without altering raw values."""
+    matches = [rule for rule in rules if rule["period"] == period and all(
+        str(source.get(field, "")).strip() == rule[field]
+        for field in ("nik siad", "employee name", "unit id", "unit name", "mitra pengelola"))]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous approved Mitra Pengelola correction")
+    return matches[0]["corrected_mitra_pengelola"] if matches else None
+
+
+def approved_operator_alias_value(period, value, mapped_value, rules):
+    key = lambda text: re.sub(r"[^a-z0-9]", "", str(text or "").casefold())
+    if value and mapped_value and any(rule.get("period") in (None, period)
+            and key(rule["source"]) == key(value)
+            and key(rule["mapping"]) == key(mapped_value) for rule in rules):
+        return mapped_value
+    return None
+
+
+def operator_spelling_lookup(mapping):
+    names = {}
+    for entry in (mapping or {}).values():
+        value = entry.get("mitra_pengelola", "")
+        if value:
+            key = re.sub(r"[^a-z0-9]", "", value.casefold())
+            names.setdefault(key, set()).add(value)
+    # Do not choose silently if the master itself has competing spellings.
+    return {key:next(iter(values)) for key,values in names.items() if len(values) == 1}
+
+
+def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None,
+              approved_operator_corrections=(), approved_operator_aliases=(),
+              operator_spellings=None, deferred_operator_units=(), november_vendor_ref=None):
     get = lambda label: source.get(label, "").strip()
     nik_siad = get("nik siad")
     employee_name = get("employee name")
@@ -372,6 +466,42 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
                         if all(score is not None for score in scores) else None)
     source_final = score_value(get("skor akhir"))
     issues = ["imputed_" + field for field in imputed_fields]
+    mitra_pengelola = get("mitra pengelola")
+    third_party = get("unit third party")
+    if channel in {"Call Center", "E-Care"} and third_party and third_party != mitra_pengelola:
+        mitra_pengelola = third_party
+        issues.append("sourced_call_center_mitra_from_third_party" if channel == "Call Center"
+                      else "sourced_ecare_mitra_from_third_party")
+    approved_mitra = approved_operator_value(period, source, approved_operator_corrections)
+    if approved_mitra is not None and approved_mitra != mitra_pengelola:
+        mitra_pengelola = approved_mitra
+        issues.append("corrected_mitra_pengelola_approved")
+    matched_vendor_by_name = False
+    if period == "2026-11" and channel in {"Call Center", "E-Care"} and not mitra_pengelola:
+        vendor_match = november_siad_vendor(source, unit_id, unit_name, channel, november_vendor_ref)
+        if vendor_match:
+            mitra_pengelola, method, partial_contract = vendor_match
+            matched_vendor_by_name = method == "name"
+            imputed_fields.append("mitra_pengelola")
+            issues.append("imputed_mitra_pengelola_siad_november_name" if matched_vendor_by_name
+                          else "imputed_mitra_pengelola_siad_november")
+            if partial_contract:
+                issues.append("partial_november_siad_contract")
+    operator_deferred = (normalize_unit_key(get("unit name")) in deferred_operator_units
+                         or normalize_unit_key(unit_name) in deferred_operator_units)
+    if channel == "GraPARI" and mapping_match and not operator_deferred:
+        alias_value = approved_operator_alias_value(period, mitra_pengelola,
+            mapping_match.get("mitra_pengelola", ""), approved_operator_aliases)
+        if alias_value is not None and alias_value != mitra_pengelola:
+            mitra_pengelola = alias_value
+            issues.append("standardized_mitra_pengelola_mapping_approved")
+    if channel == "GraPARI" and mitra_pengelola and not operator_deferred:
+        spellings = operator_spelling_lookup(grapari_mapping) if operator_spellings is None else operator_spellings
+        company_key = re.sub(r"[^a-z0-9]", "", mitra_pengelola.casefold())
+        canonical = spellings.get(company_key)
+        if canonical and canonical != mitra_pengelola:
+            mitra_pengelola = canonical
+            issues.append("standardized_mitra_pengelola_spelling")
     if siad and not placement_matches and (not get("unit id") or not get("area") or not get("regional")):
         issues.append("siad_unit_conflict")
     if channel == "GraPARI" and grapari_mapping and not mapping_match:
@@ -430,11 +560,15 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     kpi_included = not policy_excluded and not quality_excluded
     quality_reasons = [item for item in issues if item in QUALITY_ISSUES] if not policy_excluded else []
     excluded_quality_reason = " | ".join(ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
-    siad_source = siad_ref["file_name"] if (siad_ref and any(f not in {"business_model", "unit_id_mapping"} for f in imputed_fields)) else ""
+    siad_source = (november_vendor_ref["file_name"] if "mitra_pengelola" in imputed_fields
+                   else siad_ref["file_name"] if (siad_ref and any(f not in {"business_model", "unit_id_mapping"} for f in imputed_fields)) else "")
     clean = dict(zip(FIELDS, (period, f"{period}-01", source_file, "Data ASK", number,
         nik_siad, employee_name, job, job_name,
         unit_id, unit_name, regional, area,
-        channel or get("ctp"), get("unit third party"), model,
+        # Call Center and E-Care follow populated raw Unit Third Party; GraPARI
+        # follows raw Mitra Pengelola and its approved correction rules.
+        # Keep both raw columns in selected_columns.csv for source review.
+        channel or get("ctp"), mitra_pengelola, model,
         *(str(score) if score is not None else "" for score in to_scores[:4]),
         get("ifest source column"), str(to_scores[4]) if to_scores[4] is not None else "",
         *(str(score) if score is not None else "" for score in tapping_scores),
@@ -445,12 +579,14 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         str(calculated_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if calculated_final is not None else "",
         str(source_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if source_final is not None else "",
         get("talent pool"), segment,
-        int(kpi_included), excluded_quality_reason, int(not nik_siad),
+        int(kpi_included), excluded_quality_reason, int(not nik_siad or matched_vendor_by_name),
         "|".join(imputed_fields), siad_source, "|".join(issues))))
     return clean, issues, policy_excluded, quality_excluded, scores
 
 
-def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None):
+def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None,
+                 approved_operator_corrections=(), approved_operator_aliases=(),
+                 operator_spellings=None, deferred_operator_units=(), november_vendor_ref=None):
     period = month_from_name(path.name)
     if not period:
         raise ValueError(f"Unrecognized ASK filename: {path.name}")
@@ -483,7 +619,11 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
             source["ifest source column"] = detail_headers["ifest"]
         clean, issues, policy_excluded, quality_excluded, scores = clean_row(
             period, path.name, number, source, siad_ref, grapari_mapping=grapari_mapping,
-            non_grapari_mapping=non_grapari_mapping)
+            non_grapari_mapping=non_grapari_mapping,
+            approved_operator_corrections=approved_operator_corrections,
+            approved_operator_aliases=approved_operator_aliases,
+            operator_spellings=operator_spellings, deferred_operator_units=deferred_operator_units,
+            november_vendor_ref=november_vendor_ref)
         pending_rows.append((number, clean, issues, policy_excluded, quality_excluded, scores))
     nik_counts = Counter(clean["nik_siad"] for _, clean, *_ in pending_rows if clean["nik_siad"])
     for number, clean, issues, policy_excluded, quality_excluded, scores in pending_rows:
@@ -576,8 +716,18 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
                                             *detail_headers.values(), *extra_columns)))
     siad_file = find_siad_file(siad_path, raw_dir=folder)
     siad_ref = load_siad_reference(siad_file) if siad_file else None
+    november_vendor_ref = (load_november_vendor_reference(siad_file)
+                           if period == "2026-11" and siad_file else None)
     grapari_mapping = load_grapari_mapping()
     non_grapari_mapping = load_non_grapari_mapping()
+    approvals_path = Path("private-data/mapping/mapping final/ask-approved-operator-corrections.json")
+    approved_operators = json.loads(approvals_path.read_text()) if approvals_path.is_file() else []
+    aliases_path = Path("private-data/mapping/mapping final/ask-approved-operator-aliases.json")
+    approved_aliases = json.loads(aliases_path.read_text()) if aliases_path.is_file() else []
+    policy_path = Path("private-data/mapping/mapping final/ask-operator-formatting-policy.json")
+    policy = json.loads(policy_path.read_text()) if policy_path.is_file() else {}
+    deferred_units = tuple(normalize_unit_key(unit) for unit in policy.get("deferred_units", []))
+    operator_spellings = operator_spelling_lookup(grapari_mapping)
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ask-clean-", dir=output.parent) as temp_dir:
         temp = Path(temp_dir)
@@ -594,7 +744,11 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
             summary = process_file(path, clean_writer, issue_writer, selected_writer,
                                    selected_columns, detail_headers, siad_ref,
                                    grapari_mapping=grapari_mapping,
-                                   non_grapari_mapping=non_grapari_mapping)
+                                   non_grapari_mapping=non_grapari_mapping,
+                                   approved_operator_corrections=approved_operators,
+                                   approved_operator_aliases=approved_aliases,
+                                   operator_spellings=operator_spellings, deferred_operator_units=deferred_units,
+                                   november_vendor_ref=november_vendor_ref)
             summary_writer.writerow(summary)
         for name in ("selected_columns.csv", "clean_rows.csv", "issues.csv", "reconciliation.csv"):
             os.replace(temp / name, output / name)

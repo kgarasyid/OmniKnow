@@ -92,6 +92,7 @@ def load_grapari_mapping(path=None):
             "unit_id": str(row.get("UNIT ID SIAD", "")).strip().removesuffix(".0"),
             "area": area,
             "regional": regional,
+            "mitra_pengelola": str(row.get("Mitra Pengelola", "")).strip(),
             "model": model if model in {"MOMO", "TOMO"} else "",
         }
         lookup[normalize_unit_key(unit_name)] = entry
