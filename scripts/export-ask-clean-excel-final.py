@@ -17,12 +17,12 @@ CLEAN_COLUMNS = (
     "periode_date",
     "nik_siad", "employee_name", "job", "job_name",
     "unit_id", "unit_name", "regional", "area", "ctp",
-    "unit_third_party", "business_model",
+    "mitra_pengelola", "business_model",
     "to_1", "to_2", "to_3", "ifest", "to_ifest",
     "tapping_attitude", "tapping_skill", "tapping_knowledge", "tnps_people",
     "attitude", "skill", "knowledge",
     "level_attitude", "level_skill", "level_knowledge",
-    "quadrant", "recommendation_ask", "skor_akhir", "talent_pool",
+    "quadrant", "recommendation_ask", "skor_akhir", "talent_pool", "notes_qa",
     "kpi_included", "excluded_quality_reason", "imputed_fields", "siad_source",
 )
 CMS_COLUMNS = tuple(field for field in CLEAN_COLUMNS if field not in {
@@ -52,7 +52,7 @@ HEADERS = {
     "regional": "Regional",
     "area": "Area",
     "ctp": "CTP",
-    "unit_third_party": "Unit Third Party",
+    "mitra_pengelola": "Mitra Pengelola",
     "business_model": "Business Model",
     "to_1": "TO 1",
     "to_2": "TO 2",
@@ -73,6 +73,7 @@ HEADERS = {
     "recommendation_ask": "Recommendation ASK",
     "skor_akhir": "Skor Akhir",
     "talent_pool": "Talent Pool",
+    "notes_qa": "Notes QA",
     "excluded_quality_reason": "Alasan Excluded Quality",
     "excluded_quality_reasons": "Ringkasan Alasan Excluded Quality",
     "imputed_fields": "Kolom Imputasi",
@@ -110,7 +111,7 @@ def read_csv(path):
 
 
 def _col_width(field):
-    if field in {"source_file", "employee_name", "unit_name", "unit_third_party",
+    if field in {"source_file", "employee_name", "unit_name", "mitra_pengelola",
                  "issue", "explanation", "recommendation_ask", "talent_pool",
                  "excluded_quality_reason", "excluded_quality_reasons"}:
         return 35
@@ -257,7 +258,9 @@ def write_xlsx(output_path, sheets):
 
 def build_data_and_notes(input_dir):
     summary_fields, summary_rows = read_csv(input_dir / "reconciliation.csv")
-    _, clean_rows = read_csv(input_dir / "clean_rows.csv")
+    clean_fields, clean_rows = read_csv(input_dir / "clean_rows.csv")
+    if "mitra_pengelola" not in clean_fields:
+        raise ValueError("clean_rows.csv masih memakai format lama; jalankan ulang cleaning agar Mitra Pengelola diambil dari raw.")
     row_lookup = {(r["source_file"], r["excel_row"]): r for r in clean_rows}
     issue_fields, issue_rows = read_csv(input_dir / "issues.csv")
     temuan_fields = [*issue_fields, *CLEAN_COLUMNS]
@@ -296,7 +299,7 @@ def export_split(input_dir):
 
 
 def export_cms(input_dir, output_path):
-    """Write the reviewed ASK rows with only public.ask_employees columns."""
+    """Write review-ready ASK rows; Supabase still needs the kpi_included column."""
     *_, export_rows = build_data_and_notes(input_dir)
     return write_xlsx(output_path, [("Data ASK", CMS_COLUMNS, export_rows, True)])
 

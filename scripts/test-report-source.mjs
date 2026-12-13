@@ -40,12 +40,30 @@ try {
     }
 
     const requestedTables = [];
+    const fictionalAskRows = [
+      { periode_date: '2026-10-01', nik_siad: 'FICTIONAL-1', employee_name: 'Fictional One', job: 'Agent', ctp: 'Call Center', kuadran_ask: 'HAHAKO (HA)', attitude: 85, skill: 85, knowledge: 85, skor_akhir: 85, kpi_included: true },
+      { periode_date: '2026-10-01', nik_siad: 'FICTIONAL-2', employee_name: 'Fictional Two', job: 'Agent', ctp: 'Call Center', kuadran_ask: 'HAHAKO (HA)', attitude: 85, skill: 85, knowledge: 85, skor_akhir: 85, kpi_included: false },
+      { periode_date: '2026-10-01', nik_siad: 'FICTIONAL-2', employee_name: 'Fictional Two Duplicate', job: 'Agent', ctp: 'Call Center', kuadran_ask: 'HAHAKO (HA)', attitude: 80, skill: 80, knowledge: 80, skor_akhir: 80, kpi_included: false },
+      { periode_date: '2026-11-01', nik_siad: 'FICTIONAL-3', employee_name: 'Fictional Three', job: 'Agent', ctp: 'Call Center', kuadran_ask: 'HAHAKO (HA)', attitude: 85, skill: 85, knowledge: 85, skor_akhir: 85, kpi_included: true }
+    ];
     globalThis.fetch = async url => {
       requestedTables.push(new URL(url).pathname.split('/').pop());
-      return new Response('[]', { status: 200, headers: { 'content-range': '0-0/0' } });
+      const requested = new URL(url);
+      assert.match(requested.searchParams.get('select') || '', /kpi_included/);
+      return new Response(JSON.stringify(fictionalAskRows), { status: 200, headers: { 'content-range': '0-3/4' } });
     };
     const askOnly = await reportData(new Request('https://preview.example.test/api/local-ask-summary'), { root });
     assert.equal(askOnly.status, 200);
+    const liveSummary = await askOnly.json();
+    assert.equal(liveSummary['2026-10'].groups['Call In'].total, 1);
+    assert.equal(liveSummary['2026-10'].excluded, 2);
+    const exportedAsk = await reportData(new Request('https://preview.example.test/api/local-ask-drilldown?from=2026-10-01&to=2026-11-30&view=roster&export=all'), { root });
+    assert.equal(exportedAsk.status, 200);
+    const exportedRows = (await exportedAsk.json()).rows;
+    assert.equal(exportedRows.length, 4);
+    assert.equal(exportedRows.filter(row => row.kpiStatus === 'KPI').length, 2);
+    assert.equal(exportedRows.filter(row => row.kpiStatus !== 'KPI').length, 2);
+    assert.equal(exportedRows.filter(row => row.id === 'FICTIONAL-2').length, 2);
     assert.deepEqual(requestedTables, ['ask_employees']);
   } finally {
     globalThis.fetch = originalFetch;

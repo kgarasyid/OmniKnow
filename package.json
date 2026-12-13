@@ -22,6 +22,8 @@
     "test:supabase-auth": "node scripts/test-supabase-auth.mjs",
     "test:cms-auth": "node scripts/test-cms-auth.mjs",
     "test:report-source": "node scripts/test-report-source.mjs",
+    "test:grapari-map-source": "node scripts/test-grapari-map-source.mjs",
+    "test:ask-dashboard-export": "node scripts/test-ask-dashboard-export.mjs",
     "test:training-results": "node scripts/test-training-results.mjs"
   }
 }

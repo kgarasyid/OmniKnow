@@ -44,6 +44,11 @@ const askData = askDirectory
         return askDetailsEnabled ? data : {summary:data};
       }).catch(() => null)
   : null;
+const localGrapariMapping = !isPreview
+  ? promisify(execFile)('python3', ['-B', fileURLToPath(new URL('./read-grapari-map.py', import.meta.url))],
+      { timeout: 30000, maxBuffer: 1024 * 1024 })
+      .then(({stdout}) => JSON.parse(stdout)).catch(() => null)
+  : null;
 
 async function learningDirectory(source) {
   const option = '--' + source + '-dir';
@@ -186,6 +191,16 @@ const server = createServer(async (request, response) => {
     }
     const localMapData = path === '/api/local-grapari' ? 'grapari-units.json' : path === '/api/local-grapari-locations' ? 'grapari-locations.json' : null;
     try {
+      if (path === '/api/local-grapari' && process.env.SUPABASE_GRAPARI_MAP_ENABLED === 'true') {
+        const sbRes = await reportData(new Request(url, { method: request.method, headers: request.headers }));
+        const out = Buffer.from(await sbRes.arrayBuffer());
+        response.writeHead(sbRes.status, { ...Object.fromEntries(sbRes.headers.entries()), 'Content-Length': out.length });
+        return response.end(request.method === 'HEAD' ? undefined : out);
+      }
+      if (path === '/api/local-grapari' && localGrapariMapping) {
+        const mapping = await localGrapariMapping;
+        if (mapping) return jsonResponse(request, response, 200, mapping);
+      }
       if (localMapData) {
         const data = JSON.parse(await readFile(new URL('../private-data/' + localMapData, import.meta.url), 'utf8'));
         return jsonResponse(request, response, 200, data);

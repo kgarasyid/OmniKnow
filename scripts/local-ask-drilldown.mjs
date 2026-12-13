@@ -172,7 +172,7 @@ export function localAskDrilldown(data, query) {
       ])
     : latestPlacements(data.placements, selectedMonths)).flatMap(({
     id,month,isExcluded,
-    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, jobTitle, sourceFinal],
+    placement:[rowSegment, label, [rowChannel, rowArea, rowRegion, rowUnitId, rowUnit], name, scores, talent, tryoutMap, jobTitle, sourceFinal, , sourceNik],
   }) => {
     if ((channel && channel !== rowChannel) || !reportArea.matches({channel:rowChannel,area:rowArea}) ||
         (area && area !== normalize(rowArea)) ||
@@ -214,9 +214,10 @@ export function localAskDrilldown(data, query) {
       ...(['roster','ranking'].includes(view)?{job:String(jobTitle ?? '').trim() || '—'}:{}),
       ...(exportAll ? {kpiStatus: isExcluded ? (String(jobTitle ?? '').trim() || 'Excluded') : 'KPI'} : {}),
       channel:rowChannel, area:rowArea, areaSite:rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}), region:rowRegion, unit:rowUnit};
-    if (view==='dimension') return [{...row,id,month,dimensionScore:scores[dimension]}];
-    if (view==='talent') return [{...row,id,month}];
-    return [{...row,id,...(['ranking','roster'].includes(view)?{attitude,skill,knowledge}:{})}];
+    const nik = sourceNik === undefined ? id : sourceNik;
+    if (view==='dimension') return [{...row,id:nik,month,dimensionScore:scores[dimension]}];
+    if (view==='talent') return [{...row,id:nik,month}];
+    return [{...row,id:nik,...(['ranking','roster'].includes(view)?{attitude,skill,knowledge}:{})}];
   });
   const useFullAskRanking = view === 'ranking' && query.get('bottomBy') === 'ctp';
   const rankingMonths = useFullAskRanking
@@ -226,7 +227,7 @@ export function localAskDrilldown(data, query) {
         return allYear.length ? allYear : months;
       })()
     : months;
-  const isMultiMonthRanking = useFullAskRanking ? rankingMonths.length > 1 : (['ranking','roster'].includes(view) && months.length > 1);
+  const isMultiMonthRanking = useFullAskRanking ? rankingMonths.length > 1 : (['ranking','roster'].includes(view) && months.length > 1 && !exportAll);
   let rows = rowsForMonths((useFullAskRanking || isMultiMonthRanking) ? [rankingMonths[rankingMonths.length - 1]] : months);
   if (useFullAskRanking || isMultiMonthRanking) {
     const history = new Map();

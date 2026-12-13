@@ -8,7 +8,7 @@ const TABLE_META = {
 };
 
 const REQUIRED_UPLOAD_COLUMNS = {
-  ask_employees: ['periode_date', 'nik_siad'],
+  ask_employees: ['periode_date', 'nik_siad', 'notes_qa', 'kpi_included'],
   training_online: ['tanggal', 'nik_siad'],
   training_offline: ['tanggal', 'nik_siad'],
   bad_tickets_grapari: ['periode_input', 'kategori_bad_tiket'],
@@ -19,6 +19,7 @@ const REQUIRED_UPLOAD_COLUMNS = {
 const NUMERIC_COLS = new Set(['to_1', 'to_2', 'to_3', 'ifest', 'to_ifest', 'tapping_attitude', 'tapping_skill', 'tapping_knowledge', 'tnps_people', 'attitude', 'skill', 'knowledge', 'skor_akhir']);
 const INT_COLS = new Set(['unit_id', 'no', 'batch', 'nilai_pre_test', 'nilai_post_test']);
 const DATE_COLS = new Set(['periode_date', 'tanggal', 'create_date']);
+const BOOLEAN_COLS = new Set(['kpi_included']);
 const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
 
 let activeTable = 'ask_employees';
@@ -65,6 +66,11 @@ function cleanCellValue(col, rawVal) {
   const s = cleanStr(rawVal);
   if (!s) return null;
   if (DATE_COLS.has(col)) return excelSerialToIso(s);
+  if (BOOLEAN_COLS.has(col)) {
+    if (['1', 'true'].includes(s.toLowerCase())) return true;
+    if (['0', 'false'].includes(s.toLowerCase())) return false;
+    return null;
+  }
   if (INT_COLS.has(col)) {
     if (['X', '-', 'N/A', 'NA'].includes(s.toUpperCase())) return null;
     const n = Number(s.replace(/\./g, '').replace(',', '.'));
@@ -262,6 +268,9 @@ function validateUpload(rows, table, mode) {
   const missing = REQUIRED_UPLOAD_COLUMNS[table].filter(column => !columns.has(column));
   if (missing.length) errors.push(`Kolom wajib tidak ada: ${missing.join(', ')}.`);
   const periods = [...new Set(rows.map(row => String(row.periode_date || '').slice(0, 7)))];
+  if (table === 'ask_employees' && rows.some(row => row.kpi_included !== true && row.kpi_included !== false)) {
+    errors.push('Semua baris ASK harus memiliki kpi_included bernilai 1 atau 0.');
+  }
   if (mode === 'replace_period') {
     if (table !== 'ask_employees') errors.push('Ganti per bulan hanya tersedia untuk ASK.');
     if (rows.some(row => !validMonth(row.periode_date))) errors.push('Semua baris ASK harus memiliki periode_date yang valid (YYYY-MM-DD).');

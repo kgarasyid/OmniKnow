@@ -125,6 +125,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
     const tryoutScores = {};
     const tryoutLocations = {};
     const rankingExtras = {};
+    const excludedPlacements = {};
     const latestQuadrants = { quarter: {} };
     const latestLocationQuadrants = { quarter: {} };
     const latestTalentPool = {};
@@ -132,14 +133,31 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
     const monthPlacements = {};
     let excluded = 0, incomplete = 0, unassigned = 0;
 
-    for (const r of monthRows) {
+    for (const [rowIndex, r] of monthRows.entries()) {
       const agent = String(r.nik_siad || '').trim();
-      if (!agent) continue;
       const job = String(r.job || '').trim();
-      if (['non agent', 'cs sar'].includes(job.toLowerCase())) {
+      if (r.kpi_included === false || ['non agent', 'cs sar'].includes(job.toLowerCase())) {
         excluded++;
+        const { segment, channel, mappedCtp } = mapSegmentAndChannel(r);
+        if (mappedCtp) {
+          const area = channel === 'GraPARI' ? (String(r.area || '').trim() || 'Area belum tersedia') : '';
+          const region = String(r.regional || '').trim() || 'Region belum tersedia';
+          const unitId = r.unit_id != null ? String(r.unit_id).trim() : '';
+          const unitName = String(r.unit_name || '').trim() || 'Unit belum tersedia';
+          const scores = ['attitude', 'skill', 'knowledge'].map(col => r[col] == null || r[col] === '' ? null : Number(r[col]));
+          const validScores = scores.every(score => score !== null && Number.isFinite(score) && score >= 0 && score <= 100) ? scores : [];
+          const finalScore = r.skor_akhir == null || r.skor_akhir === '' ? null : Number(r.skor_akhir);
+          excludedPlacements[`${agent || 'no-nik'}:${rowIndex}`] = [
+            segment, String(r.kuadran_ask || '').trim().toUpperCase() || 'BELUM TERSEDIA',
+            [channel, area, region, unitId, unitName], String(r.employee_name || '').trim(),
+            validScores, 'unclassified', null, job,
+            Number.isFinite(finalScore) && finalScore >= 0 && finalScore <= 100 ? finalScore : null,
+            null, agent
+          ];
+        }
         continue;
       }
+      if (!agent) continue;
 
       const { segment, channel, mappedCtp, csrBucket } = mapSegmentAndChannel(r);
       csrCounts[csrBucket] = (csrCounts[csrBucket] || 0) + 1;
@@ -274,6 +292,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       incomplete,
       unassigned,
       rankingExtras,
+      excludedPlacements,
       latestQuadrants,
       latestLocationQuadrants,
       latestTalentPool,
@@ -436,7 +455,7 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
 }
 
 export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch, kind = 'all' } = {}) {
-  const askSelect = 'periode_date,nik_siad,employee_name,job,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool';
+  const askSelect = 'periode_date,nik_siad,employee_name,job,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included';
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
