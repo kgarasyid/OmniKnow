@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/png" href="/audrey-logo.png">
-<title>Peta Persebaran GraPARI · AUDREY</title>
+<link rel="icon" type="image/png" href="/logo/luna-logo.png">
+<title>Peta Persebaran GraPARI · LUNA</title>
 <style>
 :root { color-scheme:light; font:14px system-ui,sans-serif; color:#301921; background:#fff; --area-1:#ec003e; --area-2:#e36a00; --area-3:#008b78; --area-4:#6543cf; }
 * { box-sizing:border-box; }
@@ -71,8 +71,6 @@ button:focus-visible, summary:focus-visible { outline:3px solid #2c1645; outline
 .pin-icon svg { position:static; width:100%; height:100%; fill:currentColor; }
 li { display:flex; align-items:flex-start; gap:7px; }
 @media(max-width:500px) { .region-pin .pin-count { width:calc(var(--cluster-size)*.75); height:calc(var(--cluster-size)*.75); } }
-.branch-pin { position:absolute; display:grid; place-items:center; width:24px; height:24px; padding:3px; border:1px solid #a6002a; border-radius:50%; background:white; box-shadow:0 1px 3px #6b002b50; transform:translate(-50%,-95%); z-index:2; }
-.branch-pin[hidden] { display:none; }
 body.site-map[data-map-channel="Call Center"] {
   --map-accent:#14764b; --map-dark:#094630; --map-tint:#edf7f0; --map-edge:#cfe8d9;
 }
@@ -141,10 +139,6 @@ body.site-map .controls button:hover { background:var(--map-tint); }
   .national-map .national-map-pin,.national-map #cluster-leaders { display:none; }
   .national-map-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:8px; }
 }
-.branch-pin .pin-icon { color:var(--area-color); }
-.branch-pin[aria-pressed="true"] { background:color-mix(in srgb,var(--area-color) 70%,black); z-index:3; }
-.branch-pin[aria-pressed="true"] .pin-icon { color:white; }
-.branch-pin:hover::after, .branch-pin:focus-visible::after, .branch-pin[aria-pressed="true"]::after { content:attr(aria-label); position:absolute; bottom:100%; left:50%; transform:translateX(-50%); background:#7c0026; color:white; padding:5px 8px; border-radius:5px; width:max-content; max-width:150px; overflow-wrap:anywhere; font-size:12px; }
 .branch-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
 .branch-locate { border:0; padding:0; background:none; color:#a6002a; font:inherit; text-align:left; text-decoration:underline; }
 .branch-locate[aria-pressed=true] { color:#730020; font-weight:750; }
@@ -435,7 +429,6 @@ const compactRegionLabels = {'Jakarta dan Banten':'Jakarta & Banten','Jakarta Ba
 const clusterLines = new Map();
 const pinIcon = '<span class="pin-icon" aria-hidden="true"><svg viewBox="0 0 16 20"><path d="M8 0a8 8 0 0 0-8 8c0 5 8 12 8 12s8-7 8-12a8 8 0 0 0-8-8Zm0 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg></span>';
 let regionPins = [];
-let branchPins = [];
 const sitePins = [];
 const siteAnchors = new Map();
 // City reference points, not office locations. GeoNames 1650357 and 1627896.
@@ -444,7 +437,6 @@ const mapCities = [
   {site:'Site 2',name:'Semarang',lat:-6.99306,lng:110.42083,offsetX:43,offsetY:-23},
 ];
 let resetSiteMap;
-let locations = {};
 let angle = 0;
 let directory;
 
@@ -455,7 +447,7 @@ function drawMap() {
   const b = -c*tilt, d = a*tilt;
   const matrix = new DOMMatrix([a,b,c,d,360-a*360-c*140,140-b*360-d*140]);
   world.setAttribute('transform', matrix.toString());
-  for (const pin of [...regionPins, ...branchPins, ...sitePins]) {
+  for (const pin of [...regionPins, ...sitePins]) {
     const point = matrix.transformPoint(new DOMPoint(Number(pin.dataset.x), Number(pin.dataset.y)));
     const anchor = {x:point.x,y:point.y};
     point.x += Number(pin.dataset.offsetX || 0);
@@ -567,29 +559,9 @@ function directoryFromSnapshot(snapshot, workbook) {
   return areas;
 }
 
-function makeBranchPin(branch, location, details) {
-  const point = projectLocation(location);
-  const pin = document.createElement('button');
-  pin.type = 'button';
-  pin.className = 'branch-pin';
-  pin.dataset.area = details.dataset.area;
-  pin.dataset.region = details.dataset.region;
-  pin.dataset.x = point.x;
-  pin.dataset.y = point.y;
-  pin.dataset.unit = branch.unit;
-  pin.dataset.unitId = branch.id;
-  pin.setAttribute('aria-label', branch.label);
-  pin.setAttribute('aria-pressed', 'false');
-  pin.insertAdjacentHTML('afterbegin', pinIcon);
-  branchPins.push(pin);
-  stage.append(pin);
-  return pin;
-}
-
 function clearMapMarkers() {
-  for (const marker of [...regionPins, ...branchPins]) marker.remove();
+  for (const marker of regionPins) marker.remove();
   regionPins = [];
-  branchPins = [];
   clusterLines.clear();
   leaders.replaceChildren();
 }
@@ -678,11 +650,10 @@ function openMapDetails(details, marker) {
   document.getElementById('area-count').textContent = details.dataset.count + ' unit GraPARI · ' + details.dataset.area;
 }
 
-function highlightBranch(details, button, pin, branch) {
-  for (const marker of branchPins) marker.setAttribute('aria-pressed',String(marker===pin));
+function highlightBranch(details, button, branch) {
   for (const row of mapDetails.querySelectorAll('.branch-locate[aria-pressed="true"]')) row.setAttribute('aria-pressed','false');
   button.setAttribute('aria-pressed','true');
-  openMapDetails(details,pin || regionPins.find(marker=>marker.dataset.region===details.dataset.region));
+  openMapDetails(details,regionPins.find(marker=>marker.dataset.region===details.dataset.region));
   document.getElementById('selected-area').textContent = branch.label;
   document.getElementById('area-count').textContent = [details.dataset.region,details.dataset.area,
     branch.count!==null ? `${mapNumber.format(branch.count)} CSR` : 'Jumlah CSR belum tersedia untuk bulan ini'].join(' · ');
@@ -736,7 +707,6 @@ function showMap(area = '') {
       label.textContent = compactRegionLabels[name] || name;
       pin.append(countLabel, label);
       pin.addEventListener('click', () => {
-        for (const branch of branchPins) branch.setAttribute('aria-pressed', 'false');
         for (const row of mapDetails.querySelectorAll('.branch-locate[aria-pressed="true"]')) row.setAttribute('aria-pressed','false');
         openMapDetails(details, pin);
         sendMapScope(regionArea,name);
@@ -762,11 +732,8 @@ function showMap(area = '') {
       const item = document.createElement('li');
       item.dataset.name = normalizeUnit(branch.label);
       item.insertAdjacentHTML('afterbegin', pinIcon);
-      const location = locations[branch.name] || locations[branch.unit];
       const copy = document.createElement('div');
       copy.className = 'branch-row';
-      const hasPin = Number.isFinite(location?.lat) && Number.isFinite(location?.lng);
-      const marker = hasPin ? makeBranchPin(branch,location,details) : null;
       const locate = document.createElement('button');
       locate.type = 'button';
       locate.className = 'branch-locate';
@@ -774,13 +741,12 @@ function showMap(area = '') {
       locate.dataset.unit = branch.unit;
       locate.dataset.unitId = branch.id;
       locate.setAttribute('aria-pressed','false');
-      branchRows.set(locate,{branch,marker});
+      branchRows.set(locate,branch);
       const select = ()=>{
-        highlightBranch(details,locate,marker,branch);
+        highlightBranch(details,locate,branch);
         sendMapScope(regionArea,name,branch.unit,branch.id,true);
       };
       locate.addEventListener('click',select);
-      marker?.addEventListener('click',select);
       copy.append(locate);
       item.append(copy);
       list.append(item);
@@ -790,7 +756,6 @@ function showMap(area = '') {
   });
   document.querySelector('.regions').replaceChildren(...blocks);
   highlightRegion();
-  if (branchPins.length) note.textContent += ' Pin kecil menandai ' + branchPins.length + ' cabang dengan koordinat yang sudah dicocokkan.';
   drawMap();
 }
 
@@ -1093,18 +1058,14 @@ if (isNationalMap) {
   showSiteMap(mapQuery.get('month'));
 } else {
   drawMap();
-  const locationsRequest = fetch('/api/local-grapari-locations')
-    .then(response => response.ok ? response.json() : {})
-    .catch(() => ({}));
   const directoryRequest = fetch('/api/local-grapari').then(response => {
     if (!response.ok) throw new Error('Data GraPARI tidak tersedia');
     return response.json();
   });
   const rosterRequest = readMapRoster(mapQuery.get('month')).catch(()=>({units:[]}));
-  Promise.all([directoryRequest, locationsRequest, rosterRequest]).then(([data, branchLocations, roster]) => {
+  Promise.all([directoryRequest, rosterRequest]).then(([data, roster]) => {
     directory = data?.units ? directoryFromSnapshot(data,roster.units)
       : directoryWithWorkbook(Object.fromEntries(Object.entries(data).filter(([area])=>mapAreaIncluded(area))),roster.units);
-    locations = branchLocations;
     nationalQuery.disabled = false;
     nationalSearch.querySelector('[type=submit]').disabled = false;
     const areas = Object.values(directory);
@@ -1128,8 +1089,7 @@ if (isNationalMap) {
       const button = unit && [...group.querySelectorAll('.branch-locate')].find(row=>unitId
         ? row.dataset.unitId===unitId : normalizeUnit(row.dataset.unit)===normalizeUnit(unit));
       if (button) {
-        const {branch,marker} = branchRows.get(button);
-        highlightBranch(group,button,marker,branch);
+        highlightBranch(group,button,branchRows.get(button));
       } else openMapDetails(group,regionPins.find(pin=>pin.dataset.region===region));
     }
   }).catch(() => {

@@ -1482,7 +1482,7 @@ function bindDashboardHardSkill() {
     return;
    }
    savePdfBlob(makeDashboardWorkbook(hardSkillTrainingWorkbookSheets(report)),
-    `AUDREY-Performance-Training-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
+    `LUNA-Performance-Training-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
    notify('Excel Performance Training berhasil disiapkan.');
    return;
   }
@@ -1549,7 +1549,7 @@ function bindDashboardHardSkill() {
     return;
    }
    savePdfBlob(makeDashboardWorkbook(hardSkillNationalWorkbookSheets(report)),
-    `AUDREY-Bad-Ticket-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
+    `LUNA-Bad-Ticket-${reportFrom.slice(0,7)}-${reportTo.slice(0,7)}.xlsx`);
    notify('Excel Bad Ticket sesuai filter berhasil disiapkan.');
    return;
   }
