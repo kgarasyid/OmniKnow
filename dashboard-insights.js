@@ -844,7 +844,7 @@ function dashboardMoMChange(value,previous,{lowerIsBetter=false}={}) {
   : {symbol:'▼',tone:lowerIsBetter?'is-up':'is-down',direction:'Turun',amount:-delta};
 }
 
-function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,ytd,range,detailScope}) {
+function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,ytd,range,detailScope,selectedUnitName=''}) {
  const format = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const multiMonth = ytd || range;
  const shortMonth = label=>{
@@ -874,17 +874,17 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
  };
  return `<article class="canvas-panel canvas-ask-performance" aria-labelledby="canvas-ask-performance-title">
   <div class="canvas-ask-section-heading">
-  <h3 id="canvas-ask-performance-title" tabindex="-1">Performa A–S–K per Area &amp; Channel</h3>
+  <h3 id="canvas-ask-performance-title" tabindex="-1">${selectedUnitName?`Performa A–S–K · ${el(selectedUnitName)}`:'Performa A–S–K per Area &amp; Channel'}</h3>
   <p>${el(multiMonth?period:comparisonPeriod)} · Skor dari 100${multiMonth?' · Total CSR = total data penilaian seluruh bulan terpilih (bukan jumlah CSR unik)':' · Selisih ASK dalam poin'}</p>
   </div>
   ${rows.some(row=>row.total)?`<ul class="canvas-ask-performance-legend" aria-label="Ambang warna skor ASK dan A–S–K">
    <li class="ask-score-high">≥ 90</li><li class="ask-score-mid">80 hingga &lt; 90</li><li class="ask-score-low">&lt; 80</li>
   </ul>`:''}
-  <div class="canvas-ask-performance-scroll" role="region" aria-label="Tabel skor ASK per area dan channel" tabindex="0">
+  <div class="canvas-ask-performance-scroll" role="region" aria-label="${selectedUnitName?`Tabel skor ASK ${el(selectedUnitName)}`:'Tabel skor ASK per area dan channel'}" tabindex="0">
    <table class="${multiMonth?'':'is-monthly'}">
     ${multiMonth?'':`<colgroup><col style="width:23%"><col style="width:12%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:12%"><col style="width:12%"><col style="width:14%"></colgroup>`}
     <thead><tr>
-     <th scope="col">Area / Channel</th>
+     <th scope="col">${selectedUnitName?'Unit':'Area / Channel'}</th>
      ${multiMonth?'':`<th scope="col">Avg ASK<br><small style="font-weight:500;opacity:.78">(${el(shortMonth(priorPeriod))})</small></th>`}
      <th scope="col">Avg Attitude${dimSub}</th><th scope="col">Avg Skill${dimSub}</th><th scope="col">Avg Knowledge${dimSub}</th>
      <th scope="col">${ytd?'Avg ASK YTD':range?'Avg ASK Periode':'Avg ASK'}${dimSub}</th>
@@ -894,7 +894,7 @@ function dashboardAskPerformanceTable(rows,{period,priorPeriod,comparisonPeriod,
     <tbody>${rows.map(row=>{
      const movement = multiMonth ? null : dashboardMoMChange(row.score,row.previous);
      return `<tr${row.subtotal?` class="is-total${row.label==='Nasional'?' is-national-total':''}"`:''}>
-     <th scope="row">${el(row.label)}</th>
+     <th scope="row">${el(selectedUnitName&&row.channel==='GraPARI'?selectedUnitName:row.label)}</th>
      ${multiMonth?'':scoreCell(row.previous)}
      ${row.metrics.dimensionSums.map(sum=>scoreCell(dashboardAskAverage(row.metrics,sum))).join('')}
      ${scoreCell(row.score,true,movement)}
@@ -1006,11 +1006,11 @@ function dashboardAskOverviewDelta(value,prior,unit='pts',showPoints=false) {
  return `<small class="canvas-ask-overview-delta dashboard-mom-value ${change.tone}" aria-label="${change.direction} ${points} ${unit==='pp'?'poin persentase':unit}">${change.symbol} ${points}${unit==='pp'||showPoints?` ${unit}`:''}</small>`;
 }
 
-function dashboardAskNationalDelta(value,prior) {
+function dashboardAskNationalDelta(value,prior,plain=false) {
  const change = dashboardMoMChange(value,prior);
  if (!change) return '';
  const points = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(change.amount);
- const icon = change.tone==='is-down'?'⚠':change.tone==='is-up'?'👍':'';
+ const icon = plain?'':change.tone==='is-down'?'⚠':change.tone==='is-up'?'👍':'';
  return `<strong class="canvas-ask-national-delta dashboard-mom-value ${change.tone}" aria-label="${change.direction} ${points} poin persentase">${icon?`<span class="canvas-ask-national-delta-icon" aria-hidden="true">${icon}</span>`:''}<span>${change.symbol} ${points} pp</span></strong>`;
 }
 
@@ -1131,24 +1131,55 @@ function dashboardAskQuadrants(current,previous,{scope,comparisonPeriod,priorPer
  </article>`;
 }
 
-function dashboardAskOverviewDistribution(current,previous,{multiMonth,comparisonPeriod,priorShort,distributionPeriod,panelClass='canvas-panel canvas-distribution'}) {
+function dashboardAskOverviewDistribution(current,previous,{multiMonth,comparisonPeriod,priorShort,distributionPeriod,panelClass='canvas-panel canvas-distribution',compact=false}) {
  const number = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const total = Object.values(current || {}).reduce((sum,count)=>sum+count,0);
  const priorTotal = Object.values(previous || {}).reduce((sum,count)=>sum+count,0);
  const bands = ASK_TALENT_BANDS.filter(([key])=>key!=='unclassified' || current?.[key] || (!multiMonth && previous?.[key]));
+ const bandColors = {excellent:'#047857',good:'#28588e',core:'#985500',growth:'#be123c',unclassified:'#64748b'};
+ const donutLabel = compact&&total ? bands.map(([key,label])=>
+  `${label}: ${number.format(current?.[key] || 0)} CSR, ${number.format(100*(current?.[key] || 0)/total)}%`).join('; ') : '';
+ const donutRadius=70,donutCircumference=2*Math.PI*donutRadius;
+ let donutOffset=0;
+ const donutSlices=compact&&total ? bands.filter(([key])=>current?.[key]>0).map(([key])=>{
+  const count=current[key],share=count/total,start=donutOffset;
+  donutOffset+=share;
+  const angle=share===1?-Math.PI/4:-Math.PI/2+(start+share/2)*2*Math.PI;
+  return {key,count,share,start,angle,side:Math.cos(angle)>=0?'right':'left',y:120+Math.sin(angle)*102};
+ }) : [];
+ for (const side of ['left','right']) {
+  const sideSlices=donutSlices.filter(slice=>slice.side===side).sort((a,b)=>a.y-b.y);
+  let lastY=0;
+  sideSlices.forEach(slice=>{slice.y=Math.max(28,Math.min(212,slice.y),lastY+28);lastY=slice.y});
+  const overflow=lastY-212;
+  if (overflow>0) sideSlices.forEach(slice=>slice.y-=overflow);
+ }
+ const donutSvg=compact&&total ? `<svg class="canvas-ask-unit-donut-svg" viewBox="0 0 420 240" role="img" aria-label="${el(donutLabel)}">
+  <circle cx="210" cy="120" r="${donutRadius}" fill="none" stroke="#e8edf2" stroke-width="38"/>
+  ${donutSlices.map(slice=>`<circle cx="210" cy="120" r="${donutRadius}" fill="none" stroke="${bandColors[slice.key]}" stroke-width="38" stroke-dasharray="${(slice.share*donutCircumference).toFixed(3)} ${(donutCircumference-slice.share*donutCircumference).toFixed(3)}" stroke-dashoffset="${(-slice.start*donutCircumference).toFixed(3)}" transform="rotate(-90 210 120)"/>`).join('')}
+  <circle cx="210" cy="120" r="51" fill="#fff"/><text class="canvas-ask-unit-donut-total" x="210" y="119" text-anchor="middle">${number.format(total)}</text><text class="canvas-ask-unit-donut-center-label" x="210" y="138" text-anchor="middle">CSR dinilai</text>
+  ${donutSlices.map(slice=>{
+   const x1=210+Math.cos(slice.angle)*90,y1=120+Math.sin(slice.angle)*90;
+   const x2=210+Math.cos(slice.angle)*105,x3=slice.side==='right'?325:95;
+   const labelX=slice.side==='right'?331:89,anchor=slice.side==='right'?'start':'end';
+   return `<polyline class="canvas-ask-unit-leader" points="${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${slice.y.toFixed(1)} ${x3},${slice.y.toFixed(1)}"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3.5" fill="#fff" stroke="${bandColors[slice.key]}" stroke-width="2"/><text class="canvas-ask-unit-slice-label" x="${labelX}" y="${(slice.y-5).toFixed(1)}" text-anchor="${anchor}">${number.format(100*slice.share)}% (${number.format(slice.count)})</text>`;
+  }).join('')}
+ </svg>` : '';
  return `<article class="${panelClass}"><h4>Distribusi skor ASK</h4>
   ${total ? `<p>${number.format(total)} CSR dinilai${multiMonth?` · ${el(distributionPeriod)}`:''}</p>
+   ${compact?`<div class="canvas-ask-unit-distribution-layout">${donutSvg}`:''}
    <ul class="canvas-ask-score-bands">${bands.map(([key,label,range])=>{
     const count = current?.[key] || 0;
     const share = 100*count/total;
     const priorShare = priorTotal ? 100*(previous?.[key] || 0)/priorTotal : null;
-    return `<li class="tone-${key}"><button type="button" class="canvas-ask-band-button" data-ask-talent-band="${key}"
-     data-ask-talent-label="${el(label)}" aria-label="Lihat daftar ${el(label)}: ${number.format(count)} CSR" aria-haspopup="dialog">
+    return `<li class="tone-${key}${compact&&!count?' is-zero':''}"${compact?` style="--ask-swatch:${bandColors[key]}"`:''}><button type="button" class="canvas-ask-band-button" data-ask-talent-band="${key}"
+     data-ask-talent-label="${el(label)}" aria-label="Lihat daftar ${el(label)}: ${number.format(count)} CSR (${number.format(share)}%)" aria-haspopup="dialog">
+     ${compact?'<span class="canvas-ask-unit-swatch" aria-hidden="true"></span>':''}
      <div class="canvas-ask-band-values"><strong>${number.format(count)}</strong><b>${number.format(share)}%</b></div>
      <p>${el(label)}${range?` · ${el(range)}`:''}</p><span class="canvas-bar-track" aria-hidden="true"><i style="width:${share}%"></i></span>
      ${!multiMonth && priorShare!==null?`<div class="canvas-ask-period-delta">${dashboardAskOverviewDelta(share,priorShare,'pp')}<small>${el(priorShort)}</small></div>`:''}
     </button></li>`;
-   }).join('')}</ul>
+   }).join('')}</ul>${compact?'</div>':''}
    ${!multiMonth?`<p>${priorTotal?`${el(comparisonPeriod)} · pp = poin persentase`:'Pembanding belum tersedia'}</p>`:''}`
    : '<p>Data distribusi skor belum tersedia untuk cakupan ini.</p>'}
  </article>`;
@@ -1158,7 +1189,7 @@ function dashboardAskNamesAttributes(dimension,level,label,filters={}) {
  return `data-ask-names="${el(JSON.stringify({dimension:dimension.toLowerCase(),level,...filters}))}" data-ask-names-label="${el(label)}" aria-haspopup="dialog"`;
 }
 
-function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,national,previousGroups,priorPeriod,priorShort,comparisonPeriod}) {
+function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,national,singleUnit,previousGroups,priorPeriod,priorShort,comparisonPeriod}) {
  const standardSegments = [
   ['Walk In TOMO','GraPARI · TOMO','GraPARI'],
   ['Walk In Mitra','GraPARI · MOMO','GraPARI'],
@@ -1223,6 +1254,39 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
       <td><strong>${number.format(passRate)}%</strong>${mom}</td>
      </tr>`,
     };
+    if (singleUnit) {
+     const cx=180,cy=95,radius=58,circumference=2*Math.PI*radius;
+     const slices=[
+      {status:'High',count:passed,rate:passRate,start:0,isPassed:true},
+      {status:'Low',count:low,rate:lowRate,start:passed/total,isPassed:false},
+     ];
+     const labels=slices.map((slice,sliceIndex)=>{
+      const angle=slice.count===total ? -Math.PI/4 : -Math.PI/2+(slice.start+slice.count/total/2)*2*Math.PI;
+      const side=slice.count ? (Math.cos(angle)>=0?'right':'left') : (sliceIndex?'left':'right');
+      const y=slice.count ? Math.max(26,Math.min(164,cy+Math.sin(angle)*84)) : 36;
+      return {...slice,angle,side,y};
+     });
+     const labelMarkup=labels.map(slice=>{
+      const x=slice.side==='right'?260:0,edge=slice.side==='right'?260:100;
+      const tone=slice.isPassed?'is-high':'is-low';
+      const line=slice.count ? (()=>{
+       const x1=cx+Math.cos(slice.angle)*68,y1=cy+Math.sin(slice.angle)*68;
+       const x2=cx+Math.cos(slice.angle)*84;
+       return `<polyline class="canvas-pass-unit-leader ${tone}" points="${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${slice.y.toFixed(1)} ${edge},${slice.y.toFixed(1)}"/><circle class="canvas-pass-unit-dot ${tone}" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3"/>`;
+      })() : '';
+      return `${line}<foreignObject x="${x}" y="${slice.y-24}" width="100" height="48"><button xmlns="http://www.w3.org/1999/xhtml" type="button" class="canvas-pass-unit-label ${tone}" ${dashboardAskNamesAttributes(dimension,slice.isPassed?'high':'low',`${label} · ${slice.status} ${dimension}`,{segment})} data-ask-unit-details aria-label="${el(label)} · ${slice.status} ${el(dimension)}, ${number.format(slice.count)} CSR. Lihat rincian CSR."><span>${slice.status}</span><strong>${number.format(slice.rate)}% (${number.format(slice.count)})</strong></button></foreignObject>`;
+     }).join('');
+     return {visual:`<div class="canvas-pass-metric is-unit">
+      <h5>${el(dimension)}</h5>
+      <svg class="canvas-pass-unit-donut" viewBox="0 0 360 190" role="img" aria-label="${el(dimension)}: High ${number.format(passRate)}%, ${number.format(passed)} CSR; Low ${number.format(lowRate)}%, ${number.format(low)} CSR">
+       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#e8edf2" stroke-width="17"/>
+       <circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#1b365d" stroke-width="17" stroke-dasharray="${(passed/total*circumference).toFixed(3)} ${(low/total*circumference).toFixed(3)}" transform="rotate(-90 ${cx} ${cy})"/>
+       ${low?`<circle cx="${cx}" cy="${cy}" r="${radius}" fill="none" stroke="#c90032" stroke-width="17" stroke-dasharray="${(low/total*circumference).toFixed(3)} ${(passed/total*circumference).toFixed(3)}" stroke-dashoffset="${(-passed/total*circumference).toFixed(3)}" transform="rotate(-90 ${cx} ${cy})"/>`:''}
+       <text class="canvas-pass-unit-total" x="${cx}" y="${cy-2}" text-anchor="middle">${number.format(total)}</text><text class="canvas-pass-unit-center" x="${cx}" y="${cy+17}" text-anchor="middle">CSR dinilai</text>
+       ${labelMarkup}
+      </svg>${mom}
+     </div>`};
+    }
     return {visual:`<div class="canvas-pass-metric">
      <h5>${el(dimension)}</h5>
      <div class="canvas-pass-donut-ring">
@@ -1316,7 +1380,7 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
  </article>`;
 }
 
-function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth,comparisonPeriod,monthly=[]}) {
+function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPeriod,multiMonth,currentMonth,priorMonth,comparisonPeriod,selectedUnitName='',monthly=[]}) {
  const groups = new Map();
  for (const [key,metrics] of rows) {
   if (!metrics.total) continue;
@@ -1542,12 +1606,15 @@ function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPer
   return `${tabsHtml}${!multiMonth?`<p class="canvas-pass-marker-note"><i aria-hidden="true"></i> Garis hitam pada bar menandai posisi High ${el(monthName(priorMonth))}. Klik baris region untuk memfilter.</p>`:'<p class="canvas-pass-marker-note">Klik baris region untuk memfilter.</p>'}<div class="canvas-pass-region-list">${panelsHtml}</div>`;
  };
  const renderGroupBox = ({key,channel,label,metrics,places})=>{
+  const unitMode = Boolean(selectedUnitName && channel==='GraPARI');
+  const displayLabel = unitMode ? selectedUnitName : label;
   const totalMetrics = metrics || dashboardAskTotals(places.map(place=>place.metrics));
   const sortedPlaces = [...places].sort(sort);
-  const tabItems = [
+  const availableTabs = [
    ...(metrics ? [{id:'all',label:'Semua',key,metrics}] : []),
    ...sortedPlaces.map(place=>({id:place.label,label:place.label,key:place.key,metrics:place.metrics})),
   ];
+  const tabItems = unitMode ? availableTabs.slice(0,1) : availableTabs;
   const savedTab = dashboardAskPassDisclosures.get(`box:${label}`);
   const activeTab = tabItems.some(t=>t.id===savedTab) ? savedTab : (tabItems[0]?.id || '');
   const tabsHtml = tabItems.length>1 ? `<div class="canvas-pass-box-tabs" role="tablist" aria-label="Pilih region ${el(label)}">${tabItems.map(item=>{
@@ -1562,13 +1629,13 @@ function dashboardAskPassDetails(rows,previous,{dimensions,scope,period,priorPer
   const panelsHtml = tabItems.map(item=>{
    const isActive = activeTab===item.id;
    return `<div class="canvas-pass-box-panel" data-pass-box-panel="${el(label)}:${el(item.id)}"${isActive?'':' hidden'}>
-    ${quickSummary(item.key,item.metrics,item.id==='all'?places:null,item.label)}
-    ${totalChart({key:item.key,label:item.id==='all'?label:`${label} · ${item.label}`,metrics:item.metrics})}
+    ${quickSummary(item.key,item.metrics,item.id==='all'&&!unitMode?places:null,item.label)}
+    ${totalChart({key:item.key,label:item.id==='all'?displayLabel:`${displayLabel} · ${item.label}`,metrics:item.metrics})}
    </div>`;
   }).join('');
-  return `<section class="canvas-pass-box" data-channel="${el(channel)}" aria-label="${el(label)}">
+  return `<section class="canvas-pass-box" data-channel="${el(channel)}" aria-label="${el(displayLabel)}">
    <header class="canvas-pass-group-head">
-    <strong>${dashboardAskChannelIcon(channel)}${el(label)}</strong>
+    <strong>${dashboardAskChannelIcon(channel)}${el(displayLabel)}</strong>
     <span>${totalMetrics.total?`${count(totalMetrics.total)} ${multiMonth?'penilaian':'CSR dinilai'}`:''}</span>
    </header>
    ${tabsHtml}
@@ -1616,7 +1683,7 @@ function dashboardExecCard(title,tone,items) {
   <ul>${items.filter(Boolean).map(item=>`<li><span class="canvas-ask-exec-bullet">${dashboardChannelIcon(execIcons[tone])}</span><span>${item}</span></li>`).join('')}</ul></section>`;
 }
 
-function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,comparisonPeriod,ytd,range,detailMonth,detailScope,coverage,current,previous,dimensions,talentPool,distributionPeriod,csrOverview,highLowOverview,segmentDetails,channelTrend,quadrants,ranking,useAugustReference,askKpiCards=''}) {
+function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,comparisonPeriod,ytd,range,detailMonth,detailScope,coverage,current,previous,dimensions,talentPool,distributionPeriod,csrOverview,highLowOverview,segmentDetails,channelTrend,quadrants,ranking,useAugustReference,singleUnit=false,selectedUnitName='',askKpiCards=''}) {
  const format = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const scoreFormat = new Intl.NumberFormat('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
  const multiMonth = ytd || range;
@@ -1699,6 +1766,12 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   label,score:dashboardAskAverage(currentTotals,currentTotals.dimensionSums[index]),
   previous:dashboardAskAverage(previousTotals,previousTotals.dimensionSums[index]),
  }));
+ const compactGraPARI = singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1);
+ const dimensionCards = `<div class="canvas-ask-components" role="group" aria-label="Komponen ASK">${dimensionRows.map(row=>`<article class="canvas-ask-component" data-dimension="${row.label.toLowerCase()}">
+     <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p>
+      ${!multiMonth&&Number.isFinite(row.previous)?`<p><abbr title="${el(priorPeriod)}">${el(priorShort)}</abbr> ${score(row.previous)}</p>`:''}</div>
+     <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${indicator(row.score,row.previous)}</div>
+    </article>`).join('')}</div>`;
  const lowest = rows=>{
   const ranked = rows.filter(row=>Number.isFinite(row.score)).sort((a,b)=>a.score-b.score);
   return ranked.length>1 && format.format(ranked[0].score)!==format.format(ranked[1].score) ? ranked[0] : null;
@@ -1717,29 +1790,29 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
     ${dashboardExecCard('Summary','summary',[
      `Capaian ASK rata-rata <strong>${asScore(average)}</strong> dari <strong>${number(currentTotals.total)}</strong> ${multiMonth?'penilaian CSR':'CSR'}. ${multiMonth?'':movement}`,
      bandTotal?`<strong>${number(bandTotal-lowCount)} CSR</strong> (${number(100*(bandTotal-lowCount)/bandTotal)}%) masuk kategori Excellent (≥80).`:'',
-     highestGroup?`Kelompok tertinggi: <strong>${el(highestGroup.label)}</strong> (${asScore(highestGroup.score)}).`:'',
+     !singleUnit&&highestGroup?`Kelompok tertinggi: <strong>${el(highestGroup.label)}</strong> (${asScore(highestGroup.score)}).`:'',
     ])}
     ${dashboardExecCard('Pain Points','pain',[
      bandTotal&&lowCount?`<strong>${number(lowCount)} CSR</strong> (${number(100*lowCount/bandTotal)}%) memiliki skor ASK di bawah 80.${multiMonth&&distributionPeriod?' ('+el(distributionPeriod)+')':''}`:'Tidak ada CSR dengan skor ASK di bawah 80 pada cakupan ini.',
      lowestDimension?`Aspek ASK terendah: <strong>${el(lowestDimension.label)}</strong> (${asScore(lowestDimension.score)}).`:'',
-     lowestGroup?`Kelompok terendah: <strong>${el(lowestGroup.label)}</strong> (${asScore(lowestGroup.score)}).`:'',
+     !singleUnit&&lowestGroup?`Kelompok terendah: <strong>${el(lowestGroup.label)}</strong> (${asScore(lowestGroup.score)}).`:'',
     ])}
     ${dashboardExecCard('Action Plan / Recommendation','action',[
      `Prioritaskan pembinaan pada aspek <strong>${el(lowestDimension?.label || 'Attitude')}</strong> melalui coaching dan review interaksi.`,
-     lowestGroup?`Fokuskan pendampingan di <strong>${el(lowestGroup.label)}</strong> serta tinjau daftar CSR di peringkat terbawah.`:'Tinjau daftar CSR pada peringkat terbawah untuk tindak lanjut.',
+     !singleUnit&&lowestGroup?`Fokuskan pendampingan di <strong>${el(lowestGroup.label)}</strong> serta tinjau daftar CSR di peringkat terbawah.`:'Tinjau daftar CSR pada peringkat terbawah untuk tindak lanjut.',
      'Pantau pergerakan skor CSR kategori Core &amp; Growth Potential pada periode berikutnya.',
     ])}
    </div>`;
- const chartOptions = {period,priorPeriod,comparisonPeriod,ytd,range,detailScope};
+ const chartOptions = {period,priorPeriod,comparisonPeriod,ytd,range,detailScope,selectedUnitName};
  const open = ctp==='All CTPs' ? dashboardNationalAskReportOpen : dashboardAskReportOpen;
  const executive = `<details class="canvas-ask-executive canvas-executive-disclosure" data-executive-channel="${el(ctp)}"${dashboardExecutiveDisclosures.get(ctp)!==false?' open':''}>
-  <summary><h2>Executive Summary</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
+  <summary><h2>Executive Summary${selectedUnitName?` · ${el(selectedUnitName)}`:''}</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
   <div class="canvas-executive-body">${summary}</div>
  </details>`;
  return {executive,report:`<details class="canvas-ask-report"${open?' open':''}${detailMonth?` data-ask-detail-month="${el(detailMonth)}"`:''}>
   <summary class="canvas-ask-report-toggle">
    <div class="canvas-ask-report-heading">
-    <h2 id="canvas-ask-report-title">Performance ASK – ${el(channel)}</h2>
+    <h2 id="canvas-ask-report-title">Performance ASK – ${el(selectedUnitName || channel)}</h2>
     <small class="canvas-ask-report-period">${el(multiMonth?period:comparisonPeriod)}${scope==='Nasional'?'':` · ${el(scope)}`}</small>
    </div>
    <span class="canvas-ask-toggle-open" aria-hidden="true">Sembunyikan</span><span class="canvas-ask-toggle-closed" aria-hidden="true">Tampilkan</span>
@@ -1750,8 +1823,8 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   ${!cohortGroups.length?'':`<section class="canvas-ask-overview" aria-label="Ringkasan skor ASK per CTP">
    <div class="canvas-ask-cohort-groups">${cohortGroups.map(group=>
     `<section class="canvas-ask-cohort-set" data-cohort-family="${group.id}">
-     <header><h4>${dashboardAskChannelIcon(group.icon)}${group.label}</h4></header>
-     <ul class="canvas-ask-overview-cohorts" aria-label="Skor ASK ${group.label}">${group.rows.map(row=>{
+     ${compactGraPARI&&group.id==='grapari'?'':`<header><h4>${dashboardAskChannelIcon(group.icon)}${group.label}</h4></header>`}
+     ${compactGraPARI&&group.id==='grapari'?dimensionCards:`<ul class="canvas-ask-overview-cohorts" aria-label="Skor ASK ${group.label}">${group.rows.map(row=>{
       const tone = row.score==null?'neutral':row.score>=90?'high':row.score>=80?'mid':'low';
       return `<li data-channel="${el(row.channel)}">
        <h5>${row.channel==='GraPARI' && row.name!==row.channel?areaIcon:dashboardAskChannelIcon(row.channel)}${el(row.name)}</h5>
@@ -1760,22 +1833,15 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
        </div>
        <p class="canvas-ask-cohort-count">${csrIcon}${number(row.total)} ${countLabel}</p>
       </li>`;
-     }).join('')}</ul>
+     }).join('')}</ul>`}
     </section>`).join('')}</div>
   </section>`}
   </div>`}
-   <section class="canvas-ask-overview canvas-ask-analysis" id="canvas-ask-comparison" tabindex="-1" aria-label="Perbandingan dimensi dan distribusi ASK">
+   <section class="canvas-ask-overview canvas-ask-analysis${compactGraPARI?' is-compact':''}" id="canvas-ask-comparison" tabindex="-1" aria-label="Perbandingan dimensi dan distribusi ASK">
    <div class="canvas-ask-overview-panels">
-    <div class="canvas-ask-analysis-left">
-    ${csrOverview}
-    <div class="canvas-ask-components" role="group" aria-label="Komponen ASK">${dimensionRows.map(row=>`<article class="canvas-ask-component" data-dimension="${row.label.toLowerCase()}">
-     <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p>
-      ${!multiMonth&&Number.isFinite(row.previous)?`<p><abbr title="${el(priorPeriod)}">${el(priorShort)}</abbr> ${score(row.previous)}</p>`:''}</div>
-     <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${indicator(row.score,row.previous)}</div>
-    </article>`).join('')}</div>
-    </div>
+    ${compactGraPARI?'':`<div class="canvas-ask-analysis-left">${csrOverview}${dimensionCards}</div>`}
     ${highLowOverview}
-    ${dashboardAskOverviewDistribution(talentPool,previous?.talentPool,{multiMonth,comparisonPeriod,priorShort,distributionPeriod})}
+    ${dashboardAskOverviewDistribution(talentPool,previous?.talentPool,{multiMonth,comparisonPeriod,priorShort,distributionPeriod,compact:compactGraPARI})}
    </div>
    ${channelTrend?`<article class="canvas-panel canvas-focus">${channelTrend}</article>`:''}
    </section>
@@ -1970,6 +2036,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   : 'Belum ada pasangan tes reguler dalam cakupan ini.');
  const askRates = (high,total)=>high.map(value=>total ? 100*value/total : null);
  const locationLabel = dashboardLocationLabel();
+  const selectedUnitName = dashboardUnit ? (dashboardLocalUnit()?.[4] || (()=>{const agent=state.agents.find(item=>dashboardUnitKey(item)===dashboardUnit);return agent?dashboardUnitName(agent):''})()) : '';
  const [firstYear,firstMonth] = (ytd ? `${year}-01` : range||quarter ? reportFrom.slice(0,7) : reportMonth).split('-').map(Number);
  const trialMonths = trial ? Array.from({length:(year-firstYear)*12+month-firstMonth+1},(_,index)=>{
   const key = iso(firstYear,firstMonth-1+index,1).slice(0,7);
@@ -2339,16 +2406,17 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
       </button>
       <span class="canvas-ask-stacked-track" aria-hidden="true"><i style="width:${rate}%"></i>${priorRate===null?'':`<b class="canvas-pass-national-marker" style="left:clamp(2px,${priorRate}%,calc(100% - 2px))"></b>`}</span>
       <button type="button" class="canvas-ask-summary-low" ${dashboardAskNamesAttributes(label,'low',`Low ${label}`)}>Low <strong>${fmt(low,'%')}</strong><span>${number.format(covered-highCount)} ${countUnit}</span></button>
-      ${priorSummaryAsk?`<div class="canvas-ask-national-mom">${priorRate===null?'Pembanding belum tersedia':`<span title="${el(priorLabel)}">${el(priorShort)} <b>${fmt(priorRate,'%')}</b></span>${dashboardAskNationalDelta(rate,priorRate)}`}</div>`:''}
+      ${priorSummaryAsk?`<div class="canvas-ask-national-mom">${priorRate===null?'Pembanding belum tersedia':`<span title="${el(priorLabel)}">${el(priorShort)} <b>${fmt(priorRate,'%')}</b></span>${dashboardAskNationalDelta(rate,priorRate,Boolean(dashboardUnit))}`}</div>`:''}
      </li>`;
     }).join('')}</ul>`:'<p>Data belum tersedia</p>'}
    </article>`;
   const segmentDetails = `${dashboardAskSegmentPass(workbook.groups,{
-   dimensions,period:askPeriod,multiMonth:noComparison,locations:workbook.passLocations,national:nationalAsk,
+   dimensions,period:askPeriod,multiMonth:noComparison,locations:workbook.passLocations,national:nationalAsk,singleUnit:Boolean(dashboardUnit),
    previousGroups:previousAsk?.groups,priorPeriod:priorLabel,priorShort,comparisonPeriod,
   })}
   ${dashboardAskPassDetails(workbook.passLocations,previousAsk?.passLocations,{
    dimensions,scope:locationLabel,period:askPeriod,priorPeriod:priorLabel,multiMonth:noComparison,currentMonth:quarter?currentQuarterLabel:reportMonth,priorMonth:quarter?previousQuarterLabel:priorMonth.slice(0,7),comparisonPeriod,
+   selectedUnitName,
    monthly:[...(!multiMonth && previousAsk?.passLocations?[{key:priorMonth.slice(0,7),locations:previousAsk.passLocations}]:[]),
     ...(trialMonths.length?trialMonths.map(({key,data})=>({key,locations:data?.passLocations})):[{key:reportMonth,locations:lastAsk?.passLocations || workbook.passLocations}])],
   })}`;
@@ -2373,6 +2441,8 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    distributionPeriod,
    csrOverview,
    highLowOverview,
+   singleUnit:Boolean(dashboardUnit),
+   selectedUnitName,
    segmentDetails,
    channelTrend,
    quadrants:dashboardAskQuadrants(latest?.quadrants,previousAsk?.quadrants,{
@@ -2413,7 +2483,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
      <button type="button" id="canvas-report-tab-${key}" role="tab" data-dashboard-report-tab="${key}"
       aria-controls="canvas-report-panel-${key}" aria-selected="${dashboardReportTab===key}" tabindex="${dashboardReportTab===key?0:-1}">${label}</button>`).join('')}
    </div>
-   <div class="canvas-map-slot" data-dashboard-map-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${map?`<div class="wall-map">${map}</div>`:''}${nationalMap}${mapDistribution}</div>
+   <div class="canvas-map-slot" data-dashboard-map-tab="ask"${dashboardReportTab==='ask'?'':' hidden'}>${map?`<div class="wall-map">${map}</div>`:''}${nationalMap}${dashboardUnit?'':mapDistribution}</div>
    <section class="canvas-kpis" aria-label="KPI dashboard" data-dashboard-kpi-tab="training"${dashboardReportTab==='training'?'':' hidden'}>
     ${noComparison?'':`<p class="canvas-kpi-period">${el(comparisonPeriod)}</p>`}
     <div class="canvas-kpi-group is-learning" role="group" aria-labelledby="canvas-kpi-learning-title">

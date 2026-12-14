@@ -199,7 +199,7 @@ def summarize(path, period, include_details):
     # The September workbook labels its September iFest scores "iFest jul".
     if period == "2026-09":
         tryout_columns += ("ifest jul",)
-    optional = ("skor akhir", "notes qa", "nilai to", "tapping attitude", "tapping skill", "tapping knowledge", *tryout_columns)
+    optional = ("skor akhir", "notes qa", "nilai to", "mitra pengelola", "tapping attitude", "tapping skill", "tapping knowledge", *tryout_columns)
     groups = {name: empty_group() for name in SEGMENTS}
     csr_counts = dict.fromkeys((*SEGMENTS, "GraPARI model belum tercatat", "CTP belum terpetakan"), 0)
     excluded = incomplete = unassigned = 0
@@ -368,7 +368,8 @@ def summarize(path, period, include_details):
         placements[agent] = (segment, label, location, field("employee name") if include_details else "",
                              scores if include_details else None, talent,
                              agent_tryout if include_details else None,
-                             field("job") if include_details else "", source_final, tapping_scores)
+                             field("job") if include_details else "", source_final, tapping_scores,
+                             agent if include_details else None, field("mitra pengelola") if include_details else "")
         buckets = [groups[segment]]
         for key in scoped_keys:
             by_segment = locations.setdefault(key, {})

@@ -578,7 +578,7 @@ globalThis.window?.addEventListener('message',event=>{
   applyDashboardMapScope(data);
   if (before!==JSON.stringify([ctpScope,region,dashboardUnit])) render();
   if (data.activate===true && data.unit) {
-    const heading = document.getElementById('dashboard-map-distribution-title');
+    const heading = document.getElementById('canvas-ask-report-title') || document.getElementById('dashboard-map-distribution-title');
     heading?.focus({preventScroll:true});
     heading?.scrollIntoView({block:'start'});
   }
@@ -783,7 +783,7 @@ function bindDashboardAskDrilldown(report) {
 
     async function loadNames() {
       const id = ++requestId;
-      const {code,offset,query,sort,filters,view,band,channel,listArea,listUnit,listJob} = state;
+      const {code,offset,query,sort,filters,view,band,channel,listArea,listUnit,listJob,namesOnly,unitDetails} = state;
       const isDimension = Boolean(filters);
       const multiMonth = (isDimension || view==='talent') && dimensionScope.get('from').slice(0,7)!==dimensionScope.get('to').slice(0,7);
       previous.disabled = next.disabled = true;
@@ -813,6 +813,8 @@ function bindDashboardAskDrilldown(report) {
         };
         rows.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
           : !result.rows.length ? '<p>Tidak ada nama CSR yang cocok.</p>'
+          : namesOnly ? `<ul class="canvas-ask-name-list">${result.rows.map(row=>`<li>${el(row.name)}</li>`).join('')}</ul>`
+          : unitDetails ? `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table"><thead><tr><th scope="col">NIK</th><th scope="col">Nama</th><th scope="col">Area</th><th scope="col">Region</th><th scope="col">Unit / Site</th><th scope="col">Mitra Pengelola</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">Nilai ${el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension] || 'ASK')}</th></tr></thead><tbody>${result.rows.map(row=>`<tr><td>${el(row.id || '—')}</td><th scope="row">${el(row.name)}</th><td>${el(row.area || '—')}</td><td>${el(row.region || '—')}</td><td>${el(row.unit || row.areaSite || '—')}</td><td>${el(row.mitraPengelola || '—')}</td>${multiMonth?`<td>${el(dashboardTrialFormatMonth(row.month))}</td>`:''}<td class="is-num">${scoreLabel(row.dimensionScore)}</td></tr>`).join('')}</tbody></table></div>`
           : view==='roster' ? renderRosterRankTable()
           : `<table><thead><tr><th scope="col">NIK</th><th scope="col">Nama</th><th scope="col">CTP</th><th scope="col">Area / Site</th><th scope="col">Unit</th>${multiMonth?'<th scope="col">Bulan penilaian</th>':''}<th scope="col">${isDimension?el({attitude:'Attitude',skill:'Skill',knowledge:'Knowledge'}[filters.dimension]):'ASK'} /100</th></tr></thead>
             <tbody>${result.rows.map(row=>`<tr><td>${el(row.id || '—')}</td><th scope="row">${el(row.name)}</th><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || row.area || '—')}</td><td>${el(row.unit || '—')}</td>
@@ -935,12 +937,13 @@ function bindDashboardAskDrilldown(report) {
   const dialogList = bindNamesList(dialog);
   function openNames() {
     dialog.querySelector('h3').textContent = dashboardAskDrillState.label;
+    dialog.classList.toggle('is-names-only',Boolean(dashboardAskDrillState.namesOnly));
     if (!dialog.open) dialog.showModal();
     dialogList.show(dashboardAskDrillState);
   }
   report.querySelectorAll('[data-ask-names]').forEach(button=>button.addEventListener('click',()=>{
     const {askNames,askNamesLabel:label} = button.dataset;
-    dashboardAskDrillState = selection({filters:JSON.parse(askNames),label});
+    dashboardAskDrillState = selection({filters:JSON.parse(askNames),label,namesOnly:button.hasAttribute('data-ask-names-only'),unitDetails:button.hasAttribute('data-ask-unit-details')});
     openNames();
   }));
   document.querySelectorAll('[data-ask-talent-band]').forEach(button=>button.addEventListener('click',()=>{
