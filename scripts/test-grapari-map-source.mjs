@@ -51,7 +51,7 @@ try {
   const html=await readFile(new URL('../grapari-map.html',import.meta.url),'utf8');
   new Script(html.split('<script>')[1].split('</script>')[0]);
   const start=html.indexOf('function directoryFromSnapshot(');
-  const end=html.indexOf('function makeBranchPin(',start);
+  const end=html.indexOf('function clearMapMarkers(',start);
   assert.ok(start>0&&end>start);
   const mapped=runInNewContext(`${html.slice(start,end)}; directoryFromSnapshot(snapshot,workbook)`,{
     snapshot:mapping,
