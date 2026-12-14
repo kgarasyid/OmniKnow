@@ -376,14 +376,8 @@ function dashboardTrialPeriodControls() {
     <div class="ask-period-head"><h4 id="trialPeriodDialogTitle">Pilih Periode Dashboard</h4><button type="button" class="ask-period-close" id="trialPeriodClose" aria-label="Tutup">✕</button></div>
     <div class="ask-period-body">
       <div class="ask-period-yearbar"><button type="button" class="ask-period-yearbtn" id="trialPeriodPrevYear" aria-label="Tahun sebelumnya">‹</button><strong id="trialPeriodYearLabel">${el(reportTo.slice(0,4))}</strong><button type="button" class="ask-period-yearbtn" id="trialPeriodNextYear" aria-label="Tahun berikutnya">›</button></div>
-      <div class="ask-period-presets">
-        <button type="button" class="ask-period-preset" data-tpreset="q1">Q1 (Jan–Mar)</button>
-        <button type="button" class="ask-period-preset" data-tpreset="q2">Q2 (Apr–Jun)</button>
-        <button type="button" class="ask-period-preset" data-tpreset="q3">Q3 (Jul–Sep)</button>
-        <button type="button" class="ask-period-preset" data-tpreset="q4">Q4 (Okt–Des)</button>
-      </div>
       <div class="ask-period-grid" id="trialPeriodGrid"></div>
-      <div class="ask-period-summary" id="trialPeriodSummary">Klik bulan awal lalu bulan akhir untuk memilih rentang, atau pilih 1 bulan (MoM) dan kuartal Q1–Q4 (QoQ).</div>
+      <div class="ask-period-summary" id="trialPeriodSummary">Pilih satu bulan untuk periode dashboard.</div>
     </div>
     <div class="ask-period-foot"><button type="button" class="btn" id="trialPeriodCancel">Batal</button><button type="button" class="ask-period-apply" id="trialPeriodApply">Terapkan</button></div>
   </dialog></div>`;
@@ -1138,52 +1132,39 @@ function bindDashboard(){
     const yearLbl=document.getElementById('trialPeriodYearLabel');
     if(!dlg||!trigger||!grid)return;
     const {local,dated}=dashboardTrialKnownMonths();
-    const knownMonths=[...new Set([...local,...dated].filter(Boolean))].sort();
+    const knownMonths=[...new Set([...local,...dated].filter(month=>/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)))].sort();
+    const availableMonths=new Set(knownMonths);
     const years=[...new Set([Number(reportTo.slice(0,4)),...knownMonths.map(m=>Number(m.slice(0,4)))])].filter(Number.isFinite).sort();
     const minY=years.length?Math.min(...years):2026,maxY=years.length?Math.max(...years):2026;
     let draftYear=Number(reportTo.slice(0,4))||2026;
-    let draftFrom=reportFrom.slice(0,7),draftTo=reportTo.slice(0,7);
-    let draftMode=dashboardTrialWindow==='quarter'?'quarter':dashboardTrialWindow==='range'?'range':'month';
-    let pickStep=0;
+    let draftMonth=reportTo.slice(0,7);
+    const applyButton=document.getElementById('trialPeriodApply');
     const monthNamesShort=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
     const renderGrid=()=>{
       yearLbl.textContent=String(draftYear);
       const prevBtn=document.getElementById('trialPeriodPrevYear'),nextBtn=document.getElementById('trialPeriodNextYear');
       if(prevBtn)prevBtn.disabled=draftYear<=minY;
       if(nextBtn)nextBtn.disabled=draftYear>=maxY;
-      const [lo,hi]=draftFrom<=draftTo?[draftFrom,draftTo]:[draftTo,draftFrom];
       grid.innerHTML=monthNamesShort.map((lbl,i)=>{
         const ym=`${draftYear}-${String(i+1).padStart(2,'0')}`;
-        const isEdge=ym===lo||ym===hi;
-        const inRange=(draftMode==='quarter'||draftMode==='range')&&ym>lo&&ym<hi;
-        return `<button type="button" class="ask-period-month${isEdge?' is-edge':inRange?' is-in-range':''}" data-ym="${ym}">${lbl}</button>`;
+        const available=availableMonths.has(ym);
+        return `<button type="button" class="ask-period-month${ym===draftMonth?' is-edge':''}" data-ym="${ym}" aria-pressed="${ym===draftMonth}"${available?'':' disabled title="Data belum tersedia"'}>${lbl}</button>`;
       }).join('');
       grid.querySelectorAll('.ask-period-month').forEach(btn=>btn.addEventListener('click',()=>{
-        const ym=btn.dataset.ym;
-        if(pickStep===0){draftFrom=ym;draftTo=ym;draftMode='month';pickStep=1;}
-        else{draftTo=ym;if(draftFrom>draftTo)[draftFrom,draftTo]=[draftTo,draftFrom];draftMode=draftFrom===draftTo?'month':'range';pickStep=0;}
+        draftMonth=btn.dataset.ym;
         renderGrid();
       }));
       if(summaryBox){
-        const fName=ASK_FULL_MONTHS[lo]||lo,tName=ASK_FULL_MONTHS[hi]||hi;
-        if(draftMode==='quarter'){
-          const qNum=Math.ceil(Number(hi.slice(5))/3),qYear=Number(hi.slice(0,4));
-          const prevQNum=qNum===1?4:qNum-1,prevQYear=qNum===1?qYear-1:qYear;
-          summaryBox.innerHTML=`Terpilih: <strong>Q${qNum} ${qYear}</strong> (${fName}–${tName}) · <strong>QoQ vs Q${prevQNum} ${prevQYear}</strong>`;
-        }else if(draftMode==='range'){
-          const monthCount=(Number(hi.slice(0,4))-Number(lo.slice(0,4)))*12+Number(hi.slice(5))-Number(lo.slice(5))+1;
-          summaryBox.innerHTML=`Terpilih: <strong>${fName} ${lo.slice(0,4)}–${tName} ${hi.slice(0,4)}</strong> · <strong>${monthCount} bulan kalender</strong>`;
-        }else{
-          summaryBox.innerHTML=`Terpilih: <strong>${fName} ${lo.slice(0,4)}</strong> · <strong>1 Bulan (MoM)</strong>${pickStep?' · Klik bulan akhir untuk rentang, atau Terapkan untuk 1 bulan.':''}`;
-        }
+        const monthName=ASK_FULL_MONTHS[draftMonth]||draftMonth;
+        summaryBox.innerHTML=availableMonths.has(draftMonth)
+          ? `Terpilih: <strong>${monthName} ${draftMonth.slice(0,4)}</strong> · <strong>1 bulan</strong>`
+          : `Data <strong>${monthName} ${draftMonth.slice(0,4)}</strong> belum tersedia.`;
       }
+      if(applyButton)applyButton.disabled=!availableMonths.has(draftMonth);
     };
     trigger.addEventListener('click',()=>{
-      draftFrom=reportFrom.slice(0,7);draftTo=reportTo.slice(0,7);
-      draftMode=dashboardTrialWindow==='quarter'?'quarter':dashboardTrialWindow==='range'?'range':'month';
-      if(draftMode==='month')draftFrom=draftTo;
-      pickStep=0;
-      draftYear=Number(draftTo.slice(0,4))||2026;
+      draftMonth=reportTo.slice(0,7);
+      draftYear=Number(draftMonth.slice(0,4))||2026;
       renderGrid();
       dlg.showModal();
     });
@@ -1192,21 +1173,10 @@ function bindDashboard(){
     document.getElementById('trialPeriodClose')?.addEventListener('click',()=>dlg.close());
     document.getElementById('trialPeriodCancel')?.addEventListener('click',()=>dlg.close());
     dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-    dlg.querySelectorAll('[data-tpreset]').forEach(btn=>btn.addEventListener('click',()=>{
-      const pName=btn.dataset.tpreset;
-      if(pName==='q1'){draftFrom=`${draftYear}-01`;draftTo=`${draftYear}-03`;draftMode='quarter';}
-      else if(pName==='q2'){draftFrom=`${draftYear}-04`;draftTo=`${draftYear}-06`;draftMode='quarter';}
-      else if(pName==='q3'){draftFrom=`${draftYear}-07`;draftTo=`${draftYear}-09`;draftMode='quarter';}
-      else if(pName==='q4'){draftFrom=`${draftYear}-10`;draftTo=`${draftYear}-12`;draftMode='quarter';}
-      pickStep=0;
-      renderGrid();
-    }));
     document.getElementById('trialPeriodApply')?.addEventListener('click',()=>{
-      const [lo,hi]=draftFrom<=draftTo?[draftFrom,draftTo]:[draftTo,draftFrom];
+      if(!availableMonths.has(draftMonth))return;
       dlg.close();
-      if(draftMode==='quarter')setDashboardTrialPeriod('quarter',hi);
-      else if(draftMode==='range')setDashboardTrialPeriod('range',hi,lo);
-      else setDashboardTrialPeriod('month',lo);
+      setDashboardTrialPeriod('month',draftMonth);
       renderDashboardFilters('trialPeriodTrigger');
     });
   })();
@@ -1313,7 +1283,7 @@ function bindDashboard(){
     render();
     document.querySelector('.dw-tabs [aria-current]')?.focus({preventScroll:true});
   }));
-  document.querySelectorAll('[data-dash-tab]').forEach(b=>b.addEventListener('click',()=>{if(Number(b.dataset.dashTab)===5){dashboardSub[5]=(dashboardTab===2||dashboardTab===3||(dashboardTab===4&&dashboardSub[4]==='Reguler Try Out'))?'Programs':'Agents';dashboardRawQuery=(dashboardSub[5]==='Programs'?dashboardSub[dashboardTab]:'')}dashboardTab=Number(b.dataset.dashTab);if(b.dataset.dashOpenSub)dashboardSub[dashboardTab]=b.dataset.dashOpenSub;dashboardRawPage=0;render();document.querySelector('.dw-panel h2')?.focus({preventScroll:true})}));document.querySelectorAll('[data-dash-sub]').forEach(b=>b.addEventListener('click',()=>{dashboardSub[dashboardTab]=b.dataset.dashSub;dashboardRawQuery='';dashboardRawPage=0;render();document.querySelector('.dw-subtabs .active')?.focus({preventScroll:true})}));document.querySelectorAll('[data-dash-group]').forEach(b=>b.addEventListener('click',()=>{dashboardGroup=b.dataset.dashGroup;render()}));document.getElementById('dashRawForm')?.addEventListener('submit',e=>{e.preventDefault();dashboardRawQuery=document.getElementById('dashRawSearch').value;dashboardRawPage=0;render()});document.querySelectorAll('[data-dash-page]').forEach(b=>b.addEventListener('click',()=>{dashboardRawPage+=Number(b.dataset.dashPage);render()}));document.querySelectorAll('[data-dash-export]').forEach(b=>b.addEventListener('click',()=>{const rows=b.dataset.dashExport==='raw'?dashFilteredRaw(filtered()):dashboardProgramRows(filtered(),dashboardSub[dashboardTab]);if(!rows.length){notify('No records to export');return}csvDownload('audrey-'+(b.dataset.dashExport==='raw'?dashboardSub[5]:dashboardSub[dashboardTab]),rows)}))}
+  document.querySelectorAll('[data-dash-tab]').forEach(b=>b.addEventListener('click',()=>{if(Number(b.dataset.dashTab)===5){dashboardSub[5]=(dashboardTab===2||dashboardTab===3||(dashboardTab===4&&dashboardSub[4]==='Reguler Try Out'))?'Programs':'Agents';dashboardRawQuery=(dashboardSub[5]==='Programs'?dashboardSub[dashboardTab]:'')}dashboardTab=Number(b.dataset.dashTab);if(b.dataset.dashOpenSub)dashboardSub[dashboardTab]=b.dataset.dashOpenSub;dashboardRawPage=0;render();document.querySelector('.dw-panel h2')?.focus({preventScroll:true})}));document.querySelectorAll('[data-dash-sub]').forEach(b=>b.addEventListener('click',()=>{dashboardSub[dashboardTab]=b.dataset.dashSub;dashboardRawQuery='';dashboardRawPage=0;render();document.querySelector('.dw-subtabs .active')?.focus({preventScroll:true})}));document.querySelectorAll('[data-dash-group]').forEach(b=>b.addEventListener('click',()=>{dashboardGroup=b.dataset.dashGroup;render()}));document.getElementById('dashRawForm')?.addEventListener('submit',e=>{e.preventDefault();dashboardRawQuery=document.getElementById('dashRawSearch').value;dashboardRawPage=0;render()});document.querySelectorAll('[data-dash-page]').forEach(b=>b.addEventListener('click',()=>{dashboardRawPage+=Number(b.dataset.dashPage);render()}));document.querySelectorAll('[data-dash-export]').forEach(b=>b.addEventListener('click',()=>{const rows=b.dataset.dashExport==='raw'?dashFilteredRaw(filtered()):dashboardProgramRows(filtered(),dashboardSub[dashboardTab]);if(!rows.length){notify('No records to export');return}csvDownload('luna-'+(b.dataset.dashExport==='raw'?dashboardSub[5]:dashboardSub[dashboardTab]),rows)}))}
 
 // ASK uses final dimension scores. No personal workbook data is embedded in source.
 let askSegmentFilter='All',askQuadrantFilter='All',askDetailQuery='',askDetailPage=0,askPerformanceWindow='MoM';
@@ -1863,7 +1833,7 @@ function bindAskFourMonthRanking(){
    }]});
    const blob=makeDashboardWorkbook(sheets);
    const stamp=new Date().toISOString().slice(0,10);
-   savePdfBlob(blob,`AUDREY-ASK-Ranking-${stamp}.xlsx`);
+   savePdfBlob(blob,`LUNA-ASK-Ranking-${stamp}.xlsx`);
    if(typeof notify==='function')notify('Excel ranking ASK berhasil diunduh');
   }catch{
    if(typeof notify==='function')notify('Gagal mengunduh Excel ranking ASK');
@@ -1967,7 +1937,7 @@ function bindLocalAskHighTrend() {
  }
 }
 
-function bindAskDashboard(){bindLocalAskReset();bindLocalAskDetails();bindLocalAskHighTrend();bindAskFourMonthRanking();bindReportsTappingMissing();for(const [field,id] of [['area','localAskArea'],['region','localAskRegion'],['unit','localAskUnit']]){document.getElementById(id)?.addEventListener('change',event=>{localAskLocation[field]=event.target.value;if(field==='area')localAskLocation.region='';if(field!=='unit')localAskLocation.unit='';render();document.getElementById(id)?.focus({preventScroll:true})})}document.getElementById('localAskChannel')?.addEventListener('change',e=>{localAskChannel=e.target.value;localAskModel='';Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskChannel')?.focus({preventScroll:true})});document.getElementById('localAskModel')?.addEventListener('change',e=>{localAskModel=e.target.value;Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskModel')?.focus({preventScroll:true})});document.getElementById('localAskWindow')?.addEventListener('change',e=>{localAskWindow=e.target.value;render();document.getElementById('localAskWindow')?.focus({preventScroll:true})});document.getElementById('localAskQuadrantOrder')?.addEventListener('change',e=>{localAskQuadrantOrder=e.target.value;render();document.getElementById('localAskQuadrantOrder')?.focus({preventScroll:true})});if(document.querySelector('.ak-dashboard'))loadLocalAskReport();document.getElementById('localAskMonth')?.addEventListener('change',e=>{localAskMonth=e.target.value;render()});document.querySelectorAll('[data-ask-pdf]').forEach(b=>b.onclick=askDownloadSummary);document.getElementById('askActivityCategory')?.addEventListener('change',e=>{category=e.target.value;askDetailPage=0;render()});document.getElementById('askPerformanceWindow')?.addEventListener('change',e=>{askPerformanceWindow=e.target.value;if(askPerformanceWindow==='YTD')reportFrom=reportTo.slice(0,4)+'-01-01';askDetailPage=0;render()});document.getElementById('askSegment')?.addEventListener('change',e=>{askSegmentFilter=e.target.value;askDetailPage=0;render()});document.querySelectorAll('[data-ask-quadrant]').forEach(b=>b.onclick=()=>{askQuadrantFilter=b.dataset.askQuadrant;askDetailPage=0;render();document.getElementById('askAgentDetail')?.focus({preventScroll:true});document.getElementById('askAgentDetail')?.scrollIntoView({behavior:'smooth',block:'start'})});document.querySelectorAll('[data-ask-reset]').forEach(b=>b.onclick=()=>{askQuadrantFilter='All';askSegmentFilter='All';askDetailQuery='';askDetailPage=0;render()});document.getElementById('askSearchForm')?.addEventListener('submit',e=>{e.preventDefault();askDetailQuery=e.target.elements.search.value.trim();askDetailPage=0;render()});document.querySelectorAll('.ak-pagination [data-ask-page]').forEach(b=>b.onclick=()=>{askDetailPage=Number(b.dataset.askPage);render()});document.querySelectorAll('[data-ask-export]').forEach(b=>b.onclick=()=>{const rows=askDetailRows(filtered());if(!rows.length){notify('Tidak ada data untuk diekspor');return}csvDownload('AUDREY-ASK-'+reportFrom+'-'+reportTo,rows.map(a=>{const e=askExcelLogic(a);return {agent_id:a.id,name:a.name,segment:askSegment(a),location:agentLocation(a),region:a.region,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:e.score,quadrant:e.quadrant,recommendation:e.recommendation,talent:e.talent,from:reportFrom,to:reportTo,comparison_window:askPerformanceWindow,comparison_from:askComparisonBounds().from,comparison_to:askComparisonBounds().to,source:isShowcaseAgent(a)?'Synthetic demo':'Local record'}}))})}
+function bindAskDashboard(){bindLocalAskReset();bindLocalAskDetails();bindLocalAskHighTrend();bindAskFourMonthRanking();bindReportsTappingMissing();for(const [field,id] of [['area','localAskArea'],['region','localAskRegion'],['unit','localAskUnit']]){document.getElementById(id)?.addEventListener('change',event=>{localAskLocation[field]=event.target.value;if(field==='area')localAskLocation.region='';if(field!=='unit')localAskLocation.unit='';render();document.getElementById(id)?.focus({preventScroll:true})})}document.getElementById('localAskChannel')?.addEventListener('change',e=>{localAskChannel=e.target.value;localAskModel='';Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskChannel')?.focus({preventScroll:true})});document.getElementById('localAskModel')?.addEventListener('change',e=>{localAskModel=e.target.value;Object.assign(localAskLocation,{area:'',region:'',unit:''});render();document.getElementById('localAskModel')?.focus({preventScroll:true})});document.getElementById('localAskWindow')?.addEventListener('change',e=>{localAskWindow=e.target.value;render();document.getElementById('localAskWindow')?.focus({preventScroll:true})});document.getElementById('localAskQuadrantOrder')?.addEventListener('change',e=>{localAskQuadrantOrder=e.target.value;render();document.getElementById('localAskQuadrantOrder')?.focus({preventScroll:true})});if(document.querySelector('.ak-dashboard'))loadLocalAskReport();document.getElementById('localAskMonth')?.addEventListener('change',e=>{localAskMonth=e.target.value;render()});document.querySelectorAll('[data-ask-pdf]').forEach(b=>b.onclick=askDownloadSummary);document.getElementById('askActivityCategory')?.addEventListener('change',e=>{category=e.target.value;askDetailPage=0;render()});document.getElementById('askPerformanceWindow')?.addEventListener('change',e=>{askPerformanceWindow=e.target.value;if(askPerformanceWindow==='YTD')reportFrom=reportTo.slice(0,4)+'-01-01';askDetailPage=0;render()});document.getElementById('askSegment')?.addEventListener('change',e=>{askSegmentFilter=e.target.value;askDetailPage=0;render()});document.querySelectorAll('[data-ask-quadrant]').forEach(b=>b.onclick=()=>{askQuadrantFilter=b.dataset.askQuadrant;askDetailPage=0;render();document.getElementById('askAgentDetail')?.focus({preventScroll:true});document.getElementById('askAgentDetail')?.scrollIntoView({behavior:'smooth',block:'start'})});document.querySelectorAll('[data-ask-reset]').forEach(b=>b.onclick=()=>{askQuadrantFilter='All';askSegmentFilter='All';askDetailQuery='';askDetailPage=0;render()});document.getElementById('askSearchForm')?.addEventListener('submit',e=>{e.preventDefault();askDetailQuery=e.target.elements.search.value.trim();askDetailPage=0;render()});document.querySelectorAll('.ak-pagination [data-ask-page]').forEach(b=>b.onclick=()=>{askDetailPage=Number(b.dataset.askPage);render()});document.querySelectorAll('[data-ask-export]').forEach(b=>b.onclick=()=>{const rows=askDetailRows(filtered());if(!rows.length){notify('Tidak ada data untuk diekspor');return}csvDownload('LUNA-ASK-'+reportFrom+'-'+reportTo,rows.map(a=>{const e=askExcelLogic(a);return {agent_id:a.id,name:a.name,segment:askSegment(a),location:agentLocation(a),region:a.region,attitude:a.attitude,skill:a.skill,knowledge:a.knowledge,weighted_ask:e.score,quadrant:e.quadrant,recommendation:e.recommendation,talent:e.talent,from:reportFrom,to:reportTo,comparison_window:askPerformanceWindow,comparison_from:askComparisonBounds().from,comparison_to:askComparisonBounds().to,source:isShowcaseAgent(a)?'Synthetic demo':'Local record'}}))})}
 
 function askFilters(){return `<section class="ak-topfilters" aria-label="Filter ASK"><label>Channel / CTP<select id="ctp"><option>All CTPs</option>${CTPS.map(c=>`<option value="${c}" ${ctp===c?'selected':''}>${c==='Contact Center'?'Call Center':c}</option>`).join('')}</select></label><label>Area / Site<select id="ctpScope"><option value="All locations">All Areas / Sites</option>${locationOptions().map(l=>`<option ${ctpScope===l?'selected':''}>${el(l)}</option>`).join('')}</select></label><label>Region<select id="region"><option>All Regions</option>${(area==='All Areas'?ALL_REGIONS:REGIONS[area]||[]).map(r=>`<option ${region===r?'selected':''}>${el(r)}</option>`).join('')}</select></label><label>Cari agen / region<input id="search" value="${el(q)}" placeholder="Nama atau ID agen"></label><button class="btn" id="searchNow">Cari</button><button class="ak-link" id="resetFilters">Reset filter</button>${area!=='All Areas'||category!=='All Categories'?`<p class="ak-inherited">Filter lintas halaman: ${el(area)} · ${el(category)}. Reset filter untuk menghapus.</p>`:''}</section>`}
 
@@ -2120,7 +2090,7 @@ function bindReportsTappingMissing(){
     item['Total Kosong']=`${r.missingCount} / ${data.months.length} bln`;
     return item;
    });
-   const filename=`AUDREY-Tapping-Kosong-${data.months[0]}-${data.months.at(-1)}`;
+   const filename=`LUNA-Tapping-Kosong-${data.months[0]}-${data.months.at(-1)}`;
    if(format==='csv'){csvDownload(filename,mapped);notify('CSV tapping kosong berhasil disiapkan');return}
    savePdfBlob(makeDashboardWorkbook([{name:'Tapping Kosong',rows:mapped}]),filename+'.xlsx');
    notify('Excel tapping kosong berhasil disiapkan');

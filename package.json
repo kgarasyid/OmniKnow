@@ -1,8 +1,8 @@
 {
-  "name": "audrey",
+  "name": "luna",
   "version": "0.0.0-rev-y",
   "private": true,
-  "description": "AUDREY — Training Intelligence showcase with shared assessment distributions and responsive pages",
+  "description": "LUNA — Training Intelligence showcase with shared assessment distributions and responsive pages",
   "type": "module",
   "engines": {
     "node": "24.x"
