@@ -640,6 +640,8 @@ function bindDashboardAskDrilldown(report) {
     let rankingMeta = { multiMonth: false, shortRange: '', monthCount: 1 };
     const fmt2 = new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
     const num2 = v => Number.isFinite(v) ? fmt2.format(v) : '—';
+    const weightedAsk = row => [row.attitude,row.skill,row.knowledge].every(Number.isFinite)
+      ? (row.attitude*4+row.skill*3+row.knowledge*3)/10 : null;
     const dimCell = (v, highlightLow) => {
       const low = highlightLow && Number.isFinite(v) && v < 80;
       return `<td class="canvas-ask-rank-num${low?' is-low':''}">${low?`<span>${num2(v)}</span>`:num2(v)}</td>`;
@@ -647,6 +649,7 @@ function bindDashboardAskDrilldown(report) {
     const rankingTable = (title,rows,comparison,opts={})=>{
       const isMulti = rankingMeta.multiMonth;
       const askScoreOnly = Boolean(opts.askScoreOnly);
+      const showWeightedAsk = !askScoreOnly && rank.closest('.canvas-ask-rankings')?.classList.contains('is-unit');
       const omitCtp = Boolean(opts.omitCtp);
       const highlightLow = Boolean(opts.highlightLow);
       const sub = isMulti && rankingMeta.shortRange ? `<br><small style="font-weight:500;opacity:.78">(${el(rankingMeta.shortRange)})</small>` : '';
@@ -660,11 +663,12 @@ function bindDashboardAskDrilldown(report) {
       return `<div class="canvas-ask-rank-wrap"><table class="canvas-ask-rank-table" aria-label="${el(title)}">
        <thead><tr><th scope="col" class="canvas-ask-rank-no">Rank</th><th scope="col" class="canvas-ask-rank-name">CSR</th>${omitCtp?'':'<th scope="col">CTP</th>'}<th scope="col">Unit / Area</th>
         <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Attitude">Avg A</abbr>${sub}`:'<abbr title="Attitude">A</abbr>'}</th><th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Skill">Avg S</abbr>${sub}`:'<abbr title="Skill">S</abbr>'}</th>
-        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Knowledge">Avg K</abbr>${sub}`:'<abbr title="Knowledge">K</abbr>'}</th><th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg ASK${sub}`:'Skor Akhir'}</th>
+        <th scope="col" class="canvas-ask-rank-num">${isMulti?`<abbr title="Rata-rata Knowledge">Avg K</abbr>${sub}`:'<abbr title="Knowledge">K</abbr>'}</th>${showWeightedAsk?`<th scope="col" class="canvas-ask-rank-score" title="40% Attitude + 30% Skill + 30% Knowledge">${isMulti?'Avg ASK':'ASK'}<small class="canvas-ask-rank-sub">40/30/30</small></th>`:''}<th scope="col" class="canvas-ask-rank-score">${isMulti?`Avg Skor Akhir${sub}`:'Skor Akhir'}</th>
         ${!isMulti&&priorMonth?'<th scope="col" class="canvas-ask-rank-prior">MoM</th>':''}</tr></thead>
        <tbody>${rows.map((row,index)=>`<tr><td class="canvas-ask-rank-no">${row.rank ?? (index+1)}</td><th scope="row" class="canvas-ask-rank-name">${el(row.name)}<small class="canvas-ask-rank-sub">${el(row.id || '—')}</small></th>
         ${omitCtp?'':`<td>${el(row.channel || '—')}</td>`}<td><span class="canvas-ask-rank-unit">${el(row.unit || '—')}</span><small class="canvas-ask-rank-sub">${el(row.areaSite || row.area || '—')}</small></td>
         ${dimCell(row.attitude,highlightLow)}${dimCell(row.skill,highlightLow)}${dimCell(row.knowledge,highlightLow)}
+        ${showWeightedAsk?`<td class="canvas-ask-rank-score"><strong>${num2(weightedAsk(row))}</strong></td>`:''}
         <td class="canvas-ask-rank-score"><strong>${num2(row.score)}</strong>${isMulti?`<small class="canvas-ask-rank-location">${row.threeMonthCount || 1} bln</small>`:''}</td>
         ${!isMulti&&priorMonth?`<td class="canvas-ask-rank-prior">${previousPosition(row.previousScore,row.score,comparison?.available)}</td>`:''}</tr>`).join('')}
        </tbody>
@@ -731,8 +735,10 @@ function bindDashboardAskDrilldown(report) {
         : priorMonth ? `<p class="canvas-ask-rank-note">${result?.comparison?.available
         ? `Peringkat dihitung dari Skor Akhir bulan ini (aturan sama dengan tab ASK Ranking; nilai sama mendapat peringkat yang sama). Kolom MoM menunjukkan skor bulan lalu (${el(priorShort.replace(/^vs /,''))}) dan arah perubahan skor.${singleUnitList?' Seluruh CSR dinilai di unit ini ditampilkan.':''}${bottomBy==='ctp'?' Daftar dihitung terpisah dalam tiap CTP.':bottomBy==='location'?' Daftar dihitung terpisah dalam tiap lokasi.':bottomBy?' Daftar Bottom dihitung dalam area masing-masing.':''}`
         : `Peringkat dihitung dari Skor Akhir bulan ini (nilai sama mendapat peringkat yang sama). Pembanding ${el(priorMonth)} belum tersedia untuk cakupan ini.`}</p>` : '';
+      const unitAskNote = rank.closest('.canvas-ask-rankings')?.classList.contains('is-unit')
+        ? '<p class="canvas-ask-rank-note">ASK 40/30/30 dihitung dari 40% Attitude, 30% Skill, dan 30% Knowledge. Peringkat tetap mengikuti Skor Akhir dari sumber.</p>' : '';
       rank.innerHTML = !result ? '<p>Daftar nama ASK belum diaktifkan di server lokal.</p>'
-        : result.total ? `${rankingNote}${singleUnitList&&!priorMonth?`<p class="canvas-ask-rank-note">Unit ini memiliki ${count.format(result.total)} CSR dinilai; seluruhnya ditampilkan dalam satu daftar.</p>`:''}${bottomBy==='ctp'
+        : result.total ? `${rankingNote}${unitAskNote}${singleUnitList&&!priorMonth?`<p class="canvas-ask-rank-note">Unit ini memiliki ${count.format(result.total)} CSR dinilai; seluruhnya ditampilkan dalam satu daftar.</p>`:''}${bottomBy==='ctp'
           ? ctpTabbedRanks(result.rankingsByCtp)
           : `<div class="canvas-ask-rank-grid">${singleUnitList
           ? rankingCard('Semua CSR di unit ini · skor tertinggi ke terendah',result.top,result.comparison)

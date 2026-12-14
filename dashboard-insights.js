@@ -2449,7 +2449,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
     scope:detailScope,comparisonPeriod,priorPeriod:priorLabel,priorShort,ytd,multiMonth:noComparison,dimensions,bySegment:latest?.quadrantSegments,
    }),
    askKpiCards:[kpis[0],kpis[1]].join(''),
-   ranking:`<section class="canvas-panel canvas-ask-rankings" aria-labelledby="canvas-ask-ranking-title">
+   ranking:`<section class="canvas-panel canvas-ask-rankings${dashboardUnit?' is-unit':''}" aria-labelledby="canvas-ask-ranking-title">
     <div class="canvas-ask-section-heading"><h3 id="canvas-ask-ranking-title" tabindex="-1">${shortUnitRanking?'Peringkat ASK per Unit':`Top &amp; Bottom ${rankingLimit} ASK per ${rankingLevel}`}</h3>
      <p>${el(detailScope)} · ${number.format(covered)} CSR dinilai · ${ytd?'Skor valid terakhir tiap CSR':'Skor ASK berbobot /100'}</p></div>
     <div class="canvas-ask-rank-result"${covered?` data-ask-ranking="${rankingLimit}"`:''}${rankBottomByCtp?' data-ask-ranking-bottom="ctp"':''}${shortUnitRanking?' data-ask-ranking-small="true"':''}${!multiMonth?` data-ask-ranking-prior="${el(priorLabel)}" data-ask-ranking-prior-short="${el(priorShort)}"`:''} aria-live="polite"><p>${covered?'Memuat peringkat ASK…':'Belum ada skor ASK untuk cakupan ini.'}</p></div>

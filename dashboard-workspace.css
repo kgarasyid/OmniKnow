@@ -2719,6 +2719,7 @@ button.canvas-quadrant-select::after {
 .canvas-ask-rankings {min-width:0}
 .canvas-ask-rankings h3,.canvas-ask-rank-grid h4 {margin:0}
 .canvas-ask-rank-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.canvas-ask-rankings.is-unit .canvas-ask-rank-grid {grid-template-columns:minmax(0,1fr)}
 .canvas-ask-rank-grid > article {
   min-width:0;
   container-type:inline-size;
