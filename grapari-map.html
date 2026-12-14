@@ -140,6 +140,7 @@ body.site-map .controls button:hover { background:var(--map-tint); }
   .national-map-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:8px; }
 }
 .branch-row { display:flex; flex-direction:column; align-items:flex-start; gap:3px; }
+.branch-region { color:#754c58; font-size:11px; }
 .branch-locate { border:0; padding:0; background:none; color:#a6002a; font:inherit; text-align:left; text-decoration:underline; }
 .branch-locate[aria-pressed=true] { color:#730020; font-weight:750; }
 .note { margin:8px 0 18px; color:#754c58; font-size:12px; }
@@ -644,10 +645,10 @@ function openMapDetails(details, marker) {
   workspace.classList.add('has-details');
   for (const group of mapDetails.querySelectorAll('details')) group.open = group === details;
   mapDetails.hidden = false;
-  highlightRegion(details.dataset.region);
+  highlightRegion(details.dataset.region || '');
   filterBranches();
-  document.getElementById('selected-area').textContent = details.dataset.region;
-  document.getElementById('area-count').textContent = details.dataset.count + ' unit GraPARI · ' + details.dataset.area;
+  document.getElementById('selected-area').textContent = details.dataset.region || details.dataset.area;
+  document.getElementById('area-count').textContent = details.dataset.count + ' unit GraPARI' + (details.dataset.region ? ' · ' + details.dataset.area : '');
 }
 
 function highlightBranch(details, button, branch) {
@@ -754,8 +755,38 @@ function showMap(area = '') {
     details.append(summary, list);
     return details;
   });
-  document.querySelector('.regions').replaceChildren(...blocks);
-  highlightRegion();
+  const areaDetails = area ? document.createElement('details') : null;
+  if (areaDetails) {
+    areaDetails.dataset.area = area;
+    areaDetails.dataset.count = total;
+    const summary = document.createElement('summary');
+    summary.textContent = 'Daftar ' + area;
+    const list = document.createElement('ul');
+    for (const details of blocks) {
+      for (const locate of details.querySelectorAll('.branch-locate')) {
+        const item = document.createElement('li');
+        item.dataset.name = normalizeUnit(locate.textContent + ' ' + details.dataset.region);
+        item.insertAdjacentHTML('afterbegin', pinIcon);
+        const copy = document.createElement('div');
+        copy.className = 'branch-row';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'branch-locate';
+        button.textContent = locate.textContent;
+        button.addEventListener('click', () => locate.click());
+        const region = document.createElement('span');
+        region.className = 'branch-region';
+        region.textContent = details.dataset.region;
+        copy.append(button, region);
+        item.append(copy);
+        list.append(item);
+      }
+    }
+    areaDetails.append(summary,list);
+  }
+  document.querySelector('.regions').replaceChildren(...blocks, ...(areaDetails ? [areaDetails] : []));
+  if (areaDetails) openMapDetails(areaDetails,areaButtons.find(button=>button.dataset.area===area));
+  else highlightRegion();
   drawMap();
 }
 
