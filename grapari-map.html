@@ -1017,13 +1017,19 @@ async function showNationalMap(month) {
     readMapRoster(month,'').catch(()=>({units:[],available:false,periodLabel:''})),
     fetch('/api/local-grapari').then(response=>response.ok?response.json():null).catch(()=>null)
   ]);
+  const unitKey = row => row.id || normalizeUnit(row.unit);
+  const uniqueUnits = rows => new Set(rows.map(unitKey)).size;
+  const channelUnitTotals = {
+    GraPARI: mapping?.units ? mapping.units.length : uniqueUnits(roster.units.filter(row=>row.channel==='GraPARI')),
+    'Call Center': uniqueUnits(roster.units.filter(row=>row.channel==='Call Center')),
+    'E-Care': uniqueUnits(roster.units.filter(row=>row.channel==='E-Care')),
+  };
   const areas = [[148,102,17,-30],[224,197,-28,43],[341,202,14,34],[471,122,20,-28]];
   areas.forEach(([x,y,offsetX,offsetY],index)=>{
     const area = 'Area '+(index+1);
     const units = mapping?.units ? mapping.units.filter(row=>row.area===area)
-      : [...new Set(roster.units.filter(row=>row.channel==='GraPARI' && row.area===area)
-        .map(row=>row.id || normalizeUnit(row.unit)))];
-    const count = mapping?.units || roster.available ? mapNumber.format(units.length)+' unit' : 'Jumlah unit belum tersedia';
+      : roster.units.filter(row=>row.channel==='GraPARI' && row.area===area);
+    const count = mapping?.units || roster.available ? mapNumber.format(mapping?.units ? units.length : uniqueUnits(units))+' unit' : 'Jumlah unit belum tersedia';
     const pin = document.createElement('div');
     pin.append(targetButton('GraPARI',area,mapping?.units || roster.available ? area+' · '+count : area,'GraPARI '+area+' · '+count));
     placePin(pin,x,y,offsetX,offsetY,'GraPARI');
@@ -1036,10 +1042,9 @@ async function showNationalMap(month) {
     const buttons = document.createElement('div');
     buttons.className = 'national-map-sites';
     for (const channel of ['Call Center','E-Care']) {
-      const siteTotal = roster.units
-        .filter(row=>row.channel===channel && normalizeUnit(row.unit).includes(city.name.toLowerCase()))
-        .reduce((sum,row)=>sum+row.count,0);
-      const countText = roster.available && siteTotal ? mapNumber.format(siteTotal) : '';
+      const siteTotal = uniqueUnits(roster.units
+        .filter(row=>row.channel===channel && normalizeUnit(row.unit).includes(city.name.toLowerCase())));
+      const countText = roster.available && siteTotal ? mapNumber.format(siteTotal)+' unit' : '';
       const description = `${channel} · ${city.site} ${city.name}${countText?' · '+countText:''}`;
       buttons.append(targetButton(channel,city.site,countText,description));
       list.append(targetButton(channel,city.site,`${channel} · ${city.site} ${city.name}${countText?' · '+countText:''}`,description));
@@ -1055,9 +1060,11 @@ async function showNationalMap(month) {
     button.dataset.channel = channel;
     button.setAttribute('aria-pressed',String(!channel));
     if (channel) button.innerHTML = icon(channel);
-    const totalCount = channel ? roster.channelTotals?.[channel] : roster.allTotal;
+    const totalCount = channel ? channelUnitTotals[channel] : Object.values(channelUnitTotals).reduce((sum,count)=>sum+count,0);
     const baseLabel = channel || 'All CTP';
-    button.append(roster.available && Number.isFinite(totalCount) ? `${baseLabel} · ${mapNumber.format(totalCount)}` : baseLabel);
+    const countAvailable = channel==='GraPARI' ? Boolean(mapping?.units || roster.available)
+      : roster.available && (!channel || Number.isFinite(totalCount));
+    button.append(countAvailable ? `${baseLabel} · ${mapNumber.format(totalCount)} unit` : baseLabel);
     button.addEventListener('click',()=>{
       for (const option of filters.children) option.setAttribute('aria-pressed',String(option===button));
       for (const pin of sitePins) {
@@ -1072,7 +1079,8 @@ async function showNationalMap(month) {
     filters.append(button);
   }
   note.textContent = (mapping?.units ? 'Jumlah unit GraPARI dari mapping terbaru. ' :
-    roster.periodLabel ? 'Jumlah unit dari roster '+roster.periodLabel+'. ' : '') +
+    roster.periodLabel ? 'Jumlah unit GraPARI dari roster '+roster.periodLabel+'. ' : '') +
+    (roster.periodLabel ? 'Jumlah unit Call Center dan E-Care dari laporan ASK '+roster.periodLabel+'. ' : '') +
     'Pilih area GraPARI atau ikon site untuk membuka tab terkait.';
   const outsideAreas = mapping?.units?.filter(row=>!/^Area [1-4]$/.test(row.area)).length || 0;
   if (outsideAreas) note.textContent += ' '+outsideAreas+' unit di luar Area 1–4 tercatat pada daftar GraPARI tanpa pin area.';
