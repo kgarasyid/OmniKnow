@@ -5,7 +5,8 @@ const TABLES = {
   training_offline: { pk: 'id', searchCols: ['nik_siad', 'nama', 'unit_grapari', 'regional', 'area'] },
   bad_tickets_grapari: { pk: 'id', searchCols: ['ticket_id', 'siad_creator', 'unit_name_creator', 'kategori_bad_tiket'] },
   bad_tickets_non_grapari: { pk: 'id', searchCols: ['ticket_id', 'siad_creator', 'unit_name_creator', 'kategori_bad_tiket'] },
-  bad_tickets_mobile: { pk: 'id', searchCols: ['case_id', 'creator', 'unit_name', 'bad_ticket', 'area'] }
+  bad_tickets_mobile: { pk: 'id', searchCols: ['case_id', 'creator', 'unit_name', 'bad_ticket', 'area'] },
+  unit_mapping_snapshots: { pk: null, searchCols: ['unit_id_siad', 'unit_name', 'regional', 'area'] }
 };
 
 const BASE_HEADERS = {
@@ -78,6 +79,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
     if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
     const table = url.searchParams.get('table') || '';
     if (!TABLES[table]) return json({ error: 'Tabel tidak valid.' }, 400);
+    if (table === 'unit_mapping_snapshots') return json({ table, months: [] });
     const res = await fetcher(`${cfg.url}/rest/v1/rpc/cms_uploaded_months`, {
       method: 'POST',
       headers: sbHeaders(cfg),
@@ -101,7 +103,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
 
     const params = new URLSearchParams({
       select: '*',
-      order: `${meta.pk}.desc`,
+      order: table === 'unit_mapping_snapshots' ? 'snapshot_date.desc,unit_id_siad.asc' : `${meta.pk}.desc`,
       limit: String(limit),
       offset: String(offset)
     });
@@ -126,6 +128,26 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
     const meta = TABLES[table];
     if (!meta) return json({ error: 'Tabel tidak valid.' }, 400);
     if (!Array.isArray(rows) || !rows.length) return json({ error: 'Data rows kosong.' }, 400);
+
+    if (table === 'unit_mapping_snapshots') {
+      if (mode !== 'replace_snapshot' || batchIndex !== 0 || rows.length >= 1000) return json({ error: 'Upload mapping harus satu snapshot lengkap.' }, 400);
+      const required = ['snapshot_date', 'unit_id_siad', 'unit_name', 'ctp', 'area', 'regional', 'source_date', 'source_file'];
+      const date = rows[0]?.snapshot_date;
+      const ids = new Set();
+      for (const row of rows) {
+        if (!row || typeof row !== 'object' || Object.keys(row).some(key => !['snapshot_date', 'unit_id_siad', 'unit_name', 'ctp', 'area', 'regional', 'business_model', 'mitra_pengelola', 'branch', 'bu_code', 'grapari_source_name', 'previous_name', 'source_date', 'source_file'].includes(key)) || required.some(key => !row[key]) || row.ctp !== 'GraPARI' || row.snapshot_date !== date || ids.has(String(row.unit_id_siad))) return json({ error: 'Data mapping tidak lengkap atau Unit ID duplikat.' }, 400);
+        ids.add(String(row.unit_id_siad));
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: 'Tanggal snapshot tidak valid.' }, 400);
+      const result = await fetcher(`${cfg.url}/rest/v1/rpc/cms_replace_grapari_mapping`, {
+        method: 'POST', headers: sbHeaders(cfg),
+        body: JSON.stringify({ p_snapshot_date: date, p_rows: rows }),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!result.ok) return json({ error: `Gagal menyimpan snapshot: ${await result.text()}` }, result.status);
+      invalidateReportCache();
+      return json({ ok: true, inserted: rows.length, batchIndex: 0 });
+    }
 
     if (mode === 'replace_period' && batchIndex === 0 && table === 'ask_employees') {
       const targetPeriods = [...new Set((Array.isArray(periods) && periods.length ? periods : rows.map(r => r?.periode_date)).filter(Boolean))];
@@ -169,6 +191,7 @@ export async function handleCmsRequest(request, { fetcher = fetch, env = process
     const { table, pkVal, patch } = body || {};
     const meta = TABLES[table];
     if (!meta || pkVal == null || pkVal === '') return json({ error: 'Parameter tabel/PK tidak valid.' }, 400);
+    if (table === 'unit_mapping_snapshots') return json({ error: 'Edit per baris mapping tidak tersedia.' }, 400);
 
     if (request.method === 'PATCH') {
       if (!patch || typeof patch !== 'object') return json({ error: 'Payload patch tidak valid.' }, 400);

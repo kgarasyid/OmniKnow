@@ -4,7 +4,8 @@ const TABLE_META = {
   training_offline: { label: 'Training Offline', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
   bad_tickets_grapari: { label: 'Bad Ticket GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
   bad_tickets_non_grapari: { label: 'Bad Ticket Non-GraPARI', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
-  bad_tickets_mobile: { label: 'Bad Ticket Mobile', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' }
+  bad_tickets_mobile: { label: 'Bad Ticket Mobile', pk: 'id', defaultMode: 'replace', desc: 'Gunakan file lengkap yang memuat semua baris yang ingin tetap disimpan.' },
+  unit_mapping_snapshots: { label: 'Mapping GraPARI', pk: null, defaultMode: 'replace_snapshot', desc: 'Pilih sheet List GraPARI Update dari workbook final atau CSV dengan header tabel. Satu upload mengganti seluruh snapshot pada tanggal yang dipilih.' }
 };
 
 const REQUIRED_UPLOAD_COLUMNS = {
@@ -13,8 +14,12 @@ const REQUIRED_UPLOAD_COLUMNS = {
   training_offline: ['tanggal', 'nik_siad'],
   bad_tickets_grapari: ['periode_input', 'kategori_bad_tiket'],
   bad_tickets_non_grapari: ['periode_input', 'kategori_bad_tiket'],
-  bad_tickets_mobile: ['bulan', 'bad_ticket']
+  bad_tickets_mobile: ['bulan', 'bad_ticket'],
+  unit_mapping_snapshots: ['unit_id_siad', 'unit_name', 'ctp', 'area', 'regional', 'snapshot_date', 'source_date', 'source_file']
 };
+
+const MAPPING_EXCEL_HEADERS = ['grapari', 'nama_lama', 'new_name_grapari_2026', 'branch', 'area', 'region', 'bisnis_model', 'mitra_pengelola', 'unit_id_siad'];
+const MAPPING_COLUMNS = ['snapshot_date', 'unit_id_siad', 'unit_name', 'ctp', 'area', 'regional', 'business_model', 'mitra_pengelola', 'branch', 'bu_code', 'grapari_source_name', 'previous_name', 'source_date', 'source_file'];
 
 const NUMERIC_COLS = new Set(['to_1', 'to_2', 'to_3', 'ifest', 'to_ifest', 'tapping_attitude', 'tapping_skill', 'tapping_knowledge', 'tnps_people', 'attitude', 'skill', 'knowledge', 'skor_akhir']);
 const INT_COLS = new Set(['unit_id', 'no', 'batch', 'nilai_pre_test', 'nilai_post_test']);
@@ -30,6 +35,8 @@ let parsedUploadRows = [];
 let currentWorkbook = null;
 let editingPkVal = null;
 let uploadInProgress = false;
+let mappingRawRows = [];
+let mappingSourceFile = '';
 
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -126,6 +133,22 @@ function matrixToObjects(matrix) {
   return out;
 }
 
+function mappingRows(rows, sourceFile) {
+  if (!rows.length) return [];
+  const columns = new Set(Object.keys(rows[0]));
+  if (MAPPING_EXCEL_HEADERS.every(column => columns.has(column))) {
+    const date = $('mappingDate').value;
+    return rows.map(row => ({
+      snapshot_date: date, unit_id_siad: row.unit_id_siad, unit_name: row.new_name_grapari_2026,
+      ctp: 'GraPARI', area: row.area, regional: row.region, business_model: row.bisnis_model,
+      mitra_pengelola: row.mitra_pengelola, branch: row.branch, bu_code: row.bu_code ?? null,
+      grapari_source_name: row.grapari, previous_name: row.nama_lama,
+      source_date: date, source_file: sourceFile
+    }));
+  }
+  return rows;
+}
+
 async function ensureXlsxLib() {
   if (window.XLSX) return window.XLSX;
   await new Promise((resolve, reject) => {
@@ -197,6 +220,7 @@ function switchTable(table) {
   activeTable = table;
   currentPage = 1;
   parsedUploadRows = [];
+  mappingRawRows = [];
   $('fileInput').value = '';
   $('sheetPickerWrap').classList.add('hidden');
   $('reviewWrap').classList.add('hidden');
@@ -208,7 +232,9 @@ function switchTable(table) {
   $('activeTableTitle').textContent = TABLE_META[table].label;
   $('activeTableDesc').textContent = TABLE_META[table].desc;
   $('uploadMode').querySelector('[value="replace_period"]').disabled = table !== 'ask_employees';
+  for (const option of $('uploadMode').options) option.disabled = table === 'unit_mapping_snapshots' ? option.value !== 'replace_snapshot' : option.value === 'replace_snapshot' || (option.value === 'replace_period' && table !== 'ask_employees');
   $('uploadMode').value = TABLE_META[table].defaultMode;
+  $('mappingDateWrap').classList.toggle('hidden', table !== 'unit_mapping_snapshots');
   renderUploadSteps(1);
   loadStatus();
   loadMonths();
@@ -244,10 +270,10 @@ function renderDataTable(rows, pk) {
     return;
   }
   const cols = Object.keys(rows[0]).slice(0, 10);
-  const thead = `<thead><tr><th>Aksi</th>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
+  const thead = `<thead><tr>${pk ? '<th>Aksi</th>' : ''}${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>`;
   const tbody = rows.map((row, idx) => {
     const cells = cols.map(c => `<td title="${escapeHtml(row[c])}">${escapeHtml(row[c])}</td>`).join('');
-    return `<tr><td><button class="btn btn-ghost btn-sm" data-edit="${idx}">Edit</button> <button class="btn btn-danger btn-sm" data-del="${idx}">Hapus</button></td>${cells}</tr>`;
+    return `<tr>${pk ? `<td><button class="btn btn-ghost btn-sm" data-edit="${idx}">Edit</button> <button class="btn btn-danger btn-sm" data-del="${idx}">Hapus</button></td>` : ''}${cells}</tr>`;
   }).join('');
   tableEl.innerHTML = thead + `<tbody>${tbody}</tbody>`;
   tableEl.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => openEditModal(rows[Number(btn.dataset.edit)], pk));
@@ -268,6 +294,14 @@ function validateUpload(rows, table, mode) {
   const missing = REQUIRED_UPLOAD_COLUMNS[table].filter(column => !columns.has(column));
   if (missing.length) errors.push(`Kolom wajib tidak ada: ${missing.join(', ')}.`);
   const periods = [...new Set(rows.map(row => String(row.periode_date || '').slice(0, 7)))];
+  if (table === 'unit_mapping_snapshots') {
+    if (mode !== 'replace_snapshot') errors.push('Mapping GraPARI harus memakai mode ganti snapshot.');
+    if (rows.some(row => MAPPING_COLUMNS.some(column => !Object.hasOwn(row, column)))) errors.push('Header mapping tidak lengkap. Pilih sheet List GraPARI Update atau CSV dengan header tabel.');
+    if (rows.some(row => !row.unit_id_siad || !row.unit_name || !row.area || !row.regional || row.ctp !== 'GraPARI' || !row.source_file || !validMonth(row.snapshot_date) || !validMonth(row.source_date))) errors.push('Unit ID, nama, Area, Regional, CTP, dan tanggal wajib valid pada semua baris.');
+    if (new Set(rows.map(row => String(row.unit_id_siad))).size !== rows.length) errors.push('Ada Unit ID SIAD duplikat.');
+    if (new Set(rows.map(row => row.snapshot_date)).size !== 1) errors.push('Semua baris harus memakai satu tanggal snapshot.');
+    if (rows.length >= 1000) errors.push('Maksimum 999 unit per snapshot.');
+  }
   if (table === 'ask_employees' && rows.some(row => row.kpi_included !== true && row.kpi_included !== false)) {
     errors.push('Semua baris ASK harus memiliki kpi_included bernilai 1 atau 0.');
   }
@@ -304,7 +338,10 @@ function renderUploadReview() {
   $('validationList').innerHTML = errors.length
     ? errors.map(error => `<li>${escapeHtml(error)}</li>`).join('')
     : `<li>Kolom wajib ditemukan</li><li>${mode === 'replace_period' ? `Periode ${escapeHtml(periods[0])} pada semua baris` : 'File sudah dipratinjau; periksa apakah seluruh data yang diperlukan sudah tercakup'}</li>`;
-  if (mode === 'replace_period') {
+  if (mode === 'replace_snapshot') {
+    $('impactTitle').textContent = `Mengganti snapshot GraPARI ${parsedUploadRows[0]?.snapshot_date || ''}`;
+    $('impactDetail').textContent = 'Snapshot tanggal lain tetap tersimpan. Upload dilakukan dalam satu transaksi.';
+  } else if (mode === 'replace_period') {
     $('impactTitle').textContent = periods.length === 1 ? `Mengganti ASK bulan ${periods[0]} saja` : 'Periksa periode ASK';
     $('impactDetail').textContent = 'Bulan ASK lain tidak dipilih untuk diganti.';
   } else if (mode === 'replace') {
@@ -314,7 +351,9 @@ function renderUploadReview() {
     $('impactTitle').textContent = `Menambahkan ${count} baris ke ${TABLE_META[activeTable].label}`;
     $('impactDetail').textContent = 'Baris lama tetap ada; data yang sama dapat menjadi duplikat.';
   }
-  $('confirmLabel').textContent = mode === 'replace'
+  $('confirmLabel').textContent = mode === 'replace_snapshot'
+    ? 'Saya memastikan ini daftar lengkap GraPARI aktif untuk tanggal snapshot ini.'
+    : mode === 'replace'
     ? 'Saya memastikan file ini berisi seluruh data yang ingin disimpan.'
     : 'Saya sudah memeriksa file, periode, dan dampak upload.';
   $('uploadBtn').disabled = uploadInProgress || errors.length > 0 || !$('confirmUpload').checked;
@@ -335,7 +374,8 @@ function renderPreview(rows) {
 function loadSheetFromWorkbook(sheetName) {
   const sheet = currentWorkbook.Sheets[sheetName];
   const matrix = window.XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
-  parsedUploadRows = matrixToObjects(matrix);
+  mappingRawRows = matrixToObjects(matrix);
+  parsedUploadRows = activeTable === 'unit_mapping_snapshots' ? mappingRows(mappingRawRows, mappingSourceFile) : mappingRawRows;
   renderPreview(parsedUploadRows);
 }
 
@@ -348,10 +388,12 @@ $('fileInput').addEventListener('change', async e => {
     return;
   }
   $('selectedFileName').textContent = file.name;
+  mappingSourceFile = file.name;
   $('sheetPickerWrap').classList.add('hidden');
   if (file.name.toLowerCase().endsWith('.csv')) {
     const text = await file.text();
-    parsedUploadRows = matrixToObjects(parseCsvText(text));
+    mappingRawRows = matrixToObjects(parseCsvText(text));
+    parsedUploadRows = activeTable === 'unit_mapping_snapshots' ? mappingRows(mappingRawRows, mappingSourceFile) : mappingRawRows;
     renderPreview(parsedUploadRows);
   } else {
     try {
@@ -376,6 +418,12 @@ $('uploadMode').addEventListener('change', () => {
   $('confirmUpload').checked = false;
   renderUploadReview();
 });
+$('mappingDate').addEventListener('change', () => {
+  if (activeTable === 'unit_mapping_snapshots' && mappingRawRows.length) {
+    parsedUploadRows = mappingRows(mappingRawRows, mappingSourceFile);
+    renderPreview(parsedUploadRows);
+  }
+});
 $('confirmUpload').addEventListener('change', renderUploadReview);
 
 $('uploadBtn').addEventListener('click', async () => {
@@ -395,7 +443,7 @@ $('uploadBtn').addEventListener('click', async () => {
   $('progressWrap').classList.remove('hidden');
   $('progressFill').style.width = '0%';
   $('progressText').textContent = 'Mengunggah 0%';
-  const MAX_ROWS = 250;
+  const MAX_ROWS = table === 'unit_mapping_snapshots' ? 999 : 250;
   const MAX_BYTES = 2 * 1024 * 1024;
   const basePeriods = mode === 'replace_period' ? [...new Set(parsedUploadRows.map(r => r.periode_date).filter(Boolean))] : [];
   const batches = [];
