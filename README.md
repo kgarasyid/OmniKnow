@@ -8,6 +8,8 @@ Dashboard report APIs use generated `deployment-data/` snapshots by default. Loc
 
 The CMS uses server-side Supabase access. Dashboard ASK can instead use Supabase when `SUPABASE_ASK_REPORTS_ENABLED=true`; `SUPABASE_REPORTS_ENABLED=true` enables Supabase for ASK and Learning/Hard Skill. These flags do not follow from CMS setup. Some legacy edits and survey settings remain in browser `localStorage`. The gateway supports Microsoft or Supabase sign-in through `AUTH_MODE`; the actual mode of a deployment depends on its environment settings and must be checked there.
 
+For recurring ASK cleaning, use [Panduan cleaning ASK bulanan](docs/ASK-CLEANING-BULANAN.md) and its [monthly notes template](docs/templates/ASK-CATATAN-BULANAN-TEMPLATE.md). General rules are separate from the private November correction history. Preparing clean files does not update Supabase.
+
 The GraPARI distribution map can read the latest `unit_mapping_snapshots` snapshot when `SUPABASE_GRAPARI_MAP_ENABLED=true` and server-side Supabase credentials are configured. Without that flag, local development reads the ignored final GraPARI workbook when available; a deployment keeps its packaged GraPARI directory. Monthly CSR counts still come from the ASK report source. This flag does not enable ASK or Learning Supabase reports. Open the map through `/local-grapari-map` on the local server, not as a `file://` page.
 
 For the last *documented* production release and its verified commit, see [DASHBOARD-RELEASE.md](docs/DASHBOARD-RELEASE.md). That record does not establish the state of later deployments. This checkout and its documentation do not authorize a production redeploy.

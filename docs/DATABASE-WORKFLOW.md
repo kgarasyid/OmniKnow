@@ -1,5 +1,7 @@
 # Workflow database bulanan OmniKnow
 
+Panduan operasional cleaning ASK ada di [ASK-CLEANING-BULANAN.md](ASK-CLEANING-BULANAN.md), dengan [template catatan per periode](templates/ASK-CATATAN-BULANAN-TEMPLATE.md). Koreksi khusus November dan data identitas tetap berada pada lampiran privat, terpisah dari aturan rutin. Bagian historis di bawah menjelaskan keputusan pada saat proses dilakukan; jangan menyalin seluruh pengecualian historis ke bulan baru.
+
 PostgreSQL menyimpan status impor, hasil validasi, dan versi report yang aktif. File sumber disimpan di penyimpanan privat. Setiap angka yang dipublikasikan terikat ke versi report dan periode data yang dipakai. Perubahan setelah bulan ditutup menghasilkan revisi baru.
 
 Migrasi [001_reporting_workflow.sql](../database/001_reporting_workflow.sql) menyiapkan tabel kontrol impor, manifest sumber, hasil KPI per rilis, dan fungsi publikasi atomik. Migrasi [002_ask_detail.sql](../database/002_ask_detail.sql) menambahkan penampungan baris sumber, identitas SIAD, dan detail ASK per batch. Tabel detail Training, Tryout, tapping, dan Bad Ticket masih mengikuti rancangan kontrak di bawah dan belum dibuat.
