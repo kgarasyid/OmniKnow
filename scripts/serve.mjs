@@ -237,7 +237,8 @@ async function effectiveLocalAskData(activeAt=''){
   const pending=Promise.resolve().then(()=>{
     const {rows,appliedRows}=applyDecisions(cleanAskRows,confirmations,askRoleAuditData.rows);
     if(activeAt){
-      const included=rows.filter(row=>row.kpi_included===true);
+      const eligibleAtEnd=new Set(rows.filter(row=>String(row.periode_date).slice(0,7)===activeAt&&row.kpi_included===true).map(row=>String(row.nik_siad)));
+      const included=rows.filter(row=>eligibleAtEnd.has(String(row.nik_siad))&&row.kpi_included===true);
       const ask=buildAskSummaryAndPlacements(included,null).ask;
       for(const [month,summary] of Object.entries(ask.summary)){
         summary.activeRoster=[...new Set([

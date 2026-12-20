@@ -170,7 +170,7 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
  }
  const reviewOrder=(a,b)=>(sort==='asc'?a.average-b.average:b.average-a.average)||collator.compare(a.id,b.id);
  const reviewCohort=cohort.filter(row=>reviewIds.has(row.id)&&employeeAtEnd(row)!=='0').toSorted(reviewOrder);
- const completeCohort=cohort.filter(row=>row.monthCount>0).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
+ const completeCohort=cohort.filter(hasLastMonth).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const ranks=new Map();
  let priorScore,priorRank=0;
  completeCohort.forEach(row=>{if(row.average!==priorScore){priorScore=row.average;priorRank+=1}ranks.set(row.id,priorRank)});

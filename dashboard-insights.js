@@ -1109,7 +1109,7 @@ function dashboardAskQuadrants(current,previous,{scope,comparisonPeriod,priorPer
   </tr>`;
  });
  return `<article class="canvas-panel canvas-quadrant"${multiMonth?` data-ask-quadrant-summary="avg" data-ask-quadrant-scope="${el(scope)}"`:''}><div class="canvas-ask-section-heading"><h3>Distribusi kuadran ASK</h3>
-  <p>${el(scope)}${total?` · ${number.format(total)} CSR${multiMonth?' aktif · rata-rata A, S, K periode':ytd?' pada penilaian terakhir':''}`:''}</p>
+  <p>${el(scope)}${total?` · ${number.format(total)} CSR${multiMonth?' masuk KPI bulan akhir · rata-rata A, S, K periode':ytd?' pada penilaian terakhir':''}`:''}</p>
   </div>
   ${total?`
    ${series.length?dashboardAskQuadrantChart(rows.filter(({levels,value})=>levels || value),series,number):''}
@@ -2077,7 +2077,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   : `<p class="ctp-csr-mom"><b class="ak-delta ${tone}"><span role="img" aria-label="${direction}">${symbol}</span> ${fmt(Math.abs(difference),'CSR')}</b>
      <span>${priorLabel}: ${fmt(prior,'CSR')}</span></p>`;
  const csrNote = multiMonth
-  ? `CSR aktif unik dinilai${csrSnapshotLabel?' · Status '+csrSnapshotLabel:''}`
+  ? 'CSR unik masuk KPI pada bulan akhir periode'
   : `CSR dinilai · ${monthLabel(reportMonth)}`;
  const rosterAsk = workbook ? null : askStats(agents);
  const covered = workbookTotals ? workbookTotals.total : rosterAsk.n;
