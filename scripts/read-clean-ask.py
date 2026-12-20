@@ -9,7 +9,9 @@ COLUMNS = ('periode_date', 'nik_siad', 'employee_name', 'job', 'job_name', 'ctp'
            'area', 'regional', 'unit_id', 'unit_name', 'mitra_pengelola', 'attitude',
            'skill', 'knowledge', 'to_1', 'to_2', 'to_3', 'ifest', 'tapping_attitude',
            'tapping_skill', 'tapping_knowledge', 'skor_akhir', 'talent_pool', 'kpi_included',
-           'employee_status_siad', 'job_siad', 'job_name_siad', 'validasi_kpi', 'catatan_validasi')
+           'start_date_siad', 'end_date_siad', 'employee_status_siad', 'job_siad',
+           'job_name_siad', 'cek_job', 'cek_job_name', 'validasi_kpi',
+           'catatan_validasi', 'sumber_siad')
 NUMERIC = {'attitude', 'skill', 'knowledge', 'to_1', 'to_2', 'to_3', 'ifest',
            'tapping_attitude', 'tapping_skill', 'tapping_knowledge', 'skor_akhir'}
 
@@ -22,9 +24,11 @@ WORKBOOK_HEADERS = {
     'tapping_knowledge': 'Tapping Knowledge', 'attitude': 'Attitude', 'skill': 'Skill',
     'knowledge': 'Knowledge', 'kuadran_ask': 'Kuadran ASK', 'skor_akhir': 'Skor Akhir',
     'talent_pool': 'Talent Pool', 'kpi_included': 'kpi_included',
+    'start_date_siad': 'Start Date SIAD', 'end_date_siad': 'End Date SIAD',
     'employee_status_siad': 'Status Employee SIAD', 'job_siad': 'JOB SIAD',
-    'job_name_siad': 'Job Name SIAD', 'validasi_kpi': 'Validasi KPI',
-    'catatan_validasi': 'Catatan Validasi',
+    'job_name_siad': 'Job Name SIAD', 'cek_job': 'Cek JOB',
+    'cek_job_name': 'Cek Job Name', 'validasi_kpi': 'Validasi KPI',
+    'catatan_validasi': 'Catatan Validasi', 'sumber_siad': 'Sumber SIAD',
 }
 
 def read_final_workbook(path):
@@ -33,7 +37,10 @@ def read_final_workbook(path):
     if not header_cells:
         raise ValueError(f'Empty final worksheet: {path}')
     headers = {value.strip().casefold(): column for column, value in header_cells.items() if value.strip()}
-    required = {field for field in COLUMNS if field not in {'employee_status_siad', 'job_siad', 'job_name_siad', 'validasi_kpi', 'catatan_validasi'}}
+    optional = {'start_date_siad', 'end_date_siad', 'employee_status_siad',
+                'job_siad', 'job_name_siad', 'cek_job', 'cek_job_name',
+                'validasi_kpi', 'catatan_validasi', 'sumber_siad'}
+    required = {field for field in COLUMNS if field not in optional}
     required.add('kuadran_ask')
     missing = [WORKBOOK_HEADERS[field] for field in required if WORKBOOK_HEADERS[field].casefold() not in headers]
     if missing:

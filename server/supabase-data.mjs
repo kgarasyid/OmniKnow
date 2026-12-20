@@ -465,7 +465,7 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
 }
 
 export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch, kind = 'all' } = {}) {
-  const askSelect = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included';
+  const askSelect = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
