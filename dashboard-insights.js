@@ -241,7 +241,7 @@ function dashboardTestDeepDive(training, breakdown) {
    </div>
   </header>
   ${sortedRows.length ? `<div class="canvas-test-drill-scroll" tabindex="0"><table class="canvas-test-drill-table">
-   <thead><tr>${sortHead('id','NIK',true)}${sortHead('name','Nama')}${sortHead('channel','CTP')}${sortHead('area','Area')}${sortHead('pre','Pre-test',true)}${sortHead('post','Post-test',true)}${sortHead('delta','Selisih',true)}</tr></thead>
+   <thead><tr>${sortHead('id','NIK',true)}${sortHead('name','Nama')}<th scope="col">Mitra Pengelola</th>${sortHead('channel','CTP')}${sortHead('area','Area')}${sortHead('pre','Pre-test',true)}${sortHead('post','Post-test',true)}${sortHead('delta','Selisih',true)}</tr></thead>
    <tbody>${sortedRows.map(row => {
     const delta = Number(row.delta) || 0;
     const deltaClass = delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
@@ -249,7 +249,7 @@ function dashboardTestDeepDive(training, breakdown) {
     const metaNote = [row.program || row.title, row.date].filter(Boolean).join(' · ');
     return `<tr>
      <td class="is-num">${el(row.id || '—')}</td>
-     <td><strong>${el(row.name)}</strong>${metaNote?`<small>${el(metaNote)}</small>`:''}</td>
+     <td><strong>${el(row.name)}</strong>${metaNote?`<small>${el(metaNote)}</small>`:''}</td><td>${el(csrMitra(row))}</td>
      <td>${el(row.channel)}</td>
      <td>${el(row.area)}</td>
      <td class="is-num">${fmt(row.pre)}</td>
@@ -343,7 +343,7 @@ function bindTryoutAnalytics(root=document){
     </select></label>
     <button type="submit" class="btn">Cari</button>
    </form>
-   ${res.rows.length?`<div class="canvas-training-tryout-table-wrap tryout-area-scroll"><table class="canvas-training-tryout-table"><thead><tr><th>NIK</th><th>Nama</th><th>CTP</th><th>Area / Site</th><th>Unit</th><th class="is-num">TO 1</th><th class="is-num">TO 2</th><th class="is-num">TO 3</th><th class="is-num">iFest</th><th class="is-num" title="Rata-rata skor sesi yang tersedia dari TO 1, TO 2, TO 3, dan iFest">TO–iFest</th><th class="is-num">MoM</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td>${el(r.id||'—')}</td><th scope="row">${el(r.name)}</th><td>${el(r.channel||'—')}</td><td>${el(r.areaSite||r.area||'—')}</td><td>${el(r.unit||'—')}</td><td class="is-num">${r.to1!=null?fmt.format(r.to1):'—'}</td><td class="is-num">${r.to2!=null?fmt.format(r.to2):'—'}</td><td class="is-num">${r.to3!=null?fmt.format(r.to3):'—'}</td><td class="is-num">${r.ifest!=null?fmt.format(r.ifest):'—'}</td><td class="is-num"><span class="tryout-band-pill is-${r.band}">${avgFmt.format(r.toIfest)}</span></td><td class="is-num">${momCell(r)}</td></tr>`).join('')}</tbody></table></div>
+   ${res.rows.length?`<div class="canvas-training-tryout-table-wrap tryout-area-scroll"><table class="canvas-training-tryout-table"><thead><tr><th>NIK</th><th>Nama</th><th>CTP</th><th>Area / Site</th><th>Unit</th><th scope="col">Mitra Pengelola</th><th class="is-num">TO 1</th><th class="is-num">TO 2</th><th class="is-num">TO 3</th><th class="is-num">iFest</th><th class="is-num" title="Rata-rata skor sesi yang tersedia dari TO 1, TO 2, TO 3, dan iFest">TO–iFest</th><th class="is-num">MoM</th></tr></thead><tbody>${res.rows.map(r=>`<tr><td>${el(r.id||'—')}</td><th scope="row">${el(r.name)}</th><td>${el(r.channel||'—')}</td><td>${el(r.areaSite||r.area||'—')}</td><td>${el(r.unit||'—')}</td><td>${el(csrMitra(r))}</td><td class="is-num">${r.to1!=null?fmt.format(r.to1):'—'}</td><td class="is-num">${r.to2!=null?fmt.format(r.to2):'—'}</td><td class="is-num">${r.to3!=null?fmt.format(r.to3):'—'}</td><td class="is-num">${r.ifest!=null?fmt.format(r.ifest):'—'}</td><td class="is-num"><span class="tryout-band-pill is-${r.band}">${avgFmt.format(r.toIfest)}</span></td><td class="is-num">${momCell(r)}</td></tr>`).join('')}</tbody></table></div>
    <div class="canvas-ask-drill-pager"><button type="button" class="btn" data-tryout-page="-20" ${res.offset===0?'disabled':''}>Sebelumnya</button><span>${cnt.format(res.offset+1)}–${cnt.format(end)} dari ${cnt.format(res.total)}</span><button type="button" class="btn" data-tryout-page="20" ${end>=res.total?'disabled':''}>Berikutnya</button></div>`:'<p class="dw-empty">Tidak ada peserta yang cocok.</p>'}`;
    tryoutDrillBox.querySelector('[data-tryout-drill-close]')?.addEventListener('click',()=>{tryoutDrillFilter=null;render()});
    const form=tryoutDrillBox.querySelector('.tryout-drill-filters');
@@ -548,7 +548,7 @@ function dashboardAskSnapshot(snapshot, ytd=false) {
   const key = JSON.stringify([channel,passArea(channel,areaName)]);
   addDashboardAskParameters(parameters,{[key]:metrics});
  }
- return {groups,areas,passLocations,csrCounts:counts.length ? csrCounts : null,csrSites:Object.keys(csrSites).length ? csrSites : null,quadrants,quadrantSegments,talentPool,tryout,parameters};
+ return {groups,areas,passLocations,activeRoster:depth===0&&!channel?snapshot.activeRoster:null,csrCounts:counts.length ? csrCounts : null,csrSites:Object.keys(csrSites).length ? csrSites : null,quadrants,quadrantSegments,talentPool,tryout,parameters};
 }
 
 function dashboardTryoutSessionRows(rawSnapshots) {
@@ -1984,6 +1984,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    }
   }
   agg.csrCounts = latestWithCsr?.csrCounts || null;
+  agg.activeRoster=[...new Set(snapshots.flatMap(data=>data?.activeRoster||[]))];
   agg.talentPool = latestWithTalent?.talentPool || null;
   agg.quadrants = latestWithTalent?.quadrants || null;
   return agg;
@@ -2067,8 +2068,8 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   : fullMonth && locationLabel==='Nasional' && category==='All Categories' && !q ? localAskReport?.[reportMonth] : null;
  const workbookTotals = workbook ? dashboardAskTotals(Object.values(workbook.groups)) : null;
  const priorWorkbookTotals = previousAsk ? dashboardAskTotals(Object.values(previousAsk.groups || {})) : null;
- const total = workbookTotals ? workbookTotals.total : totalCsr(localCsr);
- const prior = priorWorkbookTotals ? priorWorkbookTotals.total : totalCsr(priorCsr);
+ const total = multiMonth&&workbook?.activeRoster?.length ? workbook.activeRoster.length : workbookTotals ? workbookTotals.total : totalCsr(localCsr);
+ const prior = multiMonth&&previousAsk?.activeRoster?.length ? previousAsk.activeRoster.length : priorWorkbookTotals ? priorWorkbookTotals.total : totalCsr(priorCsr);
  const difference = prior==null || total==null ? null : total-prior;
  const [direction, symbol, tone] = difference > 0 ? ['Naik','↑','positive']
   : difference < 0 ? ['Turun','↓','negative'] : ['Tetap','→','neutral'];
@@ -2076,7 +2077,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   : `<p class="ctp-csr-mom"><b class="ak-delta ${tone}"><span role="img" aria-label="${direction}">${symbol}</span> ${fmt(Math.abs(difference),'CSR')}</b>
      <span>${priorLabel}: ${fmt(prior,'CSR')}</span></p>`;
  const csrNote = multiMonth
-  ? `CSR dinilai${csrSnapshotLabel?' · Posisi '+csrSnapshotLabel:''}`
+  ? `CSR aktif unik dinilai${csrSnapshotLabel?' · Status '+csrSnapshotLabel:''}`
   : `CSR dinilai · ${monthLabel(reportMonth)}`;
  const rosterAsk = workbook ? null : askStats(agents);
  const covered = workbookTotals ? workbookTotals.total : rosterAsk.n;

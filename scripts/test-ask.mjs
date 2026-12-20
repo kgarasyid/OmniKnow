@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const root=new URL('../',import.meta.url);
-const ctx=vm.createContext({structuredClone,Blob,TextEncoder,console,localStorage:{getItem:()=>null,setItem:()=>{}},setTimeout,clearTimeout});
+const ctx=vm.createContext({structuredClone,Blob,TextEncoder,console,localStorage:{getItem:()=>null,setItem:()=>{}},setTimeout,clearTimeout,window:{__audreyAuthBound:true,__omniScrollBound:true,addEventListener:()=>{}}});
 for(const name of ['survey-monitor.js','dashboard-workspace.js','dashboard-insights.js','dashboard-downloads.js','dashboard-period.js'])vm.runInContext(await readFile(new URL(name,root),'utf8'),ctx);
 const html=await readFile(new URL('index.html',root),'utf8');
 vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/render\(\);\s*$/,''),ctx);

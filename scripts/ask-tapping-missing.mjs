@@ -83,6 +83,7 @@ export function askTappingMissing(data, query) {
       };
       Object.assign(row, {
         name: String(name ?? '').trim() || row.name,
+        mitraPengelola: String(placement[11] ?? '').trim(),
         job: String(jobTitle ?? '').trim() || row.job,
         channel: ctp || row.channel,
         areaSite: site(ctp, area, region, unitName),

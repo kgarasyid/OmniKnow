@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 from xlsx_rows import xlsx_records, xlsx_rows, xlsx_sheet_names
+from ask_job_corrections import corrected_job, load_rules as load_job_rules, quadrant_from_scores
 from grapari_mapping import load_grapari_mapping, normalize_grapari_unit
 
 SOURCE_MONTHS = {
@@ -199,7 +200,7 @@ def summarize(path, period, include_details):
     # The September workbook labels its September iFest scores "iFest jul".
     if period == "2026-09":
         tryout_columns += ("ifest jul",)
-    optional = ("skor akhir", "notes qa", "nilai to", "mitra pengelola", "tapping attitude", "tapping skill", "tapping knowledge", *tryout_columns)
+    optional = ("employee name", "skor akhir", "notes qa", "nilai to", "mitra pengelola", "job name", "tapping attitude", "tapping skill", "tapping knowledge", *tryout_columns)
     groups = {name: empty_group() for name in SEGMENTS}
     csr_counts = dict.fromkeys((*SEGMENTS, "GraPARI model belum tercatat", "CTP belum terpetakan"), 0)
     excluded = incomplete = unassigned = 0
@@ -217,6 +218,12 @@ def summarize(path, period, include_details):
         agent = field("nik siad")
         if not agent:
             continue
+        row["job"], job_corrected = corrected_job(period, agent, row.get("employee name", ""), field("job"),
+                                                   row.get("job name", ""), load_job_rules())
+        if job_corrected and row["kuadran ask"].casefold() == "non kuadran":
+            derived = quadrant_from_scores(*(row.get(key, "") for key in DIMENSIONS))
+            if derived:
+                row["kuadran ask"] = derived[0]
         if agent in seen:
             raise ValueError("Duplicate ASK ID")
         seen.add(agent)
@@ -263,7 +270,7 @@ def summarize(path, period, include_details):
                         segment, quadrant.upper() or "BELUM TERSEDIA",
                         (channel, area, region, field("unit id"), unit_name),
                         field("employee name"), ex_scores, "unclassified", None,
-                        job_raw, ex_final, None,
+                        job_raw, ex_final, None, agent, row.get("mitra pengelola", ""), row.get("job name", ""),
                     )
             continue
         ctp = field("ctp").casefold()
@@ -335,7 +342,8 @@ def summarize(path, period, include_details):
                     candidate = Decimal(field("skor akhir").replace(",", "."))
                     if candidate.is_finite() and 0 <= candidate <= 100:
                         ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
-                                                 [], "unclassified", agent_tryout, field("job"), float(candidate), tapping_scores)
+                                                 [], "unclassified", agent_tryout, field("job"), float(candidate), tapping_scores,
+                                                 agent, field("mitra pengelola"), field("job name"))
                 except InvalidOperation:
                     pass
             continue
@@ -358,7 +366,8 @@ def summarize(path, period, include_details):
             unassigned += 1
             if include_details and source_final is not None and mapped_ctp:
                 ranking_extras[agent] = (None, "BELUM TERSEDIA", location, field("employee name"),
-                                         scores, "unclassified", agent_tryout, field("job"), source_final, tapping_scores)
+                                         scores, "unclassified", agent_tryout, field("job"), source_final, tapping_scores,
+                                         agent, field("mitra pengelola"), field("job name"))
             continue
         label = quadrant.upper()
         if not re.fullmatch(r"(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)", label):
@@ -369,7 +378,8 @@ def summarize(path, period, include_details):
                              scores if include_details else None, talent,
                              agent_tryout if include_details else None,
                              field("job") if include_details else "", source_final, tapping_scores,
-                             agent if include_details else None, field("mitra pengelola") if include_details else "")
+                             agent if include_details else None, field("mitra pengelola") if include_details else "",
+                             field("job name") if include_details else "")
         buckets = [groups[segment]]
         for key in scoped_keys:
             by_segment = locations.setdefault(key, {})
@@ -444,7 +454,7 @@ def ask_file_period(filename):
     canonical = re.fullmatch(r"ASK_(\d{4}-(?:0[1-9]|1[0-2]))\.xlsx", filename, re.I)
     if canonical:
         return canonical[1]
-    legacy = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\.xlsx", filename, re.I)
+    legacy = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\s*\.xlsx", filename, re.I)
     if legacy and (month := SOURCE_MONTHS.get(legacy[1].casefold())):
         return f"{legacy[2]}-{month:02d}"
     return None

@@ -7,6 +7,15 @@ const MONTHS_ID = {
 const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null };
 const CACHE_TTL_MS = 60_000;
 const PAGE_FETCH_CONCURRENCY = 12;
+const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
+
+function askKpiIncluded(row) {
+  if (typeof row.ask_transfer_kpi_override === 'boolean') return row.ask_transfer_kpi_override;
+  const value = row.kpi_included;
+  if (value === true || value === 1 || value === '1') return true;
+  if (value === false || value === 0 || value === '0') return false;
+  return !EXCLUDED_ASK_JOBS.has(String(row.job || '').trim().toLowerCase());
+}
 
 export function invalidateReportCache() {
   CACHE.ask = null;
@@ -101,7 +110,7 @@ function mapSegmentAndChannel(row) {
   return { segment, channel, mappedCtp, csrBucket };
 }
 
-function buildAskSummaryAndPlacements(rows, fallbackAsk) {
+export function buildAskSummaryAndPlacements(rows, fallbackAsk) {
   const byMonth = new Map();
   for (const r of rows) {
     const m = String(r.periode_date || '').slice(0, 7);
@@ -136,7 +145,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
     for (const [rowIndex, r] of monthRows.entries()) {
       const agent = String(r.nik_siad || '').trim();
       const job = String(r.job || '').trim();
-      if (r.kpi_included === false || ['non agent', 'cs sar'].includes(job.toLowerCase())) {
+      if (!askKpiIncluded(r)) {
         excluded++;
         const { segment, channel, mappedCtp } = mapSegmentAndChannel(r);
         if (mappedCtp) {
@@ -152,7 +161,8 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
             [channel, area, region, unitId, unitName], String(r.employee_name || '').trim(),
             validScores, 'unclassified', null, job,
             Number.isFinite(finalScore) && finalScore >= 0 && finalScore <= 100 ? finalScore : null,
-            null, agent
+            null, agent, String(r.mitra_pengelola || '').trim(), String(r.job_name || '').trim(),
+            false, String(r.catatan_validasi || ''), String(r.employee_status_siad ?? '')
           ];
         }
         continue;
@@ -216,7 +226,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
         excluded++;
         const sf = Number(r.skor_akhir);
         if (job.toLowerCase() === 'cs sar' && mappedCtp && Number.isFinite(sf) && sf >= 0 && sf <= 100) {
-          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), [0, 0, 0], 'unclassified', agentTryout, job, sf, tappingScores];
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), [0, 0, 0], 'unclassified', agentTryout, job, sf, tappingScores, agent, String(r.mitra_pengelola || '').trim(), String(r.job_name || '').trim(), true, String(r.catatan_validasi || ''), String(r.employee_status_siad ?? '')];
         }
         continue;
       }
@@ -233,7 +243,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       if (!segment) {
         unassigned++;
         if (mappedCtp) {
-          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), scores, 'unclassified', agentTryout, job, skorAkhir, tappingScores];
+          rankingExtras[agent] = [null, 'BELUM TERSEDIA', loc, String(r.employee_name || ''), scores, 'unclassified', agentTryout, job, skorAkhir, tappingScores, agent, String(r.mitra_pengelola || '').trim(), String(r.job_name || '').trim(), true, String(r.catatan_validasi || ''), String(r.employee_status_siad ?? '')];
         }
         continue;
       }
@@ -242,7 +252,7 @@ function buildAskSummaryAndPlacements(rows, fallbackAsk) {
       if (!/^(?:HAHAKO|HALOKO|LOHAKO|LOLOKO) \((?:HA|LA)\)$/.test(label)) label = 'BELUM TERSEDIA';
       const talent = mapTalentBand(r.talent_pool, skorAkhir);
 
-      monthPlacements[agent] = [segment, label, loc, String(r.employee_name || ''), scores, talent, agentTryout, job, skorAkhir, tappingScores];
+      monthPlacements[agent] = [segment, label, loc, String(r.employee_name || ''), scores, talent, agentTryout, job, skorAkhir, tappingScores, agent, String(r.mitra_pengelola || '').trim(), String(r.job_name || '').trim(), askKpiIncluded(r), String(r.catatan_validasi || ''), String(r.employee_status_siad ?? ''), r.ask_transfer_kpi_override === true];
 
       const g = (groups[segment] ??= emptyGroup());
       g.total += 1;
@@ -455,7 +465,7 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
 }
 
 export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch, kind = 'all' } = {}) {
-  const askSelect = 'periode_date,nik_siad,employee_name,job,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included';
+  const askSelect = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included';
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';

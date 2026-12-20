@@ -51,7 +51,7 @@ export function askUnitDetails(data, query) {
   if (!months.some(month => Object.hasOwn(data.summary[month].locations, key))) return null;
   return latestPlacements(data.placements, months).filter(({placement:[group, label, assigned]}) =>
     label === quadrant && JSON.stringify(assigned) === key && (!segment || segment === group))
-    .map(({placement:[group, , , name, scores], month}) => ({name, scores, segment:group, month}))
+    .map(({placement, month}) => ({name:placement[3], scores:placement[4], segment:placement[0], month, mitraPengelola:String(placement[11] ?? '').trim()}))
     .sort((a, b) => a.name.localeCompare(b.name, 'id'));
 }
 
@@ -113,7 +113,7 @@ export function localAskDrilldown(data, query) {
         id, segment: rowSegment, name: String(name ?? '').trim() || '—',
         channel: rowChannel, area: rowArea,
         areaSite: rosterAreaSite({channel:rowChannel,area:rowArea,region:rowRegion,unit:rowUnit}),
-        region: rowRegion, unit: rowUnit
+        region: rowRegion, unit: rowUnit, mitraPengelola:String(placement[11] ?? '').trim()
       });
     }
     const sums = new Map();
@@ -153,7 +153,7 @@ export function localAskDrilldown(data, query) {
       const score = Number(((avgA * 4 + avgS * 3 + avgK * 3) / 10).toFixed(12));
       matching.push({
         id, name: meta.name, score, channel: meta.channel, area: meta.area,
-        areaSite: meta.areaSite, region: meta.region, unit: meta.unit
+        areaSite: meta.areaSite, region: meta.region, unit: meta.unit, mitraPengelola:meta.mitraPengelola
       });
     }
     const order = sort === 'name-desc' ? (a, b) => byName(b, a)
@@ -192,7 +192,7 @@ export function localAskDrilldown(data, query) {
       if (reqBand && band !== reqBand) return [];
       return [{
         id, name: String(name ?? '').trim() || '—',
-        score: avgTryout, tryoutScore: avgTryout, toIfest, band,
+        score: avgTryout, tryoutScore: avgTryout, toIfest, band, mitraPengelola:String(mitraPengelola ?? '').trim(),
         to1: tryoutMap?.['TO 1'] ?? null,
         to2: tryoutMap?.['TO 2'] ?? null,
         to3: tryoutMap?.['TO 3'] ?? null,
