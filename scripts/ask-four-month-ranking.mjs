@@ -5,7 +5,7 @@ const defaultMonthsThroughNovember=[...defaultMonths,'2026-11'];
 const collator=new Intl.Collator('id',{numeric:true,sensitivity:'base'});
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
 const normJobName=value=>norm(value).replace(/[_\s]+/g,' ');
-const dashboardExcludedJobs=new Set(['non agent','cs sar']);
+const dashboardExcludedJobs=new Set(['non agent','spv non agent','tl non agent','cs sar']);
 const isDashboardEligible=row=>row.dashboardKpiOverride===true||
  (row.dashboardKpiIncluded===true||row.dashboardKpiIncluded!==false&&!dashboardExcludedJobs.has(norm(row.job)));
 const site=(channel,area,region,unit)=>{

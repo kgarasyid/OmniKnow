@@ -8,7 +8,7 @@ import { localLearningReport } from './local-learning.mjs';
 import { hardSkillReport } from './hard-skill-report.mjs';
 import { askUnitDetails, localAskDrilldown } from './local-ask-drilldown.mjs';
 import { askFourMonthRanking } from './ask-four-month-ranking.mjs';
-import { askAgentRoleAudit } from './ask-agent-role-audit.mjs';
+import { askAgentRoleAudit, markAlreadyAlignedJobEvents } from './ask-agent-role-audit.mjs';
 import { buildAskReviewCases, askReviewCases } from './ask-review-cases.mjs';
 import {locationEvents,planLocation} from './ask-location-sync.mjs';
 import {askLocationTransferAudit} from './ask-location-transfer-audit.mjs';
@@ -18,7 +18,8 @@ import {previewResult,jobPreview,locationPreview} from './ask-transfer-preview.m
 import {applyMapping,planMapping,mappingValues} from './ask-mapping-sync.mjs';
 import {mappingCases,mappingReport,mappingDecisions,saveMapping} from './ask-mapping-review.mjs';
 import {confirmedHistory} from './ask-confirmed-history.mjs';
-import { validateTransferConfirmation, readTransferConfirmations } from './ask-transfer-confirmations.mjs';
+import { validateTransferConfirmation, readTransferConfirmations, saveTransferConfirmation, deleteTransferConfirmation, finalizeTransferReview } from './ask-transfer-confirmations.mjs';
+import { fillMissingSiadStartDates } from './ask-siad-start-date.mjs';
 import { applyAskTransferKpiOverrides } from './ask-transfer-kpi-overrides.mjs';
 import { askTappingMissing } from './ask-tapping-missing.mjs';
 import { trainingResults } from '../server/training-results.mjs';
@@ -193,6 +194,7 @@ async function cancelDecision(input){
  const key=location?input.id:input.nik+'|'+input.month;
  const record=records[key];
  if(!record||record.confirmedAt!==input.confirmedAt)return {error:'Keputusan berubah. Muat ulang riwayat.'};
+ if(!location&&['keep','review'].includes(record.decision))return {removed:await deleteTransferConfirmation(record)};
  if(!location)return {removed:true,excelSync:await commitJob(record,records,true)};
  const plan=await planLocation({...record,decision:'no_move',note:record.note||'Pembatalan'},cleanAskRows,askLocationSiadData,records);
  delete plan.records[key];
@@ -406,15 +408,18 @@ const server = createServer(async (request, response) => {
         const legacy=askRoleAuditData.rows;
         const events=input.eventId?buildOtherJobTransfers(cleanAskRows,askLocationSiadData,{},legacy):legacy;
         const record=validateTransferConfirmation(input,events);
-        if(!record)return {error:'Pilih bulan dan keputusan, isi alasan minimal 3 karakter dan nama minimal 2 karakter.'};
+        if(!record)return {error:'Pilih keputusan, isi alasan minimal 3 karakter dan nama minimal 2 karakter.'};
         const event=events.find(r=>r.nik===record.nik&&r.id===record.eventId);
         if(!event||event.currentJob==='Belum terpetakan')return {error:'JOB tujuan belum terpetakan.'};
         const records=await readTransferConfirmations();
         if(records[record.nik+'|'+record.month])return {error:'Sudah ada keputusan untuk NIK dan bulan ASK ini.'};
-        const summary=jobPreview(cleanAskRows,legacy,records,record,event);
-        if(!summary.months.length)return {error:'Tidak ada baris ASK terdampak untuk bulan pilihan.'};
+        const summary=['keep','review'].includes(record.decision)
+          ? {nik:record.nik,name:event.name,source:event.month,target:event.currentJob,months:[]}
+          : jobPreview(cleanAskRows,legacy,records,record,event);
+        if(!['keep','review'].includes(record.decision)&&!summary.months.length)return {error:'Tidak ada baris ASK terdampak untuk bulan pilihan.'};
         const review=previewResult(input,summary);
         if(review)return review;
+        if(['keep','review'].includes(record.decision))return {...await saveTransferConfirmation(input,events),excelSync:{files:[]}};
         return {...record,excelSync:await commitJob(record,records)};
       });
       return jsonResponse(request,response,result.error?400:200,result);
@@ -449,6 +454,17 @@ const server = createServer(async (request, response) => {
     return response.end('Bad request');
   }
   const path = url.pathname;
+  if(path==='/api/local-ask-quadrant-review'&&request.method==='POST'){
+    const hosts=[`127.0.0.1:${port}`,`localhost:${port}`];
+    const {host,origin,'sec-fetch-site':site}=request.headers;
+    if(isPreview||!hosts.includes(host)||origin!==`http://${host}`||(site&&site!=='same-origin'))return jsonResponse(request,response,403,{error:'Local access only'});
+    try{
+      let body='';for await(const chunk of request){body+=chunk;if(body.length>1024)return jsonResponse(request,response,413,{error:'Too large'})}
+      const input=JSON.parse(body);
+      const result=await finalizeTransferReview(input);
+      return jsonResponse(request,response,result?200:400,result||{error:'Kasus review atau keputusan tidak valid'});
+    }catch{return jsonResponse(request,response,500,{error:'Could not save review'})}
+  }
   if (path === '/api/local-ask-transfer-confirmations') {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const {host, origin, 'sec-fetch-site':site} = request.headers;
@@ -626,17 +642,17 @@ const server = createServer(async (request, response) => {
     const otherRows=cleanAskRows&&askLocationSiadData
       ? buildOtherJobTransfers(cleanAskRows,askLocationSiadData,await readLocationConfirmations(otherJobConfirmationPath),askRoleAuditData.rows):[];
     for(const row of otherRows)row.confirmation=confirmations[`${row.nik}|${row.month}`]||null;
-    const combinedRows=[...askRoleAuditData.rows,...otherRows].sort((a,b)=>a.month.localeCompare(b.month)||String(a.name).localeCompare(String(b.name),'id')||String(a.nik).localeCompare(String(b.nik)));
+    const combinedRows=markAlreadyAlignedJobEvents(fillMissingSiadStartDates([...askRoleAuditData.rows,...otherRows],askLocationSiadData).sort((a,b)=>a.month.localeCompare(b.month)||String(a.name).localeCompare(String(b.name),'id')||String(a.nik).localeCompare(String(b.nik))),applyDecisions(cleanAskRows,confirmations,askRoleAuditData.rows).rows);
     const locations=await readLocationConfirmations();
     const report=url.searchParams.get('history')==='1'
-      ? confirmedHistory(combinedRows,locationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,activeMapping)
+      ? confirmedHistory(combinedRows,locationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,activeMapping,cleanAskRows)
       : askAgentRoleAudit({...askRoleAuditData,rows:combinedRows},url.searchParams,confirmations);
     if(report?.rows)for(const row of report.rows)row.employeeStatusForCase=employeeStatusForMonth(row.nik,row.month);
     if(report&&!url.searchParams.has('history')){
       const scope=new URLSearchParams(url.searchParams);
       scope.delete('transition');
       scope.delete('janMatch');
-      const all=confirmedHistory(combinedRows,Object.keys(locations).length?locationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,activeMapping);
+      const all=confirmedHistory(combinedRows,Object.keys(locations).length?locationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,activeMapping,cleanAskRows);
       report.confirmationCounts=all.confirmationCounts;
     }
     return jsonResponse(request,response,report ? 200 : 400,report ?? {error:'Invalid ASK scope'});
@@ -688,7 +704,7 @@ const server = createServer(async (request, response) => {
       for(const item of mappingCases(effective,askLocationSiadData,activeMapping))
        if(item.month>=scope.get('from')&&item.month<=scope.get('to')&&!activeMapping[item.id])add(item,'Mapping JOB');
       const other=buildOtherJobTransfers(effective,askLocationSiadData,await readLocationConfirmations(otherJobConfirmationPath),askRoleAuditData.rows);
-      const jobs=askAgentRoleAudit({...askRoleAuditData,rows:[...askRoleAuditData.rows,...other]},scope,confirmations);
+      const jobs=askAgentRoleAudit({...askRoleAuditData,rows:markAlreadyAlignedJobEvents([...askRoleAuditData.rows,...other],effective)},scope,confirmations);
       for(const item of jobs?.rows||[])add(item,'Perpindahan JOB');
       const locations=askLocationTransferAudit(locationEvents(effective,askLocationSiadData,await readLocationConfirmations()),scope);
       for(const item of locations?.rows||[])add(item,'Perpindahan CTP/Unit');

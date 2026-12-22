@@ -14,7 +14,7 @@ export function planMapping(input,event,rows,previous){
  const original=previous?.original||mappingValues(row);
  let after=mappingValues(row);
  if(input.decision==='mapping'){
-  const decision={nik:event.nik,month:event.month,eventId:'mapping',targetJob:event.expectedJob,decision:['Non Agent','CS SAR'].includes(event.expectedJob)?'exclude':'include',confirmedBy:input.confirmedBy,reason:input.note};
+  const decision={nik:event.nik,month:event.month,eventId:'mapping',targetJob:event.expectedJob,decision:['Non Agent','SPV Non Agent','TL Non Agent','CS SAR'].includes(event.expectedJob)?'exclude':'include',confirmedBy:input.confirmedBy,reason:input.note};
   after=mappingValues(applyAskTransferKpiOverrides([row],{mapping:decision},[]).rows[0]);
   after.catatan_validasi=[row.catatan_validasi,'Konfirmasi mapping '+event.month+' · '+event.job+' → '+event.expectedJob+' · '+input.confirmedBy+' · '+input.note].filter(Boolean).join(' | ');
  }

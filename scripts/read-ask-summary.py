@@ -229,7 +229,7 @@ def summarize(path, period, include_details):
         seen.add(agent)
         quadrant = field("kuadran ask")
         job_raw = field("job")
-        if job_raw.casefold() in {"non agent", "cs sar"}:
+        if job_raw.casefold() in {"non agent", "spv non agent", "tl non agent", "cs sar"}:
             excluded += 1
             if include_details:
                 ctp = field("ctp").casefold()

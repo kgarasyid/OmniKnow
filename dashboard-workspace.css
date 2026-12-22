@@ -3977,8 +3977,24 @@ button.canvas-quadrant-select::after {
 .ask-four-month-table tbody tr:nth-child(even){background:#f8fafc}
 .ask-four-month-table tbody tr:hover{background:#fff5f7}
 .ask-four-month-table.is-role-audit table{min-width:1450px}
+.ask-four-month-table.is-role-audit thead th:nth-child(5){white-space:normal;min-width:180px}
+.ask-four-month-table.is-role-audit tbody td.ask-transfer-date,.ask-four-month-table.is-history tbody td.ask-transfer-date{white-space:normal!important;text-align:left;min-width:180px;line-height:1.55}
+.ask-four-month-table.is-role-audit tbody td.ask-transfer-date small,.ask-four-month-table.is-history tbody td.ask-transfer-date small{color:#52657c}
+.ask-date-missing{color:#8b4450;font-style:italic}
 .ask-four-month-table.is-role-audit .ask-transition-note{min-width:290px;max-width:390px;white-space:normal!important;text-align:left}
 .ask-four-month-table.is-role-audit tbody td:last-child{min-width:240px;max-width:340px;white-space:normal!important;text-align:left}
+.ask-four-month-table.is-history table{width:max-content;min-width:100%}
+.ask-four-month-table.is-history thead th{white-space:normal;min-width:0}
+.ask-four-month-table.is-history th,.ask-four-month-table.is-history td{box-sizing:border-box}
+.ask-four-month-table.is-history thead th:nth-child(1),.ask-four-month-table.is-history tbody td:nth-child(1){width:44px;min-width:44px}
+.ask-four-month-table.is-history thead th:nth-child(2),.ask-four-month-table.is-history tbody td:nth-child(2){width:80px;min-width:80px}
+.ask-four-month-table.is-history thead th:nth-child(3),.ask-four-month-table.is-history tbody th{width:190px;min-width:190px;max-width:190px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.ask-four-month-table.is-history thead th:nth-child(n+8):nth-child(-n+18),.ask-four-month-table.is-history tbody td:nth-child(n+8):nth-child(-n+18){width:62px;min-width:62px;text-align:center;white-space:nowrap}
+.ask-four-month-table.is-history thead th:nth-child(5),.ask-four-month-table.is-history tbody td:nth-child(5){width:140px;min-width:140px;white-space:normal!important}
+.ask-four-month-table.is-history thead th:nth-child(6),.ask-four-month-table.is-history tbody td:nth-child(6){width:190px;min-width:190px;white-space:normal!important}
+.ask-four-month-table.is-history thead th:nth-child(20),.ask-four-month-table.is-history tbody td:nth-child(20){width:230px;min-width:230px;max-width:230px;white-space:normal!important;text-align:left;overflow-wrap:anywhere}
+.ask-four-month-table.is-history thead th:nth-child(21),.ask-four-month-table.is-history tbody td:nth-child(21){width:150px;min-width:150px;white-space:normal!important;overflow-wrap:anywhere}
+.ask-four-month-table.is-history thead th:nth-child(23),.ask-four-month-table.is-history tbody td:nth-child(23){width:150px;min-width:150px;white-space:normal!important}
 .ask-four-month-table.is-location-audit table{min-width:3600px}
 .ask-four-month-table.is-location-audit tbody td.location-mismatch{background:#fff0c9!important;color:#794400;font-weight:700}
 .ask-four-month-table.is-location-audit tbody td:nth-child(14){min-width:145px;white-space:normal!important}

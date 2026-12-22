@@ -44,7 +44,7 @@ export function applyAskTransferKpiOverrides(rows,confirmations,events){
    job:decision.targetJob,
    kpi_included:included,
    ask_transfer_kpi_override:included,
-   kuadran_ask:included&&!['Non Agent','CS SAR'].includes(decision.targetJob)?quadrantFor(row):'Non Kuadran',
+   kuadran_ask:included&&!['Non Agent','SPV Non Agent','TL Non Agent','CS SAR'].includes(decision.targetJob)?quadrantFor(row):'Non Kuadran',
    validasi_kpi:included?'Masuk KPI':'Tidak Masuk KPI',
    catatan_validasi:[String(row.catatan_validasi||'').split(/(?:^| [|] )Konfirmasi perpindahan:/)[0],note].filter(Boolean).join(' | '),
   };

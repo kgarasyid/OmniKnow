@@ -1600,11 +1600,13 @@ function localAskSlideTwo() {
  <details class="ak-panel ask-report-extra"><summary>Detail cakupan data nasional</summary><p>${num(current.excluded)} Non Kuadran · ${num(current.incomplete)} skor belum valid · ${num(current.unassigned)} belum terpetakan ke channel. Perubahan persentase ditampilkan dalam poin persentase (pp).</p></details>`}</section>`;
 }
 
-const askFourMonthState={from:'2026-01',to:'2026-11',q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:'active',reviewFilter:'',reviewCase:'job',historyType:'',mappingDirection:'',caseDetail:'',caseConfirmation:'pending',employeeStatus:'',inKpi:'',mappingMatch:'',auditTransition:'',auditDirection:'',auditJanMatch:'',page:1,limit:100};
+const askFourMonthState={from:'2026-01',to:'2026-11',q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:'active',reviewFilter:'',reviewCase:'job',historyType:'',mappingDirection:'',caseDetail:'',caseConfirmation:'pending',employeeStatus:'',inKpi:'',mappingMatch:'',auditTransition:'',auditDirection:'',auditJanMatch:'',auditSortKey:'',auditSortDir:'asc',page:1,limit:100};
+const askTransferSortDrafts=new Map();
 const ASK_ALL_MONTHS_2026=[['2026-01','Jan'],['2026-02','Feb'],['2026-03','Mar'],['2026-04','Apr'],['2026-05','Mei'],['2026-06','Jun'],['2026-07','Jul'],['2026-08','Agu'],['2026-09','Sep'],['2026-10','Okt'],['2026-11','Nov'],['2026-12','Des']];
 const ASK_FULL_MONTHS={'2026-01':'Januari','2026-02':'Februari','2026-03':'Maret','2026-04':'April','2026-05':'Mei','2026-06':'Juni','2026-07':'Juli','2026-08':'Agustus','2026-09':'September','2026-10':'Oktober','2026-11':'November','2026-12':'Desember'};
 const ASK_SHORT_MONTHS=Object.fromEntries(ASK_ALL_MONTHS_2026);
 const ASK_TRANSFER_DECISION_MONTHS=ASK_ALL_MONTHS_2026.map(([month])=>month).filter(month=>month<='2026-11');
+const ASK_HISTORY_SCORE_FORMAT=new Intl.NumberFormat('id-ID',{maximumFractionDigits:2});
 async function readAskTransferConfirmations(){
  const response=await fetch('/api/local-ask-transfer-confirmations');
  if(!response.ok)throw new Error('Konfirmasi perpindahan belum tersedia');
@@ -1622,7 +1624,7 @@ async function reviewAskTransfer(kind,input){
  const data=await send({preview:true});
  if(!data.version)throw new Error('Pratinjau belum tersedia. Muat ulang dashboard.');
  const labels=location?['CTP','Unit ID','Unit Name','Area','Regional','Model bisnis','Mitra']:['JOB','KPI','Kuadran'];
- const decision={move:'Pindah',no_move:'Tidak pindah',include:'Masuk KPI',exclude:'Tidak masuk KPI',mapping:'Mengikuti mapping',keep:'Pertahankan JOB ASK'}[input.decision];
+ const decision={move:'Pindah',no_move:'Tidak pindah',include:'Masuk KPI',exclude:'Tidak masuk KPI',mapping:'Mengikuti mapping',review:'Belum masuk KPI, masih perlu review nilai ASK',keep:kind==='job'?'Konfirmasi tanpa perubahan':'Pertahankan JOB ASK'}[input.decision];
  const dialog=document.createElement('dialog');
  dialog.className='ask-change-preview';
  dialog.setAttribute('aria-labelledby','ask-preview-title');
@@ -1632,10 +1634,10 @@ async function reviewAskTransfer(kind,input){
  }).join('');
  dialog.innerHTML=`<header><small>ASK 2026 · ${location?'CTP / UNIT':'JOB'}</small><h2 id="ask-preview-title">Pratinjau perpindahan ${location?'CTP/Unit':'JOB'}</h2>
  <b>${el(data.name)} · ${el(data.nik)}</b></header>
- <section><p><strong>${decision}</strong>${input.month?' mulai '+ASK_FULL_MONTHS[input.month]+' 2026':''} · ${data.months.length} bulan terdampak</p>
+ <section><p><strong>${decision}</strong>${input.month&&input.decision!=='keep'?' mulai '+ASK_FULL_MONTHS[input.month]+' 2026':''} · ${data.months.length} bulan terdampak</p>
  <p>SIAD ${ASK_FULL_MONTHS[data.source]} · ${el(data.target)}</p>
  <p>Pengonfirmasi <b>${el(input.confirmedBy)}</b> · ${el(input.reason||input.note)}</p>
- ${body?`<table><thead><tr><th>Bulan ASK</th><th>Kolom</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>${body}</tbody></table>`:'<p>Hanya keputusan audit yang disimpan. Lokasi ASK tetap sama.</p>'}
+ ${body?`<table><thead><tr><th>Bulan ASK</th><th>Kolom</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>${body}</tbody></table>`:'<p>Hanya keputusan audit yang disimpan. '+(location?'Lokasi ASK':'Nilai, JOB ASK, dan status KPI')+' tetap sama.</p>'}
  </section><footer><span>${body?'Perubahan berlaku di dashboard lokal dan sheet final Excel clean.':'Keputusan ini tersimpan di audit lokal.'}</span><button type="button" class="btn" autofocus>Batal</button><button type="button" class="btn primary">Konfirmasi &amp; Simpan</button></footer>`;
  document.body.append(dialog);
  const accepted=await new Promise(resolve=>{
@@ -1650,11 +1652,15 @@ async function reviewAskTransfer(kind,input){
 function historyRecord(row,no){
  const job=row.type!=='location',item=row.confirmation;
  const month=m=>m?ASK_FULL_MONTHS[m]+' 2026':'—';
- return {NO:no,NIK:row.nik,Nama:row.name,'Status Employee SIAD':row.employeeStatusForCase||'—','Jenis Kasus':row.type==='mapping'?'Mapping JOB':job?'Perpindahan JOB':'Perpindahan CTP/Unit Name',
+ return {NO:no,NIK:row.nik,Nama:row.name,'Status Employee SIAD':row.employeeStatusForCase||'—','Kategori Review':row.type==='mapping'?'Ketidaksesuaian JOB dengan Mapping':job?'Perpindahan JOB':'Perpindahan CTP/Unit Name',
   Perpindahan:row.type==='mapping'?`${row.job} → ${row.expectedJob}`:job?`${row.previousJob} → ${row.currentJob}`:`${row.previousCtp} · ${row.previousUnit} → ${row.channel} · ${row.unit}`,
-  'Bulan SIAD':month(row.month),'Mulai ASK':month(item.month),
-  Keputusan:({move:'Pindah',no_move:'Tidak pindah',include:'Masuk KPI',exclude:'Tidak masuk KPI',mapping:'Mengikuti mapping',keep:'Pertahankan JOB ASK'})[item.decision],
-  Alasan:item.reason||item.note||'—','Nama Pengonfirmasi':item.confirmedBy,
+  'Bulan SIAD':month(row.month),
+  ...Object.fromEntries(ASK_TRANSFER_DECISION_MONTHS.map(period=>{
+   const value=row.scores?.[period];
+   return [`ASK ${ASK_SHORT_MONTHS[period]}`,value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?ASK_HISTORY_SCORE_FORMAT.format(Number(value)):'—'];
+  })),
+  Review:item.decision==='review'?(item.finalDecision==='include'?'Masuk KPI (setelah review nilai ASK)':item.finalDecision==='exclude'?'Tidak masuk KPI (setelah review nilai ASK)':'Masih perlu review nilai ASK'):({move:'Pindah',no_move:'Tidak pindah',include:'Masuk KPI',exclude:'Tidak masuk KPI',mapping:'Mengikuti mapping',keep:row.type==='job'?'Konfirmasi tanpa perubahan':'Pertahankan JOB ASK'})[item.decision],
+  Keterangan:item.reason||item.note||'—','Dikonfirmasi oleh':item.confirmedBy,
   'Waktu Konfirmasi':item.confirmedAt?new Date(item.confirmedAt).toLocaleString('id-ID'):'—'};
 }
 function locationAuditRecord(row,no){
@@ -1688,7 +1694,7 @@ async function saveAskOtherJobConfirmation(id,decision,note,confirmedBy){
 }
 function askMissingKpiNote(row,months){
  const notes=[];
- if(row.kpiNote)return String(row.kpiNote);
+ if(row.kpiNote)return [...new Set(String(row.kpiNote).split(/;\s*/).map(note=>note.trim()).filter(Boolean))].join('; ');
  const lastScored=(months||[]).findLastIndex(month=>Number.isFinite(row.scores?.[month]));
  const missingMonth=(months||[]).slice(lastScored+1).find(month=>!Number.isFinite(row.scores?.[month]));
  if(row.employeeStatus==='0'){
@@ -1780,20 +1786,22 @@ function bindAskFourMonthRanking(){
   mount.innerHTML='<p class="ak-empty">Memuat ranking…</p>';
   const jobReviewMode=askFourMonthState.status==='review'&&askFourMonthState.reviewCase==='job';
   const caseMode=askFourMonthState.status==='review'&&['location','mapping'].includes(askFourMonthState.reviewCase);
-  const auditMode=jobReviewMode||askFourMonthState.status==='jobConfirmed';
+  const auditMode=jobReviewMode||askFourMonthState.status==='jobConfirmed'||askFourMonthState.status==='quadrantReview';
   const confirmedAuditMode=askFourMonthState.status==='jobConfirmed';
   const params=new URLSearchParams(Object.entries(askFourMonthState).map(([key,value])=>[key,Array.isArray(value)?value.join(','):String(value)]));
   if(auditMode)params.set('status','active');
   if(caseMode){params.delete('employeeStatus');params.delete('inKpi')}
   if(askFourMonthState.to==='2026-12')params.set('to','2026-11');
   try{
-   const auditParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,unit:askFourMonthState.unit,transition:askFourMonthState.auditTransition,janMatch:askFourMonthState.auditJanMatch,confirmation:jobReviewMode?'pending':confirmedAuditMode?'confirmed':'',page:String(askFourMonthState.page),limit:String(askFourMonthState.limit)});
+   const auditParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,unit:askFourMonthState.unit,transition:askFourMonthState.auditTransition,janMatch:askFourMonthState.auditJanMatch,confirmation:jobReviewMode?'pending':confirmedAuditMode?'confirmed':'',sortKey:jobReviewMode?askFourMonthState.auditSortKey:'',sortDir:jobReviewMode?askFourMonthState.auditSortDir:'asc',page:String(askFourMonthState.page),limit:String(askFourMonthState.limit)});
    if(confirmedAuditMode){auditParams.set('history','1');auditParams.set('historyType',askFourMonthState.historyType)}
+   if(askFourMonthState.status==='quadrantReview'){auditParams.set('export','all');auditParams.set('limit','100')}
    const caseParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,unit:askFourMonthState.unit,type:askFourMonthState.reviewCase,mappingDirection:askFourMonthState.mappingDirection||'',detail:askFourMonthState.caseDetail,confirmation:askFourMonthState.caseConfirmation,employeeStatus:askFourMonthState.employeeStatus,inKpi:askFourMonthState.inKpi,page:String(askFourMonthState.page),limit:String(askFourMonthState.limit)});
    const [response,auditResponse,caseResponse]=await Promise.all([fetch('/api/local-ask-four-month-ranking?'+params),fetch('/api/local-ask-job-audit?'+auditParams),caseMode?fetch('/api/local-ask-review-cases?'+caseParams):Promise.resolve(null)]);
    if(!response.ok)throw new Error('Ranking tidak tersedia');
    const data=await response.json();
    const auditData=auditResponse.ok?await auditResponse.json():null;
+   const reviewRecords=await readAskTransferConfirmations();
    const caseData=caseResponse?.ok?await caseResponse.json():null;
    if(ticket!==request||!mount.isConnected)return;
    if(!data.available){mount.innerHTML=`<p class="ak-empty">Ranking ASK belum tersedia. Bulan yang ada: ${el((data.availableMonths||[]).join(', ')||'belum ada')}.</p>`;return}
@@ -1813,9 +1821,9 @@ function bindAskFourMonthRanking(){
    const lastShort=ASK_SHORT_MONTHS[lastM]||lastM;
    if(titleEl)titleEl.textContent=confirmedAuditMode?'Sudah Terkonfirmasi':askFourMonthState.status==='review'?'Perlu Konfirmasi':formatAskRangeTitle(data.months);
    if(descEl)descEl.textContent=confirmedAuditMode?'Riwayat JOB dan CTP/Unit berdasarkan bulan SIAD, diurutkan dari konfirmasi terbaru.':caseMode
-    ? askFourMonthState.reviewCase==='mapping'?'Ketidaksesuaian JOB ASK dengan mapping berdasarkan Job Name ASK dan unit type SIAD per bulan.':askFourMonthState.reviewCase==='location'?'Perpindahan CTP atau unit pertama terlihat pada snapshot SIAD setelah Januari, dibandingkan dengan riwayat ASK. Tanggal snapshot bukan tanggal efektif perpindahan.':'JOB atau Job Name ASK clean berbeda dari SIAD bulan yang sama. Periksa sumber sebelum memutuskan KPI.'
+    ? askFourMonthState.reviewCase==='mapping'?'JOB ASK berbeda dari mapping berdasarkan Job Name ASK dan Unit Type SIAD pada bulan yang sama. Tinjau data sebelum memilih Review.':askFourMonthState.reviewCase==='location'?'Perpindahan CTP atau unit pertama terlihat pada snapshot SIAD setelah Januari, dibandingkan dengan riwayat ASK. Tanggal snapshot bukan tanggal efektif perpindahan.':'JOB atau Job Name ASK clean berbeda dari SIAD bulan yang sama. Periksa sumber sebelum memutuskan KPI.'
     : auditMode
-    ? 'Perubahan kategori JOB menurut snapshot SIAD. Bandingkan nilai ASK sebelum dan sesudah perubahan. Tanggal efektif perpindahan belum dapat dipastikan dari snapshot yang tersedia.'
+    ? 'Perubahan JOB yang belum sesuai dengan JOB atau Job Name pada ASK. Bulan SIAD menunjukkan kapan JOB baru pertama terlihat; tanggal efektif perpindahan belum dapat dipastikan dari snapshot yang tersedia.'
     : askFourMonthState.status==='review'
     ? 'Skor ASK 0 pada bulan terakhir dan skor bulan sebelumnya tersedia. Status, JOB, dan Job Name dibandingkan dengan SIAD 30 November untuk pemeriksaan.'
     : data.singleMonth
@@ -1824,14 +1832,16 @@ function bindAskFourMonthRanking(){
    if(Array.isArray(data.availableMonths))availableAskMonths=(['job','location'].includes(askFourMonthState.reviewCase)&&askFourMonthState.status==='review'||confirmedAuditMode)?[...data.availableMonths,'2026-12']:data.availableMonths;
    const periodLbl=document.getElementById('askPeriodLabel');
    if(periodLbl)periodLbl.textContent=formatAskTriggerLabel(askFourMonthState.from,askFourMonthState.to);
-   const activeFilters=[askFourMonthState.q,askFourMonthState.job,askFourMonthState.areaSite,askFourMonthState.unit,askFourMonthState.auditTransition,askFourMonthState.auditJanMatch,askFourMonthState.reviewFilter].filter(Boolean).length+(askFourMonthState.sort!=='desc'?1:0)+(askFourMonthState.status!=='active'?1:0)+(askFourMonthState.reviewCase!=='job'?1:0)+(askFourMonthState.caseDetail?1:0)+(askFourMonthState.caseConfirmation!=='pending'?1:0)+(askFourMonthState.employeeStatus?1:0)+(askFourMonthState.inKpi?1:0)+(askFourMonthState.mappingMatch?1:0);
+   const activeFilters=[askFourMonthState.q,askFourMonthState.job,askFourMonthState.areaSite,askFourMonthState.unit,askFourMonthState.auditTransition,askFourMonthState.auditJanMatch,askFourMonthState.auditSortKey,askFourMonthState.reviewFilter].filter(Boolean).length+(askFourMonthState.sort!=='desc'?1:0)+(askFourMonthState.status!=='active'?1:0)+(askFourMonthState.reviewCase!=='job'?1:0)+(askFourMonthState.caseDetail?1:0)+(askFourMonthState.caseConfirmation!=='pending'?1:0)+(askFourMonthState.employeeStatus?1:0)+(askFourMonthState.inKpi?1:0)+(askFourMonthState.mappingMatch?1:0);
    if(clearButton){clearButton.textContent=activeFilters?`Clear (${activeFilters})`:'Clear';clearButton.disabled=activeFilters===0}
    const pageSize=askFourMonthState.limit||100,start=(askFourMonthState.page-1)*pageSize+1,end=start+data.rows.length-1;
    const noKpiStatus=askFourMonthState.status==='inactive'||askFourMonthState.status==='excluded';
    const siadReviewStatus=askFourMonthState.status==='excluded';
    const confirmationStatus=askFourMonthState.status==='review'&&askFourMonthState.reviewCase==='scoreZero';
-   const statusPills=`<div class="ask-status-pills" role="tablist" aria-label="Status ASK"><button type="button" role="tab" aria-selected="${askFourMonthState.status==='active'}" class="ask-status-pill${askFourMonthState.status==='active'?' is-active':''}" data-ask-four-status="active">Masuk KPI (${fmt.format(data.complete)})</button><button type="button" role="tab" aria-selected="${askFourMonthState.status==='inactive'}" class="ask-status-pill${askFourMonthState.status==='inactive'?' is-active':''}" data-ask-four-status="inactive">Tidak Aktif / Resign (${fmt.format(data.inactiveTotal??data.incomplete)})</button><button type="button" role="tab" aria-selected="${askFourMonthState.status==='review'}" class="ask-status-pill${askFourMonthState.status==='review'?' is-active':''}" data-ask-four-status="review">Perlu Konfirmasi</button><button type="button" role="tab" aria-selected="${confirmedAuditMode}" class="ask-status-pill${confirmedAuditMode?' is-active':''}" data-ask-four-status="jobConfirmed">Sudah Terkonfirmasi (${fmt.format(auditData?.confirmationCounts?.confirmed??0)})</button></div>`;
-   const caseSelect=askFourMonthState.status==='review'?`<label class="ask-limit-select">Jenis Kasus <select id="askReviewCase" aria-label="Jenis kasus perlu konfirmasi"><option value="job"${askFourMonthState.reviewCase==='job'?' selected':''}>Perpindahan JOB</option><option value="location"${askFourMonthState.reviewCase==='location'?' selected':''}>Perpindahan CTP/Unit Name</option><option value="mapping"${askFourMonthState.reviewCase==='mapping'?' selected':''}>JOB Tidak Sesuai Job Name</option></select></label>`:'';
+   const reviewByEvent=new Map(Object.values(reviewRecords||{}).filter(item=>item.decision==='review'&&!item.finalDecision).map(item=>[`${item.nik}|${item.eventId||''}`,item]));
+   const quadrantReviewRows=askFourMonthState.status==='quadrantReview'?(auditData?.rows||[]).filter(row=>reviewByEvent.has(`${row.nik}|${row.id||''}`)):[];
+   const statusPills=`<div class="ask-status-pills" role="tablist" aria-label="Status ASK"><button type="button" role="tab" aria-selected="${askFourMonthState.status==='active'}" class="ask-status-pill${askFourMonthState.status==='active'?' is-active':''}" data-ask-four-status="active">Masuk KPI (${fmt.format(data.complete)})</button><button type="button" role="tab" aria-selected="${askFourMonthState.status==='inactive'}" class="ask-status-pill${askFourMonthState.status==='inactive'?' is-active':''}" data-ask-four-status="inactive">Tidak Aktif / Resign (${fmt.format(data.inactiveTotal??data.incomplete)})</button><button type="button" role="tab" aria-selected="${askFourMonthState.status==='review'}" class="ask-status-pill${askFourMonthState.status==='review'?' is-active':''}" data-ask-four-status="review">Perlu Konfirmasi</button><button type="button" role="tab" aria-selected="${confirmedAuditMode}" class="ask-status-pill${confirmedAuditMode?' is-active':''}" data-ask-four-status="jobConfirmed">Sudah Terkonfirmasi (${fmt.format(auditData?.confirmationCounts?.confirmed??0)})</button><button type="button" role="tab" aria-selected="${askFourMonthState.status==='quadrantReview'}" class="ask-status-pill${askFourMonthState.status==='quadrantReview'?' is-active':''}" data-ask-four-status="quadrantReview">Review Kuadran & Nilai ASK (${reviewByEvent.size})</button></div>`;
+   const caseSelect=askFourMonthState.status==='review'?`<label class="ask-limit-select">Kategori Review <select id="askReviewCase" aria-label="Kategori review perlu konfirmasi"><option value="job"${askFourMonthState.reviewCase==='job'?' selected':''}>Perpindahan JOB</option><option value="location"${askFourMonthState.reviewCase==='location'?' selected':''}>Perpindahan CTP/Unit Name</option><option value="mapping"${askFourMonthState.reviewCase==='mapping'?' selected':''}>Ketidaksesuaian JOB dengan Mapping</option></select></label>`:'';
    const siadStatusSelect=noKpiStatus||confirmationStatus?`<label class="ask-limit-select">Status SIAD 30 Nov <select id="askFourEmployeeStatus" aria-label="Filter status SIAD 30 November"><option value=""${!askFourMonthState.employeeStatus?' selected':''}>Semua</option><option value="0"${askFourMonthState.employeeStatus==='0'?' selected':''}>0 · Tidak aktif</option><option value="1"${askFourMonthState.employeeStatus==='1'?' selected':''}>1 · Aktif</option></select></label>`:'';
    const kpiSelect=askFourMonthState.status==='inactive'?`<label class="ask-limit-select">Masuk KPI <select id="askFourInKpi" aria-label="Filter Masuk KPI"><option value=""${!askFourMonthState.inKpi?' selected':''}>Semua</option><option value="1"${askFourMonthState.inKpi==='1'?' selected':''}>1 · Masuk KPI</option><option value="0"${askFourMonthState.inKpi==='0'?' selected':''}>0 · Di luar KPI</option></select></label>`:'';
    const mappingSelect=siadReviewStatus||confirmationStatus?`<label class="ask-limit-select">${confirmationStatus?'Hasil cek':'Mapping JOB'} <select id="askFourMappingMatch" aria-label="Filter kecocokan JOB dan Job Name"><option value=""${!askFourMonthState.mappingMatch?' selected':''}>Semua</option><option value="match"${askFourMonthState.mappingMatch==='match'?' selected':''}>Cocok</option><option value="mismatch"${askFourMonthState.mappingMatch==='mismatch'?' selected':''}>Tidak cocok</option><option value="unmapped"${askFourMonthState.mappingMatch==='unmapped'?' selected':''}>${confirmationStatus?'Data belum lengkap':'Belum ada mapping'}</option></select></label>`:'';
@@ -1842,17 +1852,17 @@ function bindAskFourMonthRanking(){
     const locationCase=askFourMonthState.reviewCase==='location';
     if(askFourMonthState.reviewCase==='mapping'){
      const options=[['pending','Belum dikonfirmasi'],['confirmed','Sudah dikonfirmasi'],['','Semua']];
-     const headers=['NO','NIK','Nama','JOB Seharusnya (ASK → Mapping)','Status Employee SIAD','Bulan Kasus','CTP','Unit Name','Unit Type SIAD','JOB ASK','Job Name ASK','JOB Seharusnya','Referensi SIAD',...(caseData.months||[]).map(m=>'ASK '+ASK_FULL_MONTHS[m].slice(0,3).toUpperCase()),'Masuk KPI','Keputusan','Alasan','Mulai ASK','Sampai ASK','Nama Pengonfirmasi','Waktu Konfirmasi'];
-     const body=caseData.rows.map((r,i)=>`<tr data-mapping-id="${el(r.id)}">${[caseData.start+i,r.nik,r.name,`${r.job} → ${r.expectedJob}`,r.employeeStatusForCase||'—',ASK_FULL_MONTHS[r.month],r.channel,r.unit,r.unitType,r.job,r.jobName,r.expectedJob,r.siadFile+(r.month==='2026-02'?' (pengganti Februari)':''),...(caseData.months||[]).map(m=>r.scores?.[m]?.join(' / ')??'—'),r.kpi?1:0].map(v=>`<td>${el(v)}</td>`).join('')}
-     <td><select class="mapping-decision"><option value="">Pilih keputusan</option><option value="mapping" ${r.confirmation?.decision==='mapping'?'selected':''}>Mengikuti mapping</option><option value="keep" ${r.confirmation?.decision==='keep'?'selected':''}>Pertahankan JOB ASK</option></select></td>
-     <td><input class="mapping-note" aria-label="Alasan ${el(r.name)}" maxlength="500" value="${el(r.confirmation?.note||'')}" placeholder="Alasan keputusan"></td>
-     <td>${r.job==='CS SAR'&&r.expectedJob==='CS'?'<select class="mapping-from" aria-label="Mulai ASK"><option value="'+r.month+'">'+ASK_FULL_MONTHS[r.month]+'</option>'+((caseData.months||[]).filter(m=>m>r.month).map(m=>'<option value="'+m+'">'+ASK_FULL_MONTHS[m]+'</option>').join(''))+'</select>':'—'}</td>
-     <td>${r.job==='CS SAR'&&r.expectedJob==='CS'?'<select class="mapping-to" aria-label="Sampai ASK">'+((caseData.months||[]).filter(m=>m>=r.month).map(m=>'<option value="'+m+'" '+(m==='2026-11'?'selected':'')+'>'+ASK_FULL_MONTHS[m]+'</option>').join(''))+'</select>':'—'}</td>
-     <td><input class="mapping-confirmer" aria-label="Pengonfirmasi ${el(r.name)}" maxlength="100" value="${el(r.confirmation?.confirmedBy||'')}" placeholder="Nama pengonfirmasi"><button class="btn mapping-save">Pratinjau</button></td>
+     const headers=['NO','NIK','Nama','Ketidaksesuaian JOB','Bulan ASK','File SIAD','JOB ASK','Job Name ASK','JOB Menurut Mapping','Status Employee SIAD','CTP ASK','Unit Name ASK','Unit Type SIAD',...(caseData.months||[]).map(m=>'ASK '+ASK_FULL_MONTHS[m].slice(0,3).toUpperCase()),'Masuk KPI','Review','Keterangan','Mulai Koreksi JOB di ASK','Sampai Koreksi JOB di ASK','Dikonfirmasi oleh','Waktu Konfirmasi'];
+     const body=caseData.rows.map((r,i)=>`<tr data-mapping-id="${el(r.id)}">${[caseData.start+i,r.nik,r.name,`${r.job} → ${r.expectedJob}`,ASK_FULL_MONTHS[r.month],r.siadFile+(r.month==='2026-02'?' (pengganti Februari)':''),r.job,r.jobName,r.expectedJob,r.employeeStatusForCase||'—',r.channel,r.unit,r.unitType,...(caseData.months||[]).map(m=>r.scores?.[m]?.join(' / ')??'—'),r.kpi?1:0].map(v=>`<td>${el(v)}</td>`).join('')}
+     <td><select class="mapping-decision" aria-label="Review ${el(r.name)}"><option value="">Pilih hasil review</option><option value="mapping" ${r.confirmation?.decision==='mapping'?'selected':''}>Mengikuti mapping</option><option value="keep" ${r.confirmation?.decision==='keep'?'selected':''}>Pertahankan JOB ASK</option></select></td>
+     <td><input class="mapping-note" aria-label="Keterangan ${el(r.name)}" maxlength="500" value="${el(r.confirmation?.note||'')}" placeholder="Keterangan"></td>
+     <td>${r.job==='CS SAR'&&r.expectedJob==='CS'?'<select class="mapping-from" aria-label="Mulai koreksi JOB di ASK"><option value="'+r.month+'">'+ASK_FULL_MONTHS[r.month]+'</option>'+((caseData.months||[]).filter(m=>m>r.month).map(m=>'<option value="'+m+'">'+ASK_FULL_MONTHS[m]+'</option>').join(''))+'</select>':'—'}</td>
+     <td>${r.job==='CS SAR'&&r.expectedJob==='CS'?'<select class="mapping-to" aria-label="Sampai koreksi JOB di ASK">'+((caseData.months||[]).filter(m=>m>=r.month).map(m=>'<option value="'+m+'" '+(m==='2026-11'?'selected':'')+'>'+ASK_FULL_MONTHS[m]+'</option>').join(''))+'</select>':'—'}</td>
+     <td><input class="mapping-confirmer" aria-label="Dikonfirmasi oleh ${el(r.name)}" maxlength="100" value="${el(r.confirmation?.confirmedBy||'')}" placeholder="Nama"><button class="btn mapping-save">Pratinjau</button></td>
      <td>${el(r.confirmation?.confirmedAt?new Date(r.confirmation.confirmedAt).toLocaleString('id-ID'):'—')}</td></tr>`).join('');
      mount.innerHTML=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${caseSelect}<label>Arah JOB <select id="mappingDirection"><option value="">Semua (${fmt.format(caseData.allDirectionsTotal)})</option>${[...new Set([...(caseData.transitions||[]),askFourMonthState.mappingDirection].filter(Boolean))].map(v=>`<option value="${el(v)}" ${askFourMonthState.mappingDirection===v?"selected":""}>${el(v)} (${fmt.format(caseData.directionCounts[v]||0)})</option>`).join("")}</select></label><label>Konfirmasi <select id="mappingStatus">${options.map(([v,label])=>`<option value="${v}" ${askFourMonthState.caseConfirmation===v?'selected':''}>${label}</option>`).join('')}</select></label><span>${caseData.start}–${caseData.end} dari ${fmt.format(caseData.total)} kasus · ${fmt.format(caseData.uniquePeople)} orang unik</span>${limitSelect}</div></div>
-     <p class="ask-table-hint">JOB ASK dibandingkan dengan mapping Job Name ASK dan unit type SIAD pada bulan yang sama. Februari menggunakan SIAD Maret. Untuk CS SAR → CS, pilih bulan Mulai ASK dan Sampai ASK. Pratinjau menunjukkan bulan yang benar-benar terdampak sebelum disimpan ke dashboard serta Excel clean.</p>
-     <div class="tablewrap ask-four-month-table is-many-months is-mapping-audit" tabindex="0" aria-label="Kasus JOB tidak sesuai Job Name"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${headers.length}">Tidak ada ketidaksesuaian pada filter ini.</td></tr>`}</tbody></table></div>
+     <p class="ask-table-hint">JOB ASK dibandingkan dengan mapping berdasarkan Job Name ASK dan Unit Type SIAD pada bulan yang sama. Februari menggunakan SIAD Maret. Untuk CS SAR → CS, pilih bulan Mulai Koreksi JOB di ASK dan Sampai Koreksi JOB di ASK. Pratinjau menunjukkan bulan yang terdampak sebelum disimpan ke dashboard serta Excel clean.</p>
+     <div class="tablewrap ask-four-month-table is-many-months is-mapping-audit" tabindex="0" aria-label="Ketidaksesuaian JOB dengan Mapping"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${headers.length}">Tidak ada ketidaksesuaian pada filter ini.</td></tr>`}</tbody></table></div>
      <div class="ak-pagination"><button class="btn" data-mapping-page="-1" ${caseData.page===1?'disabled':''}>← Sebelumnya</button><span>${caseData.page} / ${caseData.pages}</span><button class="btn" data-mapping-page="1" ${caseData.page>=caseData.pages?'disabled':''}>Berikutnya →</button></div>`;
      bindCaseSelect();
      mount.querySelector('#mappingDirection').onchange=e=>{askFourMonthState.mappingDirection=e.target.value;askFourMonthState.page=1;load()};
@@ -1863,7 +1873,7 @@ function bindAskFourMonthRanking(){
      mount.querySelectorAll('.mapping-save').forEach(b=>b.onclick=async()=>{
       const tr=b.closest('tr'),get=cls=>tr.querySelector('.mapping-'+cls).value.trim();
       const decision=get('decision'),note=get('note'),confirmedBy=get('confirmer');
-      if(!decision||note.length<3||confirmedBy.length<2){notify('Pilih keputusan, isi alasan dan nama pengonfirmasi.');return}
+      if(!decision||note.length<3||confirmedBy.length<2){notify('Pilih Review, isi Keterangan dan nama pengonfirmasi.');return}
       b.disabled=true;
       try{
        const result=await reviewAskTransfer('mapping',{id:tr.dataset.mappingId,decision,note,confirmedBy,fromMonth:tr.querySelector('.mapping-from')?.value||tr.dataset.mappingId.slice(-7),toMonth:tr.querySelector('.mapping-to')?.value||tr.dataset.mappingId.slice(-7)});
@@ -1952,12 +1962,12 @@ function bindAskFourMonthRanking(){
     if(!auditData?.available)throw new Error('Audit JOB belum tersedia');
     if(confirmedAuditMode){
      const {counts,rows,total,start,end,page,pages}=auditData;
-     const filters=[['','Semua',counts.job+counts.location+(counts.mapping||0)],['job','Perpindahan JOB',counts.job],['location','Perpindahan CTP/Unit Name',counts.location],['mapping','Mapping JOB',counts.mapping||0]];
-     const selectType=`<label class="ask-limit-select">Jenis Kasus <select id="askHistoryType">${filters.map(([v,label,n])=>`<option value="${v}" ${askFourMonthState.historyType===v?'selected':''}>${label} (${n})</option>`).join('')}</select></label>`;
+     const filters=[['','Semua',counts.job+counts.location+(counts.mapping||0)],['job','Perpindahan JOB',counts.job],['location','Perpindahan CTP/Unit Name',counts.location],['mapping','Ketidaksesuaian JOB dengan Mapping',counts.mapping||0]];
+     const selectType=`<label class="ask-limit-select">Kategori Review <select id="askHistoryType">${filters.map(([v,label,n])=>`<option value="${v}" ${askFourMonthState.historyType===v?'selected':''}>${label} (${n})</option>`).join('')}</select></label>`;
      const columns=Object.keys(historyRecord({confirmation:{}},0));
      const body=rows.map((row,i)=>{
       const record=historyRecord(row,start+i);
-      return `<tr>${Object.values(record).map((v,k)=>k===2?`<th scope="row">${el(v)}</th>`:`<td>${el(v||'—')}</td>`).join('')}<td><button type="button" class="btn" data-undo="${i}">Batalkan Konfirmasi</button></td></tr>`;
+      return `<tr>${Object.entries(record).map(([key,v],k)=>k===2?`<th scope="row">${el(v)}</th>`:key==='Bulan SIAD'?`<td class="ask-transfer-date"><strong>${el(v||'—')}</strong><br><small>Start Date: ${row.siadStartDate?el(askSiadStartDate(row.siadStartDate)):'<span class="ask-date-missing">tidak tersedia</span>'}</small></td>`:`<td>${el(v||'—')}</td>`).join('')}<td><button type="button" class="btn" data-undo="${i}">Batalkan Konfirmasi</button></td></tr>`;
      }).join('');
      mount.innerHTML=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${selectType}<span>${start}–${end} dari ${total} keputusan · ${fmt.format(auditData.uniquePeople)} orang unik</span>${limitSelect}</div></div>
       <div class="tablewrap ask-four-month-table is-many-months is-history"><table><thead><tr>${[...columns,'Aksi'].map(k=>`<th scope="col">${el(k)}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${columns.length+1}">Belum ada konfirmasi pada filter ini.</td></tr>`}</tbody></table></div>
@@ -1972,7 +1982,7 @@ function bindAskFourMonthRanking(){
      });
      mount.querySelectorAll('[data-undo]').forEach(b=>b.onclick=async()=>{
       const row=rows[Number(b.dataset.undo)],item=row.confirmation,info=historyRecord(row,0);
-      if(!window.confirm(`Batalkan konfirmasi ${info['Jenis Kasus']} untuk ${row.name} (${row.nik})?\n${info.Perpindahan}\n${info.Keputusan} · ${info['Mulai ASK']}\n\nDashboard dan Excel clean akan mengikuti keputusan yang tersisa. Kasus ini kembali ke Perlu Konfirmasi.`))return;
+      if(!window.confirm(`Batalkan konfirmasi ${info['Kategori Review']} untuk ${row.name} (${row.nik})?\n${info.Perpindahan}\n${info.Review}\n\nDashboard dan Excel clean akan mengikuti keputusan yang tersisa. Kasus ini kembali ke Perlu Konfirmasi.`))return;
       b.disabled=true;
       try{
        const response=await fetch('/api/local-ask-transfer-confirmations',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:row.type,nik:row.nik,id:row.id,month:item.month,confirmedAt:item.confirmedAt})});
@@ -1983,33 +1993,89 @@ function bindAskFourMonthRanking(){
      });
      return;
     }
-    const directionSelect=`<label class="ask-limit-select">Pindah Jabatan <select id="askAuditTransition" aria-label="Filter pindah jabatan"><option value=""${!askFourMonthState.auditTransition?' selected':''}>Semua perpindahan</option>${(auditData.options?.transitions||[]).map(item=>`<option value="${el(item.key)}"${askFourMonthState.auditTransition===item.key?' selected':''}>${el(item.label)} (${fmt.format(item.count)})</option>`).join('')}</select></label>`;
+    const directionSelect=`<label class="ask-limit-select">Perpindahan JOB <select id="askAuditTransition" aria-label="Filter perpindahan JOB"><option value=""${!askFourMonthState.auditTransition?' selected':''}>Semua perpindahan</option>${(auditData.options?.transitions||[]).map(item=>`<option value="${el(item.key)}"${askFourMonthState.auditTransition===item.key?' selected':''}>${el(item.label)} (${fmt.format(item.count)})</option>`).join('')}</select></label>`;
     const auditScoreMonths=auditData.months||[];
     const confirmations=await readAskTransferConfirmations();
-    const auditHeaders=['NO','NIK','Nama','Pindah Jabatan','Bulan SIAD','File SIAD Saat Ini','Start Date Perpindahan Jabatan','JOB Sebelumnya','Job Name Sebelumnya','JOB Seharusnya (SIAD)','Job Name Seharusnya (SIAD)','Status Employee SIAD',...auditScoreMonths.map(month=>`ASK ${ASK_SHORT_MONTHS[month]||month}`),'Mulai JOB Baru di ASK Bulan','Keputusan','Alasan','Nama Pengonfirmasi',confirmedAuditMode?'Waktu Konfirmasi':'Konfirmasi Tersimpan'];
-    const auditToolbar=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${caseSelect}${directionSelect}<span>${fmt.format(auditData.start)}–${fmt.format(auditData.end)} dari ${fmt.format(auditData.total)} kasus · ${fmt.format(auditData.uniquePeople)} orang unik</span>${limitSelect}</div></div>`;
+    const auditHeaders=['NO','NIK','Nama','Perpindahan JOB','Bulan SIAD / Start Date Kontrak','File SIAD','JOB Sebelumnya','Job Name Sebelumnya','JOB Baru (SIAD)','Job Name Baru (SIAD)','Status Employee SIAD',...auditScoreMonths.map(month=>`ASK ${ASK_SHORT_MONTHS[month]||month}`),'AVG','Mulai JOB Baru di ASK Bulan','Review','Keterangan','Dikonfirmasi oleh',confirmedAuditMode?'Waktu Konfirmasi':'Status Konfirmasi'];
+    const auditSortFilter=askFourMonthState.status==='review'?`<label class="ask-limit-select">Urutkan AVG <select id="askAuditSortAvg" aria-label="Urutkan AVG kasus perpindahan JOB"><option value=""${askFourMonthState.auditSortKey!=='avg'?' selected':''}>Urutan awal</option><option value="desc"${askFourMonthState.auditSortKey==='avg'&&askFourMonthState.auditSortDir==='desc'?' selected':''}>Terbesar ke terkecil</option><option value="asc"${askFourMonthState.auditSortKey==='avg'&&askFourMonthState.auditSortDir==='asc'?' selected':''}>Terkecil ke terbesar</option></select></label>`:'';
+    const auditToolbar=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${caseSelect}${directionSelect}${auditSortFilter}<span>${fmt.format(auditData.start)}–${fmt.format(auditData.end)} dari ${fmt.format(auditData.total)} kasus · ${fmt.format(auditData.uniquePeople)} orang unik</span>${limitSelect}</div></div>`;
+    if(askFourMonthState.status==='quadrantReview'){
+     const scoreMonths=auditData.months||[];
+     const headers=['NO','NIK','Nama','Bulan mulai review ASK','Perpindahan JOB',...scoreMonths.map(m=>`ASK ${ASK_SHORT_MONTHS[m]||m}`),'Keterangan','Dikonfirmasi oleh (awal)','Review KPI','Mulai KPI','Dikonfirmasi oleh (akhir)','Aksi'];
+     const reviewBody=quadrantReviewRows.map((row,i)=>{
+      const item=reviewByEvent.get(`${row.nik}|${row.id||''}`);
+      return `<tr><td>${i+1}</td><td>${el(row.nik)}</td><th scope="row">${el(row.name)}</th><td>${el(ASK_FULL_MONTHS[item.month]||item.month)} 2026</td><td><strong>${el(row.previousJob)} → ${el(row.currentJob)}</strong><br><small>${el(row.previousSiadJobName||'—')} → ${el(row.siadJobName||'—')}</small></td>${scoreMonths.map(m=>`<td class="is-num">${Number.isFinite(row.scores?.[m])?fmt.format(row.scores[m]):'—'}</td>`).join('')}<td>${el(item.reason)}</td><td>${el(item.confirmedBy)}</td><td>${item.finalDecision?`<strong>${item.finalDecision==='include'?'Masuk KPI':'Tidak masuk KPI'}</strong>`:`<select class="quadrant-final-decision" data-nik="${el(row.nik)}" data-month="${el(item.month)}" aria-label="Review KPI ${el(row.name)}"><option value="">Pilih hasil review</option><option value="include">Masuk KPI</option><option value="exclude">Tidak masuk KPI</option></select>`}</td><td>${item.finalDecision?`${el(ASK_FULL_MONTHS[item.finalMonth]||item.finalMonth)} 2026`:`<select class="quadrant-final-month" aria-label="Mulai KPI ${el(row.name)}"><option value="">Pilih bulan</option>${ASK_TRANSFER_DECISION_MONTHS.map(m=>`<option value="${m}"${m===item.month?' selected':''}>${ASK_FULL_MONTHS[m]} 2026</option>`).join('')}</select>`}</td><td>${item.finalDecision?el(item.finalConfirmedBy||'—'):`<input class="quadrant-final-confirmer" maxlength="100" placeholder="Nama" aria-label="Dikonfirmasi oleh (akhir) ${el(row.name)}"><button type="button" class="btn quadrant-final-save">Konfirmasi</button>`}</td><td><button type="button" class="btn quadrant-review-cancel" data-nik="${el(row.nik)}" data-month="${el(item.month)}" data-confirmed-at="${el(item.confirmedAt)}">Batalkan konfirmasi</button></td></tr>`;
+     }).join('');
+     mount.innerHTML=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta"><span>${quadrantReviewRows.length} kasus · review nilai ASK dan dampak kuadran</span></div></div><p class="ask-table-hint">Keputusan akhir dicatat untuk review. Nilai ASK tidak berubah.</p><div class="tablewrap ask-four-month-table is-many-months is-role-audit"><table><thead><tr>${headers.map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${reviewBody||`<tr><td colspan="${headers.length}">Belum ada kasus untuk review kuadran dan nilai ASK.</td></tr>`}</tbody></table></div>`;
+     mount.querySelectorAll('.quadrant-review-cancel').forEach(button=>button.addEventListener('click',async()=>{
+      if(!window.confirm('Batalkan konfirmasi review dan kembalikan kasus ke Perlu Konfirmasi?'))return;
+      button.disabled=true;
+      try{
+       const response=await fetch('/api/local-ask-transfer-confirmations',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'job',nik:button.dataset.nik,month:button.dataset.month,confirmedAt:button.dataset.confirmedAt})});
+       if(!response.ok)throw new Error();askFourMonthState.status='review';askFourMonthState.reviewCase='job';notify('Konfirmasi review dibatalkan.');load();
+      }catch{button.disabled=false;notify('Pembatalan gagal. Coba lagi.')}
+     }));
+     mount.querySelectorAll('.quadrant-final-save').forEach(button=>button.addEventListener('click',async()=>{
+      const cell=button.closest('td'),select=cell?.previousElementSibling?.previousElementSibling?.querySelector('select'),monthSelect=cell?.previousElementSibling?.querySelector('select'),confirmer=cell?.querySelector('input');
+      if(!select?.value||!monthSelect?.value||!confirmer?.value.trim()){notify('Pilih hasil review dan bulan, lalu isi nama pengonfirmasi');return}
+      button.disabled=true;
+      try{
+       const response=await fetch('/api/local-ask-quadrant-review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nik:select.dataset.nik,month:select.dataset.month,finalDecision:select.value,finalMonth:monthSelect.value,finalConfirmedBy:confirmer.value.trim()})});
+       if(!response.ok)throw new Error();
+       notify('Keputusan KPI tersimpan dalam review.');load();
+      }catch{button.disabled=false;notify('Keputusan gagal disimpan. Coba lagi.')}
+     }));
+     mount.querySelectorAll('[data-ask-four-status]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.status=button.dataset.askFourStatus;askFourMonthState.page=1;load()}));
+     return;
+    }
     const transferRow=(row,index)=>{
      const months=ASK_TRANSFER_DECISION_MONTHS;
-     const saved=months.map(month=>confirmations[`${row.nik}|${month}`]).filter(item=>item&&(item.eventId||'')===(row.id||''));
-     const savedText=saved.length?saved.map(item=>`${ASK_SHORT_MONTHS[item.month]||item.month}: ${item.decision==='include'?'Masuk KPI':'Tidak masuk KPI'} · ${item.confirmedBy} · ${item.reason} · ${new Date(item.confirmedAt).toLocaleString('id-ID')}`).join(' | '):'Belum dikonfirmasi';
-     const decisionCells=`<td><select class="transfer-month" aria-label="Mulai JOB baru di ASK bulan ${el(row.name)}"><option value="">Pilih bulan</option>${months.map(month=>`<option value="${month}">${ASK_FULL_MONTHS[month]||month} 2026</option>`).join('')}</select></td><td><select class="transfer-decision" aria-label="Keputusan KPI ${el(row.name)}"><option value="">Pilih keputusan</option><option value="include">Masuk KPI</option><option value="exclude">Tidak masuk KPI</option></select></td><td><input class="transfer-reason" type="text" maxlength="500" placeholder="Alasan keputusan" aria-label="Alasan keputusan ${el(row.name)}"></td><td><input class="transfer-confirmer" type="text" maxlength="100" placeholder="Nama pengonfirmasi" aria-label="Nama pengonfirmasi ${el(row.name)}"><button type="button" class="btn transfer-save">Pratinjau</button></td><td class="ask-transition-note">${el(savedText)}</td>`;
+     const saved=ASK_ALL_MONTHS_2026.map(([month])=>confirmations[`${row.nik}|${month}`]).filter(item=>item&&(item.eventId||'')===(row.id||''));
+     const savedText=saved.length?saved.map(item=>`${item.decision==='keep'?'Konfirmasi tanpa perubahan':`${ASK_SHORT_MONTHS[item.month]||item.month}: ${item.decision==='include'?'Masuk KPI':'Tidak masuk KPI'}`} · ${item.confirmedBy} · ${item.reason} · ${new Date(item.confirmedAt).toLocaleString('id-ID')}`).join(' | '):'Belum dikonfirmasi';
+     const decisionCells=`<td><select class="transfer-month" aria-label="Mulai JOB baru di ASK bulan ${el(row.name)}" ${row.month>'2026-11'?'disabled':''}><option value="">${row.month>'2026-11'?'Tidak berlaku':'Pilih bulan'}</option>${months.map(month=>`<option value="${month}">${ASK_FULL_MONTHS[month]||month} 2026</option>`).join('')}</select></td><td><select class="transfer-decision" aria-label="Review ${el(row.name)}"><option value="">Pilih hasil review</option>${row.month<='2026-11'?'<option value="include">Masuk KPI</option><option value="exclude">Tidak masuk KPI</option><option value="review">Belum masuk KPI, masih perlu review nilai ASK</option>':''}<option value="keep" ${row.month>'2026-11'?'selected':''}>Konfirmasi tanpa perubahan</option></select></td><td><input class="transfer-reason" type="text" maxlength="500" placeholder="Keterangan" aria-label="Keterangan ${el(row.name)}"></td><td><input class="transfer-confirmer" type="text" maxlength="100" placeholder="Nama" aria-label="Dikonfirmasi oleh ${el(row.name)}"><button type="button" class="btn transfer-save">Pratinjau</button></td><td class="ask-transition-note">${el(savedText)}</td>`;
      const movement=row.kind==='other'?(row.previousJob===row.currentJob?`Perubahan Job Name (${row.currentJob})`:`${row.previousJob} → ${row.currentJob}`):row.direction==='agent_to_non'?'Agent → Non Agent':'Non Agent → Agent';
-     return `<tr data-transfer-nik="${el(row.nik)}"${row.kind==='other'?` data-other-job-id="${el(row.id)}"`:''}><td>${auditData.start+index}</td><td>${el(row.nik)}</td><th scope="row">${el(row.name)}</th><td><strong>${el(movement)}</strong><br><small>${el(row.previousSiadJobName||'—')} → ${el(row.siadJobName||'—')}</small></td><td>${el(ASK_FULL_MONTHS[row.month]||row.month)}</td><td>${el(row.siadFile||'—')}</td><td title="contract_start_date pada file SIAD yang tercantum">${el(askSiadStartDate(row.siadStartDate))}</td><td>${el(row.previousJob)}</td><td>${el(row.previousSiadJobName)}</td><td>${el(row.currentJob)}</td><td>${el(row.siadJobName)}</td><td>${el(row.employeeStatusForCase||row.siadStatus||'—')}</td>${auditScoreMonths.map(month=>`<td class="is-num">${Number.isFinite(row.scores?.[month])?fmt.format(row.scores[month]):'—'}</td>`).join('')}${decisionCells}</tr>`;
+     return `<tr data-transfer-nik="${el(row.nik)}" data-transfer-key="${el(`${row.nik}|${row.id||row.month}`)}" data-event-month="${el(row.month)}"${row.kind==='other'?` data-other-job-id="${el(row.id)}"`:''}><td>${auditData.start+index}</td><td>${el(row.nik)}</td><th scope="row">${el(row.name)}</th><td><strong>${el(movement)}</strong><br><small>${el(row.previousSiadJobName||'—')} → ${el(row.siadJobName||'—')}</small></td><td class="ask-transfer-date"><strong>${el(ASK_FULL_MONTHS[row.month]||row.month)}</strong><br><small>Start Date: ${row.siadStartDate?el(askSiadStartDate(row.siadStartDate)):'<span class="ask-date-missing">tidak tersedia</span>'}</small></td><td>${el(row.siadFile||'—')}</td><td>${el(row.previousJob)}</td><td>${el(row.previousSiadJobName)}</td><td>${el(row.currentJob)}</td><td>${el(row.siadJobName)}</td><td>${el(row.employeeStatusForCase||row.siadStatus||'—')}</td>${auditScoreMonths.map(month=>`<td class="is-num">${Number.isFinite(row.scores?.[month])?fmt.format(row.scores[month]):'—'}</td>`).join('')}<td class="is-num ask-summary-score">${Number.isFinite(row.average)?fmt.format(row.average):'—'}</td>${decisionCells}</tr>`;
     };
-    mount.innerHTML=`${auditToolbar}<p class="ask-table-hint">Bulan SIAD menunjukkan kapan perubahan JOB pertama terlihat. Start Date Perpindahan Jabatan menampilkan tanggal mulai kontrak di SIAD sebagai acuan. Bulan mulai ASK mengikuti konfirmasi. SIAD Februari tidak memiliki Job Name.</p><div class="tablewrap ask-four-month-table is-many-months is-role-audit" tabindex="0" aria-label="Perpindahan jabatan menurut SIAD"><table><thead><tr>${auditHeaders.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${auditData.rows.map(transferRow).join('')||`<tr><td colspan="${auditHeaders.length}">${confirmedAuditMode?'Belum ada perpindahan jabatan yang dikonfirmasi pada periode dan filter ini.':'Tidak ada perpindahan jabatan yang belum dikonfirmasi pada periode dan filter ini.'}</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${auditData.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(auditData.start)}–${fmt.format(auditData.end)} dari ${fmt.format(auditData.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${auditData.page>=auditData.pages?'disabled':''}>Berikutnya →</button></div>`;
+    mount.innerHTML=`${auditToolbar}<p class="ask-table-hint">AVG menghitung rata-rata skor ASK yang tersedia pada Periode Bulan terpilih; nilai 0 dihitung, sedangkan — dilewati. Bulan pada tabel adalah saat JOB baru pertama terlihat di SIAD. Start Date tepat di bawahnya diambil dari SIAD bulan itu; jika kosong, tanggal dicari pada snapshot berikutnya dengan Job Name yang sama. Start Date adalah tanggal kontrak yang tercatat, sehingga belum tentu tanggal efektif pindah JOB. Untuk mengubah JOB/KPI, pilih bulan mulai ASK. Untuk konfirmasi tanpa perubahan, biarkan bulan kosong.</p><div class="tablewrap ask-four-month-table is-many-months is-role-audit" tabindex="0" aria-label="Perpindahan JOB menurut SIAD"><table><thead><tr>${auditHeaders.map(label=>`<th scope="col">${el(label)}</th>`).join('')}</tr></thead><tbody>${auditData.rows.map(transferRow).join('')||`<tr><td colspan="${auditHeaders.length}">${confirmedAuditMode?'Belum ada perpindahan JOB yang dikonfirmasi pada periode dan filter ini.':'Tidak ada perpindahan JOB yang belum dikonfirmasi pada periode dan filter ini.'}</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${auditData.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(auditData.start)}–${fmt.format(auditData.end)} dari ${fmt.format(auditData.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${auditData.page>=auditData.pages?'disabled':''}>Berikutnya →</button></div>`;
+    mount.querySelectorAll('[data-transfer-key]').forEach(row=>{
+     const draft=askTransferSortDrafts.get(row.dataset.transferKey);
+     if(!draft)return;
+     row.querySelector('.transfer-decision').value=draft.decision;
+     row.querySelector('.transfer-month').value=draft.month;
+     row.querySelector('.transfer-month').disabled=draft.decision==='keep';
+     row.querySelector('.transfer-reason').value=draft.reason;
+     row.querySelector('.transfer-confirmer').value=draft.confirmer;
+    });
+    const updateAuditSort=dir=>{
+     mount.querySelectorAll('[data-transfer-key]').forEach(row=>{
+      askTransferSortDrafts.set(row.dataset.transferKey,{month:row.querySelector('.transfer-month').value,decision:row.querySelector('.transfer-decision').value,reason:row.querySelector('.transfer-reason').value,confirmer:row.querySelector('.transfer-confirmer').value});
+     });
+     askFourMonthState.auditSortKey=dir?'avg':'';
+     askFourMonthState.auditSortDir=dir||'asc';
+     askFourMonthState.page=1;
+     load();
+    };
+    mount.querySelector('#askAuditSortAvg')?.addEventListener('change',event=>updateAuditSort(event.target.value));
+    mount.querySelectorAll('.transfer-decision').forEach(select=>select.addEventListener('change',()=>{
+     const month=select.closest('[data-transfer-nik]').querySelector('.transfer-month');
+     month.disabled=select.value==='keep';
+     if(month.disabled)month.value='';
+    }));
     mount.querySelectorAll('.transfer-save').forEach(button=>button.addEventListener('click',async()=>{
      const tableRow=button.closest('[data-transfer-nik]');
      const nik=tableRow?.dataset.transferNik;
-     const month=tableRow?.querySelector('.transfer-month')?.value;
+     const selectedMonth=tableRow?.querySelector('.transfer-month')?.value;
      const decision=tableRow?.querySelector('.transfer-decision')?.value;
+     const month=decision==='keep'?tableRow?.dataset.eventMonth:selectedMonth;
      const reason=tableRow?.querySelector('.transfer-reason')?.value.trim();
      const confirmedBy=tableRow?.querySelector('.transfer-confirmer')?.value.trim();
-     if(!nik||!month||!['include','exclude'].includes(decision)||!reason||!confirmedBy){if(typeof notify==='function')notify('Pilih bulan dan keputusan, lalu isi alasan dan nama pengonfirmasi');return}
+     if(!nik||!month||!['include','exclude','keep','review'].includes(decision)||!reason||!confirmedBy){if(typeof notify==='function')notify('Pilih bulan dan review, lalu isi keterangan dan nama pengonfirmasi');return}
      button.disabled=true;
      try{
       const saved=await reviewAskTransfer('job',{nik,month,decision,reason,confirmedBy,eventId:tableRow.dataset.otherJobId||''});
       if(!saved)return;
-      askFourMonthState.status='jobConfirmed';askFourMonthState.historyType='';askFourMonthState.page=1;localAskRequested=false;loadLocalAskReport();if(typeof notify==='function')notify(saved.excelSync?.error?'KPI dashboard berubah, tetapi Excel gagal diperbarui: '+saved.excelSync.error:'Konfirmasi diterapkan ke KPI, kuadran, dan Excel clean');load()}catch(error){notify(error.message)}finally{button.disabled=false}
+      askTransferSortDrafts.delete(tableRow.dataset.transferKey);
+      askFourMonthState.status=decision==='review'?'quadrantReview':'jobConfirmed';askFourMonthState.historyType='';askFourMonthState.page=1;if(!['keep','review'].includes(decision)){localAskRequested=false;loadLocalAskReport()}if(typeof notify==='function')notify(['keep','review'].includes(decision)?'Keputusan tersimpan tanpa mengubah nilai atau KPI.':saved.excelSync?.error?'KPI dashboard berubah, tetapi Excel gagal diperbarui: '+saved.excelSync.error:'Konfirmasi diterapkan ke KPI, kuadran, dan Excel clean');load()}catch(error){notify(error.message)}finally{button.disabled=false}
     }));
     bindCaseSelect();
     mount.querySelectorAll('[data-ask-four-status]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.status=button.dataset.askFourStatus;askFourMonthState.auditTransition='';askFourMonthState.auditJanMatch='';askFourMonthState.page=1;load()}));
@@ -2022,7 +2088,7 @@ function bindAskFourMonthRanking(){
    const activeReviewSelect=askFourMonthState.status==='active'?`<label class="ask-limit-select">Konfirmasi <select id="askFourReviewFilter" aria-label="Filter kebutuhan konfirmasi"><option value="">Semua</option><option value="pending"${askFourMonthState.reviewFilter==='pending'?' selected':''}>Masih perlu konfirmasi</option><option value="withoutPending"${askFourMonthState.reviewFilter==='withoutPending'?' selected':''}>Kecuali yang masih perlu konfirmasi</option></select></label>`:'';
    const toolbar=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${activeReviewSelect}${caseSelect}${siadStatusSelect}${kpiSelect}${mappingSelect}<span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)} orang unik</span>${limitSelect}</div></div>`;
    const monthHeaders=data.months.map(m=>`ASK ${ASK_SHORT_MONTHS[m]||m}`);
-   const headers=['NO','NIK','Nama','JOB','CTP','Area / Site','Unit','Mitra Pengelola',...monthHeaders,...(noKpiStatus?['Status Employee SIAD','Masuk KPI',...(siadReviewStatus?['Job Name ASK','Job Name SIAD','Cocok SIAD','Cocok Mapping JOB','Start Date SIAD']:[]),'Ket']:confirmationStatus?['Status Employee SIAD','JOB SIAD 30 Nov','Unit Type SIAD','Job Name ASK','Job Name SIAD 30 Nov','Cocok JOB','Cocok Job Name','Cocok Mapping ASK','Hasil Cek','AVG']:['Status Employee SIAD',data.singleMonth?'MoM':'AVG','Rank'])];
+   const headers=['NO','NIK','Nama','JOB',...(askFourMonthState.status==='active'?['Job Name']:[]),'CTP','Area / Site','Unit','Mitra Pengelola',...monthHeaders,...(noKpiStatus?['Status Employee SIAD','Masuk KPI',...(siadReviewStatus?['Job Name ASK','Job Name SIAD','Cocok SIAD','Cocok Mapping JOB','Start Date SIAD']:[]),'Ket']:confirmationStatus?['Status Employee SIAD','JOB SIAD 30 Nov','Unit Type SIAD','Job Name ASK','Job Name SIAD 30 Nov','Cocok JOB','Cocok Job Name','Cocok Mapping ASK','Hasil Cek','AVG']:['Status Employee SIAD',data.singleMonth?'MoM':'AVG','Rank'])];
    const formatMom=row=>{
     if(!Number.isFinite(row.momDelta))return `<span title="${data.previousMonth?'Agent belum ada di bulan sebelumnya':'Data bulan sebelumnya belum tersedia'}">—</span>`;
     const d=row.momDelta;
@@ -2034,7 +2100,7 @@ function bindAskFourMonthRanking(){
    const formatRank=rank=>rank>=1&&rank<=3?`<span class="ask-rank-badge rank-${rank}">${rank}</span>`:(rank??'—');
    const tableModeClass=data.months.length>=6?'is-many-months':'is-few-months';
    const cohortNote=askFourMonthState.status==='active'?'Masuk KPI mensyaratkan kpi_included = 1 pada bulan terakhir periode. AVG memakai bulan KPI = 1 dalam rentang; status SIAD 0 tetap dihitung bila KPI = 1. Filter konfirmasi hanya menyaring tampilan.':askFourMonthState.status==='inactive'?'Tidak Aktif / Resign mengikuti status SIAD 0 pada akhir periode. Sebagian orang tetap masuk KPI sesuai flag bulanannya.':'';
-  mount.innerHTML=`${toolbar}${cohortNote?`<p class="ask-table-hint">${cohortNote}</p>`:''}<p class="ask-table-hint">${noKpiStatus?'Geser tabel ke kanan untuk melihat skor, status KPI, dan keterangannya →':confirmationStatus?'Bandingkan JOB dan Job Name ASK bulan terakhir dengan SIAD 30 November. Perbedaan tanggal snapshot perlu ditinjau, bukan langsung dianggap kesalahan. Geser tabel ke kanan untuk hasil cek →':'Geser tabel ke kanan untuk melihat skor bulanan, AVG, dan Rank →'}</p><div class="tablewrap ask-four-month-table ${tableModeClass}" tabindex="0" aria-label="${el(formatAskRangeTitle(data.months))}"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td>${row.no??start+index}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}${row.pendingReview?.length?`<small class="ask-pending-mapping">Perlu konfirmasi · ${[...new Set(row.pendingReview.map(c=>c.type))].map(type=>`${type}: ${[...new Set(row.pendingReview.filter(c=>c.type===type).map(c=>ASK_SHORT_MONTHS[c.month]||c.month))].join(", ")}`).join("; ")}</small>`:""}</th><td>${el(row.job||'—')}</td><td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td><td>${el(csrMitra(row))}</td>${data.months.map(month=>{const val=row.scores[month];const low=Number.isFinite(val)&&val<80;return `<td class="is-num${low?' is-low-score':''}">${Number.isFinite(val)?fmt.format(val):'—'}</td>`}).join('')}${noKpiStatus?`<td>${el(row.employeeStatusForPeriod||'—')}</td><td class="is-num">${row.inKpi===0?0:1}</td>${siadReviewStatus?`<td>${el(row.askJobName||'—')}</td><td>${el(row.siadJobName||'—')}</td><td>${row.jobNameMatch===true?'Cocok':row.jobNameMatch===false?'Tidak cocok':'Tidak tersedia'}</td><td>${el(askJobMappingLabel(row))}</td><td>${el(askSiadStartDate(row.siadStartDate))}</td>`:''}<td>${el(askMissingKpiNote(row,data.months))}</td>`:confirmationStatus?`<td>${el(row.employeeStatusForPeriod||'—')}</td><td>${el(row.siadExpectedJob||'—')}</td><td>${el(row.siadUnitType||'—')}</td><td>${el(row.askJobName||'—')}</td><td>${el(row.siadJobName||'—')}</td><td>${askComparisonLabel(row.siadJobMatch)}</td><td>${askComparisonLabel(row.jobNameMatch)}</td><td>${askComparisonLabel(row.mappingMatch)}</td><td>${row.reviewMatch==='match'?'Cocok':row.reviewMatch==='mismatch'?'Tidak cocok':'Data belum lengkap'}</td><td class="is-num ask-summary-score">${Number.isFinite(row.average)?fmt.format(row.average):'—'}</td>`:`<td>${el(row.employeeStatusForPeriod||'—')}</td><td class="is-num ask-summary-score${!data.singleMonth&&Number.isFinite(row.average)&&row.average<80?' is-low-score':''}">${data.singleMonth?formatMom(row):`<strong>${Number.isFinite(row.average)?fmt.format(row.average):'—'}</strong>`}</td><td class="ask-summary-rank">${formatRank(row.rank)}</td>`}</tr>`).join('')||`<tr><td colspan="${headers.length}">Tidak ada agent yang cocok.</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
+  mount.innerHTML=`${toolbar}${cohortNote?`<p class="ask-table-hint">${cohortNote}</p>`:''}<p class="ask-table-hint">${noKpiStatus?'Geser tabel ke kanan untuk melihat skor, status KPI, dan keterangannya →':confirmationStatus?'Bandingkan JOB dan Job Name ASK bulan terakhir dengan SIAD 30 November. Perbedaan tanggal snapshot perlu ditinjau, bukan langsung dianggap kesalahan. Geser tabel ke kanan untuk hasil cek →':'Geser tabel ke kanan untuk melihat skor bulanan, AVG, dan Rank →'}</p><div class="tablewrap ask-four-month-table ${tableModeClass}" tabindex="0" aria-label="${el(formatAskRangeTitle(data.months))}"><table><thead><tr>${headers.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${data.rows.map((row,index)=>`<tr><td>${row.no??start+index}</td><td>${el(row.id)}</td><th scope="row">${el(row.name)}${row.pendingReview?.length?`<small class="ask-pending-mapping">Perlu konfirmasi · ${[...new Set(row.pendingReview.map(c=>c.type))].map(type=>`${type}: ${[...new Set(row.pendingReview.filter(c=>c.type===type).map(c=>ASK_SHORT_MONTHS[c.month]||c.month))].join(", ")}`).join("; ")}</small>`:""}</th><td>${el(row.job||'—')}</td>${askFourMonthState.status==='active'?`<td>${el(row.askJobName||'—')}</td>`:''}<td>${el(row.channel)}</td><td>${el(row.areaSite)}</td><td>${el(row.unit)}</td><td>${el(csrMitra(row))}</td>${data.months.map(month=>{const val=row.scores[month];const low=Number.isFinite(val)&&val<80;return `<td class="is-num${low?' is-low-score':''}">${Number.isFinite(val)?fmt.format(val):'—'}</td>`}).join('')}${noKpiStatus?`<td>${el(row.employeeStatusForPeriod||'—')}</td><td class="is-num">${row.inKpi===0?0:1}</td>${siadReviewStatus?`<td>${el(row.askJobName||'—')}</td><td>${el(row.siadJobName||'—')}</td><td>${row.jobNameMatch===true?'Cocok':row.jobNameMatch===false?'Tidak cocok':'Tidak tersedia'}</td><td>${el(askJobMappingLabel(row))}</td><td>${el(askSiadStartDate(row.siadStartDate))}</td>`:''}<td>${el(askMissingKpiNote(row,data.months))}</td>`:confirmationStatus?`<td>${el(row.employeeStatusForPeriod||'—')}</td><td>${el(row.siadExpectedJob||'—')}</td><td>${el(row.siadUnitType||'—')}</td><td>${el(row.askJobName||'—')}</td><td>${el(row.siadJobName||'—')}</td><td>${askComparisonLabel(row.siadJobMatch)}</td><td>${askComparisonLabel(row.jobNameMatch)}</td><td>${askComparisonLabel(row.mappingMatch)}</td><td>${row.reviewMatch==='match'?'Cocok':row.reviewMatch==='mismatch'?'Tidak cocok':'Data belum lengkap'}</td><td class="is-num ask-summary-score">${Number.isFinite(row.average)?fmt.format(row.average):'—'}</td>`:`<td>${el(row.employeeStatusForPeriod||'—')}</td><td class="is-num ask-summary-score${!data.singleMonth&&Number.isFinite(row.average)&&row.average<80?' is-low-score':''}">${data.singleMonth?formatMom(row):`<strong>${Number.isFinite(row.average)?fmt.format(row.average):'—'}</strong>`}</td><td class="ask-summary-rank">${formatRank(row.rank)}</td>`}</tr>`).join('')||`<tr><td colspan="${headers.length}">Tidak ada agent yang cocok.</td></tr>`}</tbody></table></div><div class="ak-pagination"><button class="btn" type="button" data-ask-four-page="-1" ${data.page===1?'disabled':''}>← Sebelumnya</button><span>${fmt.format(data.rows.length?start:0)}–${fmt.format(Math.max(end,0))} dari ${fmt.format(data.total)}</span><button class="btn" type="button" data-ask-four-page="1" ${data.page>=data.pages?'disabled':''}>Berikutnya →</button></div>`;
    bindCaseSelect();
    mount.querySelector('#askFourReviewFilter')?.addEventListener('change',event=>{askFourMonthState.reviewFilter=event.target.value;askFourMonthState.page=1;load()});
    mount.querySelectorAll('[data-ask-four-status]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.status=button.dataset.askFourStatus;if(['review','jobConfirmed'].includes(askFourMonthState.status)){if(askFourMonthState.from==='2026-01'&&['2026-10','2026-11'].includes(askFourMonthState.to))askFourMonthState.to='2026-12';askFourMonthState.job='';askFourMonthState.areaSite='';askFourMonthState.unit='';askFourMonthState.sort='desc'}askFourMonthState.employeeStatus='';askFourMonthState.inKpi='';askFourMonthState.mappingMatch='';askFourMonthState.auditTransition='';askFourMonthState.auditDirection='';askFourMonthState.auditJanMatch='';askFourMonthState.page=1;load()}));
@@ -2043,7 +2109,7 @@ function bindAskFourMonthRanking(){
    mount.querySelector('#askFourMappingMatch')?.addEventListener('change',event=>{askFourMonthState.mappingMatch=event.target.value;askFourMonthState.page=1;load()});
    mount.querySelector('#askFourMonthLimit')?.addEventListener('change',e=>{askFourMonthState.limit=Number(e.target.value)||100;askFourMonthState.page=1;load()});
    mount.querySelectorAll('[data-ask-four-page]').forEach(button=>button.addEventListener('click',()=>{askFourMonthState.page+=Number(button.dataset.askFourPage);load()}));
-  }catch{if(ticket===request&&mount.isConnected)mount.innerHTML='<p class="ak-empty">Ranking belum dapat dimuat. Periksa sumber ASK dan coba lagi.</p>'}
+  }catch(error){console.error('ASK ranking gagal dimuat:',error);if(ticket===request&&mount.isConnected)mount.innerHTML='<p class="ak-empty">Ranking belum dapat dimuat. Periksa sumber ASK dan coba lagi.</p>'}
  };
  let availableAskMonths=ASK_ALL_MONTHS_2026.map(([m])=>m);
  const dlg=document.getElementById('askPeriodDialog');
@@ -2120,7 +2186,7 @@ function bindAskFourMonthRanking(){
   load();
  };
  form.addEventListener('submit',event=>{event.preventDefault();syncFilters()});
- clearButton?.addEventListener('click',()=>{const audit=askFourMonthState.status==='review'||askFourMonthState.status==='jobConfirmed',to=audit?'2026-12':'2026-10',status=askFourMonthState.status;Object.assign(askFourMonthState,{from:'2026-01',to,q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:audit?status:'active',reviewFilter:'',reviewCase:'job',historyType:'',mappingDirection:'',caseDetail:'',caseConfirmation:'pending',employeeStatus:'',inKpi:'',mappingMatch:'',auditTransition:'',auditDirection:'',auditJanMatch:'',page:1});const lbl=document.getElementById('askPeriodLabel');if(lbl)lbl.textContent=formatAskTriggerLabel('2026-01',to);form.elements.q.value='';form.elements.job.value='';form.elements.areaSite.value='';form.elements.unit.value='';form.elements.sort.value='desc';load()});
+ clearButton?.addEventListener('click',()=>{const audit=askFourMonthState.status==='review'||askFourMonthState.status==='jobConfirmed',to=audit?'2026-12':'2026-10',status=askFourMonthState.status;Object.assign(askFourMonthState,{from:'2026-01',to,q:'',channel:'',job:'',areaSite:'',unit:'',sort:'desc',status:audit?status:'active',reviewFilter:'',reviewCase:'job',historyType:'',mappingDirection:'',caseDetail:'',caseConfirmation:'pending',employeeStatus:'',inKpi:'',mappingMatch:'',auditTransition:'',auditDirection:'',auditJanMatch:'',auditSortKey:'',auditSortDir:'asc',page:1});const lbl=document.getElementById('askPeriodLabel');if(lbl)lbl.textContent=formatAskTriggerLabel('2026-01',to);form.elements.q.value='';form.elements.job.value='';form.elements.areaSite.value='';form.elements.unit.value='';form.elements.sort.value='desc';load()});
  excelButton?.addEventListener('click',async()=>{
   const previousText=excelButton.textContent;
   excelButton.disabled=true;
@@ -2128,7 +2194,7 @@ function bindAskFourMonthRanking(){
   try{
    if(askFourMonthState.status==='jobConfirmed'||(askFourMonthState.status==='review'&&askFourMonthState.reviewCase==='job')){
     const confirmedExport=askFourMonthState.status==='jobConfirmed';
-    const auditParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,unit:askFourMonthState.unit,transition:askFourMonthState.auditTransition,janMatch:askFourMonthState.auditJanMatch,confirmation:confirmedExport?'confirmed':'pending',page:'1',limit:'100',export:'all'});
+    const auditParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,unit:askFourMonthState.unit,transition:askFourMonthState.auditTransition,janMatch:askFourMonthState.auditJanMatch,confirmation:confirmedExport?'confirmed':'pending',sortKey:confirmedExport?'':askFourMonthState.auditSortKey,sortDir:confirmedExport?'asc':askFourMonthState.auditSortDir,page:'1',limit:'100',export:'all'});
     if(confirmedExport){auditParams.set('history','1');auditParams.set('historyType',askFourMonthState.historyType)}
     const response=await fetch('/api/local-ask-job-audit?'+auditParams);
     if(!response.ok)throw new Error('Audit JOB tidak tersedia');
@@ -2142,21 +2208,22 @@ function bindAskFourMonthRanking(){
     const confirmations=await readAskTransferConfirmations();
     const rows=audit.rows.flatMap((row,index)=>{
      const months=ASK_TRANSFER_DECISION_MONTHS;
-     const decisions=months.map(month=>confirmations[`${row.nik}|${month}`]).filter(item=>item&&(item.eventId||'')===(row.id||''));
+     const decisions=ASK_ALL_MONTHS_2026.map(([month])=>confirmations[`${row.nik}|${month}`]).filter(item=>item&&(item.eventId||'')===(row.id||''));
      const entries=decisions.length?decisions:[null];
      return entries.map(item=>{
-      const record={NO:index+1,NIK:row.nik,Nama:row.name,'Pindah Jabatan':row.previousJob+' → '+row.currentJob,'Bulan SIAD':row.month,'File SIAD Saat Ini':row.siadFile||'—','Start Date Perpindahan Jabatan':row.siadStartDate||'—','JOB SIAD Sebelumnya':row.previousJob,'Job Name SIAD Sebelumnya':row.previousSiadJobName,'JOB Seharusnya (SIAD)':row.currentJob,'Job Name Seharusnya (SIAD)':row.siadJobName,'Status Employee SIAD':row.siadStatus||'—'};
+      const record={NO:index+1,NIK:row.nik,Nama:row.name,'Perpindahan JOB':row.previousJob+' → '+row.currentJob,'Bulan SIAD':row.month,'File SIAD':row.siadFile||'—','Start Date Kontrak (SIAD)':row.siadStartDate||'—','Sumber Start Date':row.siadStartDateSource||row.siadFile||'—','JOB SIAD Sebelumnya':row.previousJob,'Job Name SIAD Sebelumnya':row.previousSiadJobName,'JOB Baru (SIAD)':row.currentJob,'Job Name Baru (SIAD)':row.siadJobName,'Status Employee SIAD':row.siadStatus||'—'};
       (audit.months||[]).forEach(month=>{record[`ASK ${ASK_SHORT_MONTHS[month]||month}`]=Number.isFinite(row.scores?.[month])?row.scores[month]:'—'});
-      record['Mulai JOB Baru di ASK Bulan']=item?.month||'Belum dikonfirmasi';
-      record['Keputusan KPI']=item?.decision==='include'?'Masuk KPI':item?.decision==='exclude'?'Tidak masuk KPI':'Belum dikonfirmasi';
-      record['Alasan']=item?.reason||'—';
-      record['Nama Pengonfirmasi']=item?.confirmedBy||'—';
+      record.AVG=Number.isFinite(row.average)?row.average:'—';
+      record['Mulai JOB Baru di ASK Bulan']=item?.decision==='keep'?'—':item?.month||'Belum dikonfirmasi';
+      record.Review=item?.decision==='include'?'Masuk KPI':item?.decision==='exclude'?'Tidak masuk KPI':item?.decision==='keep'?'Konfirmasi tanpa perubahan':'Belum dikonfirmasi';
+      record.Keterangan=item?.reason||'—';
+      record['Dikonfirmasi oleh']=item?.confirmedBy||'—';
       record['Waktu Konfirmasi']=item?.confirmedAt||'—';
       return record;
      });
     });
     const exportTitle=confirmedExport?'Sudah Terkonfirmasi':'Perpindahan Jabatan';
-    const blob=makeDashboardWorkbook([{name:exportTitle,rows},{name:'Scope',rows:[{Dari:askFourMonthState.from,Sampai:askFourMonthState.to,CTP:askFourMonthState.channel||'Semua','Pindah Jabatan':audit.options?.transitions?.find(item=>item.key===askFourMonthState.auditTransition)?.label||'Semua','Jumlah kejadian':audit.total,Catatan:'Start Date mengacu pada tanggal mulai kontrak SIAD. Bulan mulai ASK mengikuti keputusan pengonfirmasi.'}]}]);
+    const blob=makeDashboardWorkbook([{name:exportTitle,rows},{name:'Scope',rows:[{Dari:askFourMonthState.from,Sampai:askFourMonthState.to,CTP:askFourMonthState.channel||'Semua','Perpindahan JOB':audit.options?.transitions?.find(item=>item.key===askFourMonthState.auditTransition)?.label||'Semua','Jumlah kejadian':audit.total,Catatan:'Start Date mengacu pada tanggal mulai kontrak SIAD. Bulan mulai ASK mengikuti keputusan pengonfirmasi.'}]}]);
     savePdfBlob(blob,`LUNA-${confirmedExport?'Sudah-Terkonfirmasi':'Perpindahan-Jabatan'}-${new Date().toISOString().slice(0,10)}.xlsx`);
     if(typeof notify==='function')notify('Excel audit JOB berhasil diunduh');
     return;
@@ -2169,7 +2236,7 @@ function bindAskFourMonthRanking(){
     const data=await response.json();
     if(!data.rows.length){if(typeof notify==='function')notify('Tidak ada kasus pada filter ini');return}
     if(askFourMonthState.reviewCase==='mapping'){
-     const rows=data.rows.map((r,i)=>({NO:i+1,NIK:r.nik,Nama:r.name,'Bulan ASK':r.month,CTP:r.channel,Unit:r.unit,'Unit Type SIAD':r.unitType,'JOB ASK':r.job,'Job Name ASK':r.jobName,'JOB Seharusnya':r.expectedJob,'File SIAD':r.siadFile,'Skor Akhir':r.score,'Masuk KPI':r.kpi?1:0,Keputusan:r.confirmation?.decision==='mapping'?'Mengikuti mapping':r.confirmation?.decision==='keep'?'Pertahankan JOB ASK':'Belum dikonfirmasi',Alasan:r.confirmation?.note||'',Pengonfirmasi:r.confirmation?.confirmedBy||'',Waktu:r.confirmation?.confirmedAt||''}));
+     const rows=data.rows.map((r,i)=>({NO:i+1,NIK:r.nik,Nama:r.name,'Ketidaksesuaian JOB':`${r.job} → ${r.expectedJob}`,'Bulan ASK':r.month,'File SIAD':r.siadFile,'JOB ASK':r.job,'Job Name ASK':r.jobName,'JOB Menurut Mapping':r.expectedJob,'Status Employee SIAD':r.employeeStatusForCase||'—','CTP ASK':r.channel,'Unit Name ASK':r.unit,'Unit Type SIAD':r.unitType,'Skor Akhir':r.score,'Masuk KPI':r.kpi?1:0,Review:r.confirmation?.decision==='mapping'?'Mengikuti mapping':r.confirmation?.decision==='keep'?'Pertahankan JOB ASK':'Belum dikonfirmasi',Keterangan:r.confirmation?.note||'','Dikonfirmasi oleh':r.confirmation?.confirmedBy||'','Waktu Konfirmasi':r.confirmation?.confirmedAt||''}));
      savePdfBlob(makeDashboardWorkbook([{name:'Validasi Mapping JOB',rows}]),'LUNA-Validasi-Mapping-JOB.xlsx');
      return;
     }
@@ -2180,7 +2247,7 @@ function bindAskFourMonthRanking(){
     return;
    }
    const formatRows=(rows,months,singleMonth,inactive=false,siadReview=false,confirmation=false)=>rows.map((row,index)=>{
-    const item={NO:row.no??index+1,NIK:row.id,Nama:row.name,JOB:row.job||'—',CTP:row.channel,'Area / Site':row.areaSite,Unit:row.unit,'Mitra Pengelola':csrMitra(row)};
+    const item={NO:row.no??index+1,NIK:row.id,Nama:row.name,JOB:row.job||'—',...(!inactive&&!confirmation?{'Job Name':row.askJobName||'—'}:{}),CTP:row.channel,'Area / Site':row.areaSite,Unit:row.unit,'Mitra Pengelola':csrMitra(row)};
     months.forEach(month=>{item[`ASK ${ASK_SHORT_MONTHS[month]||month}`]=Number.isFinite(row.scores[month])?row.scores[month]:'—'});
     if(inactive){
      item['Status Employee']=row.employeeStatus||'—';item['Masuk KPI']=row.inKpi===0?0:1;

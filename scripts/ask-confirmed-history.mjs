@@ -1,6 +1,16 @@
-export function confirmedHistory(jobs,locations,records,query,mapping={}){
+export function confirmedHistory(jobs,locations,records,query,mapping={},askRows=[]){
+ const scoresByNik=new Map();
+ for(const row of askRows){
+  const nik=String(row.nik_siad||'').trim(),month=String(row.periode_date||'').slice(0,7);
+  if(!nik||!/^2026-(0[1-9]|1[01])$/.test(month))continue;
+  const scores=scoresByNik.get(nik)||{};
+  const value=row.skor_akhir;
+  scores[month]=value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
+  scoresByNik.set(nik,scores);
+ }
  const rows=Object.values(mapping).filter(r=>r.event).map(r=>({...r.event,type:'mapping',confirmation:r}));
  for(const item of Object.values(records)){
+  if(item.decision==='review'&&!item.finalDecision)continue;
   const event=jobs.find(r=>r.nik===item.nik&&(r.id||'')===(item.eventId||''));
   if(event)rows.push({...event,type:'job',confirmation:item});
  }
@@ -19,5 +29,5 @@ export function confirmedHistory(jobs,locations,records,query,mapping={}){
   counts:{mapping:scoped.filter(r=>r.type==='mapping').length,job:scoped.filter(r=>r.type==='job').length,location:scoped.filter(r=>r.type==='location').length},
   confirmationCounts:{confirmed:scoped.length},
   options:{areas:[...new Set(period.map(r=>r.areaSite).filter(Boolean))].sort(),units:[...new Set(period.filter(r=>!area||r.areaSite===area).map(r=>r.unit).filter(Boolean))].sort()},
-  rows:query.get('export')==='all'?list:list.slice(start,start+limit)};
+  rows:(query.get('export')==='all'?list:list.slice(start,start+limit)).map(row=>({...row,scores:scoresByNik.get(row.nik)||row.scores||{}}))};
 }
