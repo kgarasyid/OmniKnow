@@ -7,7 +7,7 @@ import re
 from xlsx_rows import xlsx_rows, xlsx_sheet_names
 
 FINAL_MAPPING_DIR = Path("private-data/mapping/mapping final")
-DEFAULT_MAPPING_CSV = FINAL_MAPPING_DIR / "grapari-aktif-2026.csv"
+FINAL_MAPPING_FILE = FINAL_MAPPING_DIR / "grapari-mapping-final.xlsx"
 
 REGION_TO_MASTER = {
     "jabar": "Jawa Barat",
@@ -37,24 +37,7 @@ def normalize_unit_key(value):
 
 
 def resolve_mapping_csv(path=None):
-    if path is not None:
-        return Path(path)
-    if FINAL_MAPPING_DIR.is_dir():
-        dated = sorted(
-            (
-                p
-                for p in FINAL_MAPPING_DIR.iterdir()
-                if p.is_file()
-                and p.name.startswith("grapari-aktif-")
-                and p.suffix.lower() in {".xlsx", ".csv"}
-                and not p.name.startswith("~$")
-            ),
-            key=lambda p: (p.stem, p.suffix.lower() == ".xlsx"),
-            reverse=True,
-        )
-        if dated:
-            return dated[0]
-    return DEFAULT_MAPPING_CSV
+    return Path(path) if path is not None else FINAL_MAPPING_FILE
 
 
 def _iter_mapping_rows(mapping_path):
@@ -64,7 +47,12 @@ def _iter_mapping_rows(mapping_path):
         header = next(raw_iter, {})
         col_names = {col: name.strip() for col, name in header.items() if name.strip()}
         for row in raw_iter:
-            yield {name: row.get(col, "") for col, name in col_names.items()}
+            record = {name: row.get(col, "") for col, name in col_names.items()}
+            if "Mitra Pengelola Update" in record:
+                record["Mitra Pengelola"] = record["Mitra Pengelola Update"].strip()
+            elif "Mitra Pentelola Update" in record:
+                record["Mitra Pengelola"] = record["Mitra Pentelola Update"].strip()
+            yield record
         return
     with mapping_path.open("r", newline="", encoding="utf-8-sig") as handle:
         for row in csv.DictReader(handle):

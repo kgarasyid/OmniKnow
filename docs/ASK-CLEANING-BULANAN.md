@@ -24,6 +24,7 @@ Pilih satu raw resmi untuk satu bulan. Jika ada dua versi, tentukan versi yang d
 - Raw memakai nama kolom TO/iFest sesuai sumber bulan itu. Catat pasangan header raw ke `TO 1`, `TO 2`, `TO 3`, dan `iFest`; jangan menganggap bulan pada nama kolom selalu sama dengan bulan laporan. Simpan `ifest_source_column` pada audit CSV.
 - `periode_date` harus menunjuk tanggal pertama bulan laporan. `kpi_included` hanya `1` atau `0`.
 - NIK disimpan sebagai teks, termasuk nol depan. Nilai kosong berbeda dari angka nol. Jangan mengubah skor nol yang valid menjadi kosong atau menghapus barisnya.
+- `employee_status_siad` pada CSV clean dan workbook review menunjukkan `Aktif` untuk status SIAD `1`, `Tidak Aktif` untuk `0`, atau `Belum terverifikasi` bila NIK tidak ditemukan, nama tidak cocok, atau status tidak dikenal. `contract_end_date_siad` menyimpan tanggal akhir kontrak untuk identitas yang cocok. `employee_status_siad_source` mencatat snapshot yang dipakai dan `siad_cutoff_date` mencatat cut off yang dipilih saat proses. Status dan end date adalah informasi berbeda; keduanya tidak otomatis mengubah `kpi_included` dan tidak boleh dianggap sebagai status historis untuk bulan lain.
 - Header Excel clean mengikuti `CMS_COLUMNS` dan `HEADERS` pada `scripts/export-ask-clean-excel-final.py`, saat ini 33 kolom. CSV clean memiliki kolom audit tambahan; yang dibandingkan adalah 33 kolom ekspor yang sama.
 
 ### Identitas dan NIK
@@ -66,12 +67,14 @@ Status SIAD `0` atau akhir kontrak pada snapshot belakangan tidak otomatis memba
 ### KPI, skor dan duplikat
 
 - Perubahan penempatan atau NIK tidak otomatis mengubah skor atau flag KPI.
-- Dalam aturan cleaning saat ini, `Non Agent`, `CS SAR`, dan `Non Kuadran` dikecualikan dari KPI. TL/FOS/SPV tidak otomatis dikecualikan hanya karena bukan berlabel Agent.
+- Dalam aturan cleaning saat ini, `Non Agent`, `SPV Non Agent`, `TL Non Agent`, `CS SAR`, dan `Non Kuadran` dikecualikan dari KPI. TL/FOS/SPV tanpa label `Non Agent` tidak otomatis dikecualikan.
 - A/S/K harus berupa angka 0–100. High adalah ≥80. Periksa kuadran/level terhadap skor dan hitungan Skor Akhir `40% A + 30% S + 30% K`; jangan mengganti skor mentah untuk memaksa kecocokan.
 - Periksa komponen TO/tapping/iFest 0–100; tNPS dapat berada pada −100 sampai 100. Kolom komponen yang kosong tidak otomatis sama dengan nol.
 - NIK atau ID unit kosong dicatat sebagai masalah identitas/pemetaan; jangan otomatis mengeluarkan KPI jika aturan KPI yang ada masih mengizinkannya.
 - Script saat ini menahan semua baris NIK duplikat dalam bulan yang sama dari KPI, kecuali ada keputusan pemilihan baris yang sudah disetujui. Tampilkan dampak KPI dan putuskan baris yang dipakai sebelum memasang hasil baru. Jangan menghapus baris untuk menyembunyikan duplikat.
 - Tidak ada di raw bulan ini berarti tidak ada observasi bulan ini. Itu bukan bukti resign atau larangan memasukkan orang tersebut pada bulan berikutnya.
+
+**Keputusan khusus ASK Januari 2026:** cut off laporan `2026-01-31`; status dan `contract_end_date` diambil dari SIAD 26 Januari 2026 hanya jika NIK dan nama cocok. Untuk periode ini `kpi_included=1` bila `Skor Akhir` sumber berisi angka valid 0–100, termasuk nol; jika kosong/tidak valid nilainya `0`. Aturan ini mencakup baris `Non Agent`/`Non Kuadran` yang tetap memiliki nilai. Status SIAD dan end date tidak menentukan KPI. Periode lain tetap memakai aturan umum di atas. Workbook CMS standar tetap 33 kolom; workbook review terpisah memuat status, end date, cut off, dan sumber snapshot.
 
 ### Batas review
 
@@ -80,6 +83,18 @@ Tandai hanya masalah yang menghalangi penerapan aturan: identitas belum pasti, s
 Jika pengguna menyetujui tetap ASK, catat sebagai pengecualian yang disetujui untuk periode itu. Jangan menyebutnya sebagai perbedaan tanggal yang belum terselesaikan. Periksa ulang pengecualian ini bulan depan.
 
 ## 3. Urutan proses bulanan
+
+Untuk laporan pemeriksaan sebelum data masuk dashboard, jalankan audit baca-saja berikut setelah hasil clean bulanan tersedia:
+
+```sh
+python3 -u -B scripts/report-ask-pre-dashboard.py
+```
+
+Audit ini membandingkan `selected_columns.csv` (kolom raw yang disimpan saat cleaning), `clean_rows.csv`, keputusan cleaning yang tervalidasi, dan snapshot SIAD pada bulan yang tersedia. Hasilnya berada di `private-data/ask-pre-dashboard-2026/`: `report.html` untuk screenshot ringkasan, `cases.html` untuk kasus before–after yang bisa difilter, `summary.csv` untuk angka per bulan, serta `review_cases.csv` untuk penelusuran per baris. Server lokal menyajikan ringkasan di `/ask-preparation-report` dan detail di `/ask-preparation-cases`. Kartu “NIK diubah” membuka daftar kasus bulan itu; setiap kasus memiliki kotak alasan dan bukti raw, clean, metode keputusan, start date, serta baris rujukan SIAD jika tersedia. Tautan pada ringkasan juga membuka kasus JOB yang berubah atau masih berbeda dari mapping SIAD. Kolom “after” adalah hasil clean yang sudah ada; perbedaan dengan SIAD tetap berstatus review, bukan koreksi otomatis. Februari dan Oktober belum memiliki snapshot SIAD dalam folder yang dipakai, sehingga kolom SIAD bulan tersebut ditandai belum tersedia. Laporan ini tidak mengubah data clean atau dashboard.
+
+### Review keputusan per baris
+
+Mulai dari Januari 2026, jalankan `python3 -B scripts/ask-cleaning-review.py 2026-01`, lalu buka `http://127.0.0.1:5173/ask-cleaning-review?month=2026-01` pada server lokal. Ganti `YYYY-MM` untuk bulan berikutnya setelah file clean bulan itu tersedia. Halaman menampilkan semua data, temuan, nilai/KPI, status SIAD, end date dan cut off bila kolomnya tersedia. Temuan mencakup status belum terverifikasi, status tidak aktif dengan KPI 1, end date sebelum cut off, ketidaksesuaian nilai/KPI, perubahan NIK/unit/JOB, dan catatan cleaning. Satu keputusan per baris dapat berupa terima data clean, perlu koreksi, tahan dari KPI, atau perlu cek SIAD; setiap keputusan memerlukan alasan. Tab Report merangkum temuan dan keputusan serta mengekspor CSV. Ekspor JSON keputusan untuk cadangan atau pindah browser. Keputusan tersimpan di browser lokal dan dikunci ke checksum input; halaman tidak mengubah clean ASK, CMS, atau Supabase. Untuk menerapkan koreksi, review keputusan dan jalankan proses cleaning terpisah ke staging.
 
 1. Isi lembar catatan periode pada bagian 5. Pastikan raw, SIAD dan mapping versi yang dipilih tersedia.
 2. Simpan backup clean aktif dan aturan koreksi yang sedang berlaku.

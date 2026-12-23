@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -17,5 +17,11 @@ try{
  const records=await readTransferConfirmations(path);
  assert.equal(records['SYN-001|2026-11'].confirmedBy,'Fictional Reviewer');
  assert.ok(records['SYN-001|2026-11'].confirmedAt);
+ await writeFile(path,JSON.stringify({...records,'SYN-001|2026-02':{nik:'SYN-001',month:'2026-02',decision:'reopened'}}));
+ await saveTransferConfirmation({nik:'SYN-001',month:'2026-03',decision:'exclude',confirmedBy:'Fictional Reviewer',reason:'Fictional reopened transfer'},events,path);
+ const reopened=await readTransferConfirmations(path);
+ assert.equal(reopened['SYN-001|2026-02'],undefined);
+ assert.equal(reopened['SYN-001|2026-03'].decision,'exclude');
+ assert.equal(reopened['SYN-001|2026-11'].decision,'include');
 }finally{await rm(directory,{recursive:true,force:true})}
 console.log('PASS: local ASK transfer confirmation validation and persistence.');

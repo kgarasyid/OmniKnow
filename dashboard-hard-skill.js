@@ -579,8 +579,8 @@ function hardSkillTicketService({name,count,prior,sites=[],source,symptoms=[],ag
    </div>
   </div>
   ${siteAgents.length?`<div class="hard-skill-slide-table-wrap" tabindex="0"><table class="hard-skill-slide-table">
-   <thead><tr><th scope="col">No</th><th scope="col">Nama</th><th scope="col">Tiket</th></tr></thead>
-   <tbody>${siteAgents.map((row,index)=>`<tr><td>${index+1}</td><th scope="row">${el(row.label)}</th><td>${hardSkillNumber.format(row.count)}</td></tr>`).join('')}</tbody>
+   <thead><tr><th scope="col">No</th><th scope="col">Nama</th><th scope="col">Mitra Pengelola</th><th scope="col">Tiket</th></tr></thead>
+   <tbody>${siteAgents.map((row,index)=>`<tr><td>${index+1}</td><th scope="row">${el(row.label)}</th><td>${el(csrMitra(row))}</td><td>${hardSkillNumber.format(row.count)}</td></tr>`).join('')}</tbody>
   </table></div>`:'<p class="hard-skill-slide-empty">Belum ada data nama agen untuk site ini.</p>'}
  </div>` : '';
  return `<section class="hard-skill-ticket-service" data-hard-skill-service-card="${el(drillKey)}">
@@ -855,8 +855,8 @@ function hardSkillGrapariOverview(report,comparison) {
    </div>
   </div>
   ${areaAgents.length?`<div class="hard-skill-slide-table-wrap" tabindex="0"><table class="hard-skill-slide-table">
-   <thead><tr><th scope="col">No</th><th scope="col">Nama</th><th scope="col">Unit</th><th scope="col">Tiket</th></tr></thead>
-   <tbody>${areaAgents.map((row,index)=>`<tr><td>${index+1}</td><th scope="row">${el(row.label)}</th><td>${el(row.location || '—')}</td><td>${hardSkillNumber.format(row.count)}</td></tr>`).join('')}</tbody>
+   <thead><tr><th scope="col">No</th><th scope="col">Nama</th><th scope="col">Unit</th><th scope="col">Mitra Pengelola</th><th scope="col">Tiket</th></tr></thead>
+   <tbody>${areaAgents.map((row,index)=>`<tr><td>${index+1}</td><th scope="row">${el(row.label)}</th><td>${el(row.location || '—')}</td><td>${el(csrMitra(row))}</td><td>${hardSkillNumber.format(row.count)}</td></tr>`).join('')}</tbody>
   </table></div>`:'<p class="hard-skill-slide-empty">Belum ada data nama agen untuk area ini.</p>'}
  </div>` : '';
  return `<section class="hard-skill-slide-card"><header><h5>Total Ticket · ${el(scope)}</h5><small>${el(selectedUnit?hardSkillWorkbookSource:source)}</small></header>

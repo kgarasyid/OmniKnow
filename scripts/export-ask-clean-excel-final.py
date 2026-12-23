@@ -23,9 +23,13 @@ CLEAN_COLUMNS = (
     "attitude", "skill", "knowledge",
     "level_attitude", "level_skill", "level_knowledge",
     "quadrant", "recommendation_ask", "skor_akhir", "talent_pool", "notes_qa",
-    "kpi_included", "excluded_quality_reason", "imputed_fields", "siad_source",
+    "kpi_included", "employee_status_siad", "contract_end_date_siad", "siad_cutoff_date",
+    "employee_status_siad_source",
+    "excluded_quality_reason", "imputed_fields", "siad_source",
 )
 CMS_COLUMNS = tuple(field for field in CLEAN_COLUMNS if field not in {
+    "employee_status_siad", "contract_end_date_siad", "siad_cutoff_date",
+    "employee_status_siad_source",
     "excluded_quality_reason", "imputed_fields", "siad_source",
 })
 FLOAT_FIELDS = {
@@ -78,6 +82,10 @@ HEADERS = {
     "excluded_quality_reasons": "Ringkasan Alasan Excluded Quality",
     "imputed_fields": "Kolom Imputasi",
     "siad_source": "Sumber SIAD",
+    "employee_status_siad": "Status Employee SIAD",
+    "contract_end_date_siad": "End Date Kontrak SIAD",
+    "siad_cutoff_date": "Cut Off SIAD",
+    "employee_status_siad_source": "Sumber Status SIAD",
     "issue": "Kode Temuan",
     "explanation": "Penjelasan",
     "kpi_included": "kpi_included",

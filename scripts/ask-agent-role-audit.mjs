@@ -1,4 +1,5 @@
 const norm=value=>String(value??'').trim().toLocaleLowerCase('id');
+const normJobName=value=>norm(value).replace(/[_\s]+/g,' ');
 const direction=row=>row.direction|| (row.askJob==='Agent'?'agent_to_non':'non_to_agent');
 const transitionKey=row=>{
  const previous=String(row.previousJob||row.askJob||'').trim();
@@ -13,7 +14,7 @@ const transitionLabel=row=>{
 const snapshotDates={'2026-01':'2026-01-26','2026-03':'2026-03-31','2026-04':'2026-04-27','2026-05':'2026-05-05','2026-06':'2026-06-30','2026-07':'2026-07-31','2026-08':'2026-08-31','2026-09':'2026-09-14','2026-10':'2026-10-31','2026-11':'2026-11-30'};
 const decisionMonths=Array.from({length:12},(_,index)=>`2026-${String(index+1).padStart(2,'0')}`);
 const averageFor=(row,months)=>{
- const scores=months.map(month=>row.scores?.[month]).filter(Number.isFinite);
+ const scores=months.map(month=>row.scores?.[month]).filter(score=>Number.isFinite(score)&&score>0);
  return scores.length?Number((scores.reduce((total,score)=>total+score,0)/scores.length).toFixed(2)):null;
 };
 const isConfirmed=(row,confirmations)=>decisionMonths.some(month=>{
@@ -22,6 +23,10 @@ const isConfirmed=(row,confirmations)=>decisionMonths.some(month=>{
  const decision=item?.decision;
  return decision==='include'||decision==='exclude'||decision==='keep'||decision==='review';
  });
+const isReopened=(row,confirmations)=>decisionMonths.some(month=>{
+ const item=confirmations[`${row.nik}|${month}`];
+ return item?.decision==='reopened'&&(item.eventId||'')===(row.id||'');
+});
 
 export function markAlreadyAlignedJobEvents(events,askRows){
  const byNik=new Map();
@@ -45,14 +50,21 @@ export function markAlreadyAlignedJobEvents(events,askRows){
  return events.map(event=>{
   const nik=String(event.nik||'').trim();
   const targetJob=norm(event.currentJob||event.siadExpectedJob);
-  const targetName=norm(event.siadJobName);
+  const targetName=normJobName(event.siadJobName);
   const monthly=byNik.get(nik);
   const next=(eventMonths.get(nik)||[]).filter(month=>month>event.month).sort()[0];
   const period=[...(monthly?.entries()||[])].filter(([month])=>month>=event.month&&(!next||month<next));
   const eventRows=monthly?.get(event.month)||[];
-  const alreadyAligned=!!(targetJob&&targetName&&eventRows.length&&eventRows.every(row=>norm(row.job)===targetJob&&norm(row.job_name)===targetName));
+  const matches=row=>norm(row.job)===targetJob&&normJobName(row.job_name)===targetName;
+  const askMismatchMonths=period.filter(([,rows])=>rows.length!==1||!targetJob||!targetName||!rows.every(matches)).map(([month])=>month).sort();
+  const askAtEvent=eventRows.length===1?eventRows[0]:null;
+  const latest=period.sort(([a],[b])=>a.localeCompare(b)).at(-1);
+  const askLatestMonth=latest?.[0]||'';
+  const askLatestAligned=!!(latest&&latest[1].length===1&&targetJob&&targetName&&latest[1].every(matches));
+  const alreadyAligned=!!(targetJob&&targetName&&eventRows.length&&eventRows.every(matches));
   const noAskInTransitionPeriod=!period.length;
-  return {...event,alreadyAligned,noAskInTransitionPeriod};
+  return {...event,region:askAtEvent?.regional||latest?.[1]?.[0]?.regional||'',alreadyAligned,noAskInTransitionPeriod,askJobAtEvent:askAtEvent?.job||'',
+   askJobNameAtEvent:askAtEvent?.job_name||'',askMismatchMonths,askLatestMonth,askLatestAligned};
  });
 }
 
@@ -64,6 +76,7 @@ export function askAgentRoleAudit(data,query,confirmations={}){
  const search=norm(query.get('q'));
  const channel=query.get('channel')||'';
  const areaSite=query.get('areaSite')||'';
+ const region=query.get('region')||'';
  const unit=query.get('unit')||'';
  const selectedDirection=query.get('direction')||'';
  const selectedTransition=query.get('transition')||'';
@@ -85,8 +98,8 @@ export function askAgentRoleAudit(data,query,confirmations={}){
     !['asc','desc'].includes(sortDir)||
     !['','GraPARI','Call Center','E-Care'].includes(channel)||
     !Number.isSafeInteger(page)||page<1||![25,50,100].includes(requestedSize))return null;
- const periodRows=data.rows.filter(row=>row.month>=from&&row.month<=to&&!(confirmation==='pending'&&(row.alreadyAligned||row.noAskInTransitionPeriod)&&!isConfirmed(row,confirmations)));
- const scoped=periodRows.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!unit||row.unit===unit));
+ const periodRows=data.rows.filter(row=>row.month>=from&&row.month<=to&&!(confirmation==='pending'&&(row.alreadyAligned||row.noAskInTransitionPeriod)&&!isConfirmed(row,confirmations)&&!isReopened(row,confirmations)));
+ const scoped=periodRows.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!region||row.region===region)&&(!unit||row.unit===unit));
  if(selectedTransition.length>160)return null;
  const transitionCounts=new Map();
  for(const row of scoped.filter(row=>!confirmation||(confirmation==='confirmed')===isConfirmed(row,confirmations))){
@@ -112,7 +125,8 @@ export function askAgentRoleAudit(data,query,confirmations={}){
  }
  const options={
   areas:[...new Set(periodRows.filter(row=>!channel||row.channel===channel).map(row=>row.areaSite))].sort(),
-  units:[...new Set(periodRows.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)).map(row=>row.unit))].sort(),
+  regions:[...new Set(periodRows.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)).map(row=>row.region).filter(Boolean))].sort(),
+  units:[...new Set(periodRows.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!region||row.region===region)).map(row=>row.unit))].sort(),
   transitions:[...transitionCounts.values()].sort((a,b)=>a.label.localeCompare(b.label,'id')),
  };
  const exportAll=query.get('export')==='all';

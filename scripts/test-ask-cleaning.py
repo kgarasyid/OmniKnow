@@ -38,6 +38,50 @@ def check_model_and_status():
     assert not cleaner._is_active_siad("Not Active")
 
 
+def check_snapshot_status_requires_matching_identity():
+    reference = {"file_name": "SIAD FICTIONAL JANUARY.xlsx", "by_nik": {
+        "TEST-001": {"full_name": "Fictional Agent", "employee_status": "1", "contract_end_date": "2026-03-31"},
+        "TEST-002": {"full_name": "Fictional Colleague", "employee_status": "0", "contract_end_date": "2026-01-20"},
+    }}
+    status = cleaner.employee_status_from_siad
+    assert status(reference, "TEST-001", " fictional  agent ")[0] == "Aktif"
+    assert status(reference, "TEST-002", "Fictional Colleague")[0] == "Tidak Aktif"
+    assert status(reference, "TEST-002", "Fictional Agent")[0] == "Belum terverifikasi"
+    assert status(reference, "TEST-003", "Fictional Agent")[0] == "Belum terverifikasi"
+    assert status(reference, "TEST-001", "Fictional Agent")[1:] == ("2026-03-31", reference["file_name"])
+    assert status(reference, "TEST-002", "Fictional Agent")[1] == ""
+
+
+def check_kpi_by_score_includes_zero_and_excludes_missing():
+    records = [
+        {**BASE, "nik siad": "TEST-001", "employee name": "Fictional One",
+         "job": "Non Agent", "kuadran ask": "Non Kuadran", "skor akhir": "0"},
+        {**BASE, "nik siad": "TEST-002", "employee name": "Fictional Two",
+         "skor akhir": ""},
+    ]
+    fields = tuple(dict.fromkeys(key for row in records for key in row))
+    header = {str(index): name for index, name in enumerate(fields)}
+    workbook = [(1, header), *((number, {column: row.get(name, "") for column, name in header.items()})
+                                for number, row in enumerate(records, 2))]
+    original = cleaner.workbook_rows
+    cleaner.workbook_rows = lambda *_: iter(workbook)
+    try:
+        clean_stream, issue_stream = StringIO(), StringIO()
+        clean_writer = csv.DictWriter(clean_stream, cleaner.FIELDS)
+        issue_writer = csv.DictWriter(issue_stream, cleaner.ISSUE_FIELDS)
+        clean_writer.writeheader()
+        issue_writer.writeheader()
+        summary = cleaner.process_file(Path("ASK_2026-01.xlsx"), clean_writer, issue_writer,
+                                       kpi_by_score=True, status_cutoff_date="2026-01-31")
+    finally:
+        cleaner.workbook_rows = original
+    clean_rows = list(csv.DictReader(StringIO(clean_stream.getvalue())))
+    assert [row["kpi_included"] for row in clean_rows] == ["1", "0"]
+    assert clean_rows[0]["siad_cutoff_date"] == "2026-01-31"
+    assert summary["kpi_included"] == 1 and summary["excluded_quality"] == 1
+    assert summary["excluded_policy"] == 0
+
+
 def check_regional_uses_master_spelling():
     mapping = {"grapari test": {
         "unit_name": "GraPARI Test", "area": "Area Test",
@@ -77,6 +121,28 @@ def check_duplicate_policy():
     assert summary["excluded_quality"] == 2
     assert summary["identity_review"] == 1
     assert summary["kpi_included"] == 1
+    cleaner.workbook_rows = lambda *_: iter([(1, header), *records])
+    try:
+        clean_stream, issue_stream = StringIO(), StringIO()
+        clean_writer = csv.DictWriter(clean_stream, cleaner.FIELDS)
+        issue_writer = csv.DictWriter(issue_stream, cleaner.ISSUE_FIELDS)
+        clean_writer.writeheader()
+        issue_writer.writeheader()
+        selection = {("2026-10", 3): {
+            "action": "review", "reason": "Fictional duplicate review",
+            "raw_match": {"nik siad": "TEST-002"},
+            "clean_match": {"nik_siad": "TEST-002"},
+            "duplicate_kpi_selection": {"match": {"nik_siad": "TEST-002", "unit_id": "1"},
+                                        "reason": "Fictional approved unit selection"}}}
+        summary = cleaner.process_file(Path("ASK_2026-10.xlsx"), clean_writer, issue_writer,
+                                       placement_decisions=selection)
+    finally:
+        cleaner.workbook_rows = original
+    rows = list(csv.DictReader(StringIO(clean_stream.getvalue())))
+    assert [row["kpi_included"] for row in rows] == ["0", "1", "1"]
+    assert summary["excluded_quality"] == 1 and summary["kpi_included"] == 2
+    assert "duplicate_nik_kpi_selected_approved" in rows[1]["issues"]
+    assert "duplicate_nik_siad" not in rows[1]["issues"]
 
 
 def check_non_grapari_unit_id_precedence():
@@ -108,6 +174,63 @@ def check_approved_operator_scope():
         assert cleaner.approved_operator_value("2026-07", {**source, field:"Different"}, [rule]) is None
 
 
+def check_approved_unit_id_scope():
+    source = {**BASE, "nik siad": "TEST-UNIT", "employee name": "Fictional Agent",
+              "unit id": "OLD-UNIT"}
+    mapping = {"grapari test": {"unit_name": "GraPARI Test", "unit_id": "NEW-UNIT",
+                                "area": "Area Test", "regional": "Region Test", "model": "MOMO"}}
+    rule = {"period": "2026-01", **{field:source[field] for field in
+        ("nik siad", "employee name", "unit id", "unit name")},
+        "corrected_unit_id": "NEW-UNIT"}
+    changed, issues, *_ = cleaner.clean_row("2026-01", "ASK_2026-01.xlsx", 2, source,
+        grapari_mapping=mapping, approved_unit_id_corrections=[rule])
+    assert changed["unit_id"] == "NEW-UNIT" and changed["kpi_included"] == 1
+    assert "corrected_unit_id_mapping_approved" in issues
+    assert source["unit id"] == "OLD-UNIT"
+    unchanged, issues, *_ = cleaner.clean_row("2026-02", "ASK_2026-02.xlsx", 2, source,
+        grapari_mapping=mapping, approved_unit_id_corrections=[rule])
+    assert unchanged["unit_id"] == "OLD-UNIT"
+    assert "corrected_unit_id_mapping_approved" not in issues
+    for field in ("nik siad", "employee name", "unit id", "unit name"):
+        assert cleaner.approved_unit_id_value("2026-01", {**source, field:"Different"}, [rule]) is None
+
+
+def check_approved_kpi_exclusion_scope():
+    source = {**BASE, "nik siad": "TEST-EXCLUDED", "employee name": "Fictional Agent"}
+    rule = {"period": "2026-02", **{field:source[field] for field in
+        ("nik siad", "employee name", "unit id", "unit name")}}
+    excluded, issues, policy_excluded, quality_excluded, _ = cleaner.clean_row(
+        "2026-02", "ASK_2026-02.xlsx", 2, source, approved_kpi_exclusions=[rule])
+    assert excluded["kpi_included"] == 0 and policy_excluded and not quality_excluded
+    assert "excluded_kpi_approved_inactive_siad" in issues
+    included, issues, *_ = cleaner.clean_row(
+        "2026-01", "ASK_2026-01.xlsx", 2, source, approved_kpi_exclusions=[rule])
+    assert included["kpi_included"] == 1 and "excluded_kpi_approved_inactive_siad" not in issues
+    for field in ("nik siad", "employee name", "unit id", "unit name"):
+        assert not cleaner.approved_kpi_exclusion("2026-02", {**source, field:"Different"}, [rule])
+
+
+def check_grapari_mapping_uses_final_operator():
+    from grapari_mapping import load_grapari_mapping
+    export_spec = importlib.util.spec_from_file_location("ask_export_mapping", Path(__file__).with_name("export-ask-clean-excel-final.py"))
+    exporter = importlib.util.module_from_spec(export_spec)
+    export_spec.loader.exec_module(exporter)
+    fields = ("New Name GraPARI 2026", "Area", "Region", "Bisnis Model",
+              "Mitra Pengelola", "UNIT ID SIAD")
+    exporter.HEADERS.update({field:field for field in fields})
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "fictional-mapping.xlsx"
+        exporter.write_xlsx(path, [("List GraPARI Update", fields, [{
+            "New Name GraPARI 2026": "GraPARI Fictional", "Area": "Area Test",
+            "Region": "Region Test", "Bisnis Model": "MOMO",
+            "Mitra Pengelola": "PT Fictional New",
+            "UNIT ID SIAD": "TEST-UNIT",
+        }], False)])
+        entry = load_grapari_mapping(path)["grapari fictional"]
+        assert entry["mitra_pengelola"] == "PT Fictional New"
+        assert entry["unit_id"] == "TEST-UNIT"
+
+
 def check_operator_alias_scope():
     rule = {"period":"2026-09", "source":"PT Fictional Seluler", "mapping":"PT. Fictional Selular"}
     match = cleaner.approved_operator_alias_value
@@ -134,16 +257,42 @@ def check_operator_spelling_without_company_substitution():
     mapping={"grapari test":{"unit_name":"GraPARI Test","regional":"Region Test","area":"Area Test",
                             "model":"MOMO","mitra_pengelola":"PT. Fictional Operator"}}
     source={**BASE,"nik siad":"TEST-SPELLING","mitra pengelola":"PT FICTIONAL OPERATOR"}
-    clean,issues,*_=cleaner.clean_row("2026-09","ASK_2026-09.xlsx",2,source,grapari_mapping=mapping)
+    clean,issues,*_=cleaner.clean_row("2025-08","ASK_2025-08.xlsx",2,source,grapari_mapping=mapping)
     assert clean["mitra_pengelola"]=="PT. Fictional Operator"
     assert "standardized_mitra_pengelola_spelling" in issues and clean["kpi_included"]==1
     for vendor in ("CV. Fictional Operator", "PT. Another Vendor", ""):
-        result,*_=cleaner.clean_row("2026-09","ASK_2026-09.xlsx",2,
+        result,*_=cleaner.clean_row("2025-08","ASK_2025-08.xlsx",2,
                                   {**source,"mitra pengelola":vendor},grapari_mapping=mapping)
         assert result["mitra_pengelola"]==vendor
-    deferred,*_=cleaner.clean_row("2026-09","ASK_2026-09.xlsx",2,source,grapari_mapping=mapping,
+    deferred,*_=cleaner.clean_row("2025-08","ASK_2025-08.xlsx",2,source,grapari_mapping=mapping,
                                   deferred_operator_units=("grapari test",))
     assert deferred["mitra_pengelola"]==source["mitra pengelola"]
+
+
+def check_jan_nov_grapari_operator_uses_final_mapping():
+    mapping = {"grapari test": {"unit_name": "GraPARI Test", "regional": "Region Test",
+                               "area": "Area Test", "model": "MOMO", "unit_id": "TEST-UNIT",
+                               "mitra_pengelola": "PT. Fictional Mapping Operator"}}
+    source = {**BASE, "unit id": "TEST-UNIT", "nik siad": "TEST-MAPPING",
+              "mitra pengelola": "CV. Fictional Previous Operator"}
+    for period in ("2026-01", "2026-08", "2026-09", "2026-10", "2026-11"):
+        clean, issues, *_ = cleaner.clean_row(period, f"ASK_{period}.xlsx", 2, source,
+            grapari_mapping=mapping, deferred_operator_units=("grapari test",))
+        assert clean["mitra_pengelola"] == mapping["grapari test"]["mitra_pengelola"]
+        expected_issue = ("aligned_mitra_pengelola_grapari_mapping_sep_oct" if period in {"2026-09", "2026-10"}
+                          else "aligned_mitra_pengelola_grapari_mapping_approved")
+        assert expected_issue in issues
+        assert clean["kpi_included"] == 1
+    for period in ("2025-12", "2026-12"):
+        clean, issues, *_ = cleaner.clean_row(period, f"ASK_{period}.xlsx", 2, source,
+            grapari_mapping=mapping, deferred_operator_units=("grapari test",))
+        assert clean["mitra_pengelola"] == source["mitra pengelola"]
+        assert "aligned_mitra_pengelola_grapari_mapping_sep_oct" not in issues
+        assert "aligned_mitra_pengelola_grapari_mapping_approved" not in issues
+    unmatched, issues, *_ = cleaner.clean_row("2026-09", "ASK_2026-09.xlsx", 2,
+        {**source, "unit name": "GraPARI Unknown"}, grapari_mapping=mapping)
+    assert unmatched["mitra_pengelola"] == source["mitra pengelola"]
+    assert "aligned_mitra_pengelola_grapari_mapping_sep_oct" not in issues
 
 
 def check_operator_source_and_export():
@@ -196,93 +345,55 @@ def check_operator_source_and_export():
             raise AssertionError("Old CSV format should require cleaning again")
 
 
-def check_call_center_third_party_source():
+def check_contact_center_approved_operator():
     source = {**BASE, "nik siad": "TEST-CC-OPERATOR", "ctp": "Call Center",
               "business model": "Call Center", "unit name": "CC Test",
               "mitra pengelola": "", "unit third party": "PT Fictional CC Vendor"}
-    clean, issues, *_ = cleaner.clean_row("2026-01", "ASK_2026-01.xlsx", 2, source)
-    assert clean["mitra_pengelola"] == source["unit third party"]
-    assert "sourced_call_center_mitra_from_third_party" in issues
-    assert clean["kpi_included"] == 1 and source["mitra pengelola"] == ""
-    conflict, issues, *_ = cleaner.clean_row("2026-01", "ASK_2026-01.xlsx", 2,
-        {**source, "mitra pengelola": "PT Fictional Other"})
-    assert conflict["mitra_pengelola"] == source["unit third party"]
-    assert "sourced_call_center_mitra_from_third_party" in issues
-    no_third, issues, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2,
-        {**source, "unit third party": ""})
-    assert no_third["mitra_pengelola"] == ""
-    assert "sourced_call_center_mitra_from_third_party" not in issues
-    ecare, issues, *_ = cleaner.clean_row("2026-01", "ASK_2026-01.xlsx", 2,
-        {**source, "ctp": "E-Care", "business model": "E-Care"})
-    assert ecare["mitra_pengelola"] == source["unit third party"]
-    assert "sourced_ecare_mitra_from_third_party" in issues
-    assert "sourced_call_center_mitra_from_third_party" not in issues
-    ecare_no_third, issues, *_ = cleaner.clean_row("2026-01", "ASK_2026-01.xlsx", 2,
-        {**source, "ctp": "E-Care", "business model": "E-Care", "unit third party": ""})
-    assert ecare_no_third["mitra_pengelola"] == ""
-    assert "sourced_ecare_mitra_from_third_party" not in issues
-
-
-def check_november_siad_vendor_requires_unit_and_ctp():
+    for period in ("2026-01", "2026-11"):
+        for channel in ("Call Center", "E-Care"):
+            for raw_operator, third_party in (("", "PT Fictional CC Vendor"),
+                                              ("PT Fictional Other", ""), ("", ""),
+                                              ("PT. INFOMEDIA NUSANTARA", "PT Fictional Vendor")):
+                row = {**source, "ctp": channel, "business model": channel,
+                       "mitra pengelola": raw_operator, "unit third party": third_party}
+                clean, issues, *_ = cleaner.clean_row(period, f"ASK_{period}.xlsx", 2, row)
+                assert clean["mitra_pengelola"] == "PT. INFOMEDIA NUSANTARA"
+                assert clean["kpi_included"] == 1
+                assert "imputed_mitra_pengelola_siad_november" not in issues
+                assert "sourced_call_center_mitra_from_third_party" not in issues
+                assert "sourced_ecare_mitra_from_third_party" not in issues
+                assert ("aligned_mitra_pengelola_contact_center_approved" in issues) == \
+                       ((third_party or raw_operator) != "PT. INFOMEDIA NUSANTARA")
     serial = lambda day: str((day - date(1899, 12, 30)).days)
-    record = {"nik": "SIAD-001", "full_name": "Fictional Agent", "unit_id": "50003",
-              "unit_name": "CC Test", "ctp": "Call Center",
-              "company_or_vendor": "PT Fictional SIAD Vendor",
-              "contract_start_date": serial(date(2026, 10, 1)),
-              "contract_end_date": serial(date(2026, 12, 31))}
-    reference = {"file_name": "FICTIONAL SIAD.xlsx", "by_nik": {record["nik"]: [record]},
-                 "by_name": {"fictional agent": [record]}}
-    source = {**BASE, "nik siad": record["nik"], "employee name": record["full_name"],
-              "unit id": record["unit_id"], "unit name": record["unit_name"],
-              "ctp": "Call Center", "business model": "Call Center",
-              "mitra pengelola": "", "unit third party": ""}
-    clean, issues, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2, source,
-                                         november_vendor_ref=reference)
-    assert clean["mitra_pengelola"] == record["company_or_vendor"]
-    assert clean["siad_source"] == reference["file_name"]
-    assert clean["kpi_included"] == 1 and clean["identity_review"] == 0
-    assert "imputed_mitra_pengelola_siad_november" in issues
-    for field, value in (("employee name", "Different Agent"), ("unit id", "90001"),
-                         ("unit name", "CC Different"), ("ctp", "E-Care")):
-        result, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2,
-                                      {**source, field: value}, november_vendor_ref=reference)
-        assert result["mitra_pengelola"] == ""
-    old_month, *_ = cleaner.clean_row("2026-10", "ASK_2026-10.xlsx", 2, source,
-                                     november_vendor_ref=reference)
-    assert old_month["mitra_pengelola"] == ""
-    by_name, issues, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2,
-        {**source, "nik siad": "ASK-DIFFERENT"}, november_vendor_ref=reference)
-    assert by_name["mitra_pengelola"] == record["company_or_vendor"]
-    assert by_name["nik_siad"] == "ASK-DIFFERENT" and by_name["identity_review"] == 1
-    assert "imputed_mitra_pengelola_siad_november_name" in issues
-    outside = {**record, "contract_start_date": serial(date(2026, 12, 1))}
-    outside_ref = {**reference, "by_nik": {record["nik"]: [outside]}}
-    result, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2, source,
-                                   november_vendor_ref=outside_ref)
-    assert result["mitra_pengelola"] == ""
-    ecare_record = {**record, "nik": "SIAD-ECARE", "unit_id": "90001",
-                    "unit_name": "ECARE Test", "ctp": "E-Care"}
-    ecare_ref = {"file_name": "FICTIONAL SIAD.xlsx",
-                 "by_nik": {ecare_record["nik"]: [ecare_record]},
-                 "by_name": {"fictional agent": [ecare_record]}}
-    ecare_source = {**source, "nik siad": ecare_record["nik"], "unit id": "90001",
-                    "unit name": "E-Care Test", "ctp": "E-Care", "business model": "E-Care"}
-    ecare, issues, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 3,
-                                         ecare_source, november_vendor_ref=ecare_ref)
-    assert ecare["mitra_pengelola"] == ecare_record["company_or_vendor"]
-    assert ecare["kpi_included"] == 1
-    assert "imputed_mitra_pengelola_siad_november" in issues
+    siad_record = {"nik": "SIAD-OTHER", "full_name": "Fictional Agent",
+                   "unit_id": "1", "unit_name": "CC Test", "ctp": "Call Center",
+                   "company_or_vendor": "PT Fictional Staffing",
+                   "contract_start_date": serial(date(2026, 1, 1)),
+                   "contract_end_date": serial(date(2026, 12, 31))}
+    reference = {"by_nik": {siad_record["nik"]: [siad_record]},
+                 "by_name": {"fictional agent": [siad_record]}}
+    reviewed, _, *_ = cleaner.clean_row("2026-11", "ASK_2026-11.xlsx", 2,
+        {**source, "nik siad": "ASK-OTHER", "employee name": "Fictional Agent",
+         "unit id": "1", "unit third party": ""}, november_identity_ref=reference)
+    assert reviewed["identity_review"] == 1
+    assert reviewed["mitra_pengelola"] == "PT. INFOMEDIA NUSANTARA"
+    assert reviewed["siad_source"] == ""
 
 
 if __name__ == "__main__":
     check_model_and_status()
+    check_snapshot_status_requires_matching_identity()
+    check_kpi_by_score_includes_zero_and_excludes_missing()
     check_regional_uses_master_spelling()
     check_duplicate_policy()
     check_non_grapari_unit_id_precedence()
     check_operator_source_and_export()
     check_approved_operator_scope()
+    check_approved_unit_id_scope()
+    check_approved_kpi_exclusion_scope()
+    check_grapari_mapping_uses_final_operator()
     check_operator_alias_scope()
     check_operator_spelling_without_company_substitution()
-    check_call_center_third_party_source()
-    check_november_siad_vendor_requires_unit_and_ctp()
+    check_jan_nov_grapari_operator_uses_final_mapping()
+    check_contact_center_approved_operator()
     print("ASK cleaning regression checks passed")

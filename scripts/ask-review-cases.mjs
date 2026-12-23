@@ -17,7 +17,7 @@ export function buildAskReviewCases(rows){
   let previous=null;
   for(const [month,row] of [...months].sort(([a],[b])=>a.localeCompare(b))){
    if(!row){previous=null;continue}
-   const common={month,nik,name:row.employee_name||'',channel:row.ctp||'',areaSite:row.area||'',unit:row.unit_name||'',
+   const common={month,nik,name:row.employee_name||'',channel:row.ctp||'',areaSite:row.area||'',region:row.regional||'',unit:row.unit_name||'',
     unitId:row.unit_id||'',job:row.job||'',jobName:row.job_name||'',siadJob:row.job_siad||'',
     siadJobName:row.job_name_siad||'',siadStatus:row.employee_status_siad||'',score:row.skor_akhir,
     kpiIncluded:row.kpi_included===true};
@@ -42,13 +42,13 @@ export function askReviewCases(data,query){
  if(!['location','mismatch'].includes(type))return null;
  let from=query.get('from')||'2026-01',to=query.get('to')||'2026-11';
  if(from>to)[from,to]=[to,from];
- const search=norm(query.get('q')),channel=query.get('channel')||'',areaSite=query.get('areaSite')||'',unit=query.get('unit')||'';
+ const search=norm(query.get('q')),channel=query.get('channel')||'',areaSite=query.get('areaSite')||'',region=query.get('region')||'',unit=query.get('unit')||'';
  const employeeStatus=query.get('employeeStatus')||'',inKpi=query.get('inKpi')||'',detail=query.get('detail')||'';
  const page=Number(query.get('page')||1),limit=Number(query.get('limit')||100);
  if(!['','GraPARI','Call Center','E-Care'].includes(channel)||!['','0','1'].includes(employeeStatus)||!['','0','1'].includes(inKpi)||
   !['',...(type==='location'?['ctp','unit']:['job','jobName'])].includes(detail)||!Number.isSafeInteger(page)||page<1||![25,50,100].includes(limit))return null;
  const period=data[type].filter(row=>row.month>=from&&row.month<=to);
- const scoped=period.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!unit||row.unit===unit)&&
+ const scoped=period.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!region||row.region===region)&&(!unit||row.unit===unit)&&
   (!employeeStatus||String(row.siadStatus)===employeeStatus)&&(!inKpi||String(row.kpiIncluded?1:0)===inKpi)&&
   (!detail||(type==='location'?(detail==='ctp'?row.ctpChanged:row.unitChanged):(detail==='job'?row.jobMatch===false:row.jobNameMatch===false))));
  const found=scoped.filter(row=>!search||[row.nik,row.name,row.unit,row.previousUnit,row.previousCtp,row.jobName,row.siadJobName].some(value=>norm(value).includes(search)));
@@ -56,6 +56,7 @@ export function askReviewCases(data,query){
  return {available:true,type,total:found.length,from,to,page:exportAll?1:page,pages:Math.max(1,Math.ceil(found.length/limit)),
   start:found.length?(exportAll?1:start+1):0,end:exportAll?found.length:Math.min(start+limit,found.length),
   options:{areas:[...new Set(period.filter(row=>!channel||row.channel===channel).map(row=>row.areaSite))].sort(),
-   units:[...new Set(period.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)).map(row=>row.unit))].sort()},
+   regions:[...new Set(period.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)).map(row=>row.region).filter(Boolean))].sort(),
+   units:[...new Set(period.filter(row=>(!channel||row.channel===channel)&&(!areaSite||row.areaSite===areaSite)&&(!region||row.region===region)).map(row=>row.unit))].sort()},
   rows:exportAll?found:found.slice(start,start+limit)};
 }

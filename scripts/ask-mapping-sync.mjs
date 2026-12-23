@@ -4,7 +4,7 @@ export const mappingValues=row=>Object.fromEntries(fields.map(k=>[k,row[k]??null
 export function applyMapping(rows,records){
  return rows.map(row=>{
   const record=records[row.nik_siad+'|'+String(row.periode_date).slice(0,7)];
-  return record?.after?{...row,...record.after}:row;
+  return record?.after?{...row,...record.after,ask_transfer_kpi_override:record.after.kpi_included===true}:row;
  });
 }
 export function planMapping(input,event,rows,previous){

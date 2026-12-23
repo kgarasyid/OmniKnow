@@ -13,7 +13,7 @@ if (process.env.VERCEL_ENV === 'production') {
 await mkdir(output, { recursive: true });
 await copyFile(new URL('index.html', root), new URL('index.html', output));
 await mkdir(new URL('logo/', output), { recursive: true });
-for (const file of ['logo/luna-logo.png', 'logo/luna-wordmark.svg', 'logo/luna-wordmark-light.svg', 'grapari-map.html','training-results.html', 'cms.html', 'cms.js', 'cms.css', 'help.html', 'help.js', 'survey-monitor.js', 'survey-feed-template.gs', 'dashboard-period.js', 'dashboard-insights.js', 'dashboard-hard-skill.js', 'dashboard-downloads.js', 'dashboard-workspace.js', 'dashboard-workspace.css', 'manrope.woff2', 'manrope-OFL.txt']) {
+for (const file of ['logo/luna-logo.png', 'logo/luna-avatar.png', 'logo/luna-wordmark.svg', 'logo/luna-wordmark-light.svg', 'grapari-map.html','training-results.html', 'cms.html', 'cms.js', 'cms.css', 'help.html', 'help.js', 'survey-monitor.js', 'survey-feed-template.gs', 'dashboard-period.js', 'dashboard-insights.js', 'dashboard-hard-skill.js', 'dashboard-downloads.js', 'dashboard-workspace.js', 'dashboard-workspace.css', 'manrope.woff2', 'manrope-OFL.txt']) {
   await copyFile(new URL(file, root), new URL(file, output));
 }
 const bytes = await readFile(new URL('index.html', output));

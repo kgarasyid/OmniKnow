@@ -57,6 +57,7 @@ function testPairDetails(rows) {
     .map(row => ({
       id: row.id || '',
       name: row.name || row.id || 'Peserta tanpa nama',
+      mitraPengelola: row.mitraPengelola || row.mitra_pengelola || '',
       channel: row.channel || 'CTP belum terpetakan',
       area: row.area || row.site || row.region || row.unit || 'Area belum tercatat',
       region: row.region || '',

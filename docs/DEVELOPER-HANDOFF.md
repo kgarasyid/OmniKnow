@@ -13,6 +13,16 @@ npm run dev
 
 Open http://127.0.0.1:5173. Edit source, save, and refresh. There are no npm application dependencies. If npm is unavailable, run `node scripts/serve.mjs` directly.
 
+## Local Supabase reports
+
+`npm run dev` loads the ignored `.env.local` file. To use the existing OmniKnow database, set `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY`, then set `SUPABASE_REPORTS_ENABLED=true` for ASK plus Learning/Hard Skill. `SUPABASE_GRAPARI_MAP_ENABLED=true` separately enables the Supabase map snapshot. Restart the server after changing configuration. Never commit the file or put the key in browser code. Startup fails if report flags are enabled without credentials, rather than silently showing local workbooks.
+
+ASK details read `ask_employees.mitra_pengelola` for the selected reporting month when Supabase is enabled; multi-month ranking retains the latest included placement metadata. Missing values remain blank in the API and display as “—”. Some supplemental Learning fields still use packaged fallback snapshots; switching the report flags does not prove that all online deployment settings or assets match this checkout.
+
+Local development uses the active `private-data/ask-clean-2026/2026-??/clean_rows.csv` files for ASK when Supabase report credentials are absent. It reads the same cleaned columns and KPI flag through the shared report builder; raw ASK workbooks are used only when the clean folder is unavailable. Restart localhost after changing clean files.
+
+The ASK Ranking “Tanpa skor bulan terakhir” tab uses the local SIAD 30 November 2026 snapshot for `employee_status` when that file is present. It shows Status Employee and a month-by-month “Tidak masuk KPI per ...” note in place of AVG and Rank, with a 0/1 status filter. The deployment report API has no SIAD status source yet, so these fields appear as unavailable there.
+
 ## Source map
 
 | File | Responsibility |
@@ -56,3 +66,17 @@ Demo history and some legacy edits use browser `localStorage`; those edits do no
 ## Git and deployment access
 
 This checkout already has Git history and a GitHub `origin`; do not run `git init` or create a replacement Vercel project. Keep original workbooks, credentials, browser storage and `.vercel` state out of Git. The local `deployment-data/` directory is ignored; a production release needs reviewed, authorized snapshots included through the intended release process. Confirm the target Vercel project, Git commit, data access and environment variables before any deployment. The older first-time connection procedure in [REMOTE-SETUP.md](REMOTE-SETUP.md) is retained as a historical handoff record.
+
+
+## Manual ASK KPI decisions by month
+
+ASK Ranking provides **Review KPI** with four choices: verified inclusion, confirmed exclusion, included pending score review, and excluded pending score review. The form requires a start/end month, explanation, and reviewer name. The end month defaults to the start month. Each month in the explicit range is stored independently; later months do not inherit a decision. All requested months must have exactly one source row for the NIK. Inclusion requires valid 0–100 A/S/K and final scores; valid zero is allowed. SIAD contract dates are not used to infer joining.
+
+Inclusion pending review moves the person from the visible active ranking to Review Nilai ASK for any selected month still under review, while their eligible scores continue to determine KPI totals, averages and rank positions. Consequently displayed ranking numbers can have gaps. Excluded months are removed from KPI totals and AVG denominators. ASK Ranking AVG and the JOB audit AVG divide by the count of positive scores only. A source zero stays visible but does not enter the AVG numerator or denominator; ten positive months out of January–November therefore divide by ten. With no positive month, AVG and rank show as unavailable. Confirmed exclusion is listed in Sudah Terkonfirmasi. Older confirmed exclusions can coexist with an active ranking for a later eligible month. Review/confirmed panels list individual month decisions and allow editing; previous decisions remain in audit history. Each panel has a separate CSV export of monthly decisions.
+
+The local-only `/api/local-ask-monthly-decisions` endpoint saves atomically to ignored `private-data/ask-monthly-kpi-decisions.json`. Decisions are applied after existing local overrides to the shared local reporting source and included in the cache key. They persist across server restarts. This workflow does not publish to Supabase or rewrite the source Excel files. No real decisions are seeded by implementation or tests. Production support would require durable authenticated storage and an explicitly authorized release.
+
+Validation: `node scripts/test-ask-monthly-decisions.mjs`, `npm run build`, `npm run check`. Monthly tests cover four outcomes, historical/month isolation, rank gaps, AVG denominators, concurrent saves, atomic range validation, persisted history and valid zero scores. At implementation, the existing `test-ask-four-month-ranking.mjs` fails at line 31 (`9 !== 4`) against both the pre-change HEAD ranking implementation and the new implementation; its older zero-score expectation is not changed by this feature.
+
+Review Nilai ASK now presents one row per person with source scores across the selected months, pending month markers, KPI status, reason, and a month selector with Konfirmasi. The 23 existing all-zero January–November cases are shown in that grid with the display reason “Perlu Review ASK”; they remain excluded under the existing zero-score decision until an explicit per-person/month confirmation changes them. Opening confirmation for a zero-score person defaults to January–November, and subsequent choices can target a single remaining month. Explicitly confirmed months are retained in decision history, and a fully confirmed zero-score person leaves the pending grid. No new decisions are seeded for these 23 people by the display change.
+The Review Nilai ASK grid also displays JOB, Job Name, CTP, Area / Site, Unit, Region, and Mitra Pengelola. Monthly decisions use these fields from the corresponding clean ASK row. The all-zero group uses the same metadata carried by its ASK ranking record.

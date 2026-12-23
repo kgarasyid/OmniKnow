@@ -48,6 +48,7 @@ assert.deepEqual(jobEvents.map(row=>row.alreadyAligned),[true,false,false,false,
 assert.deepEqual(jobEvents.map(row=>row.noAskInTransitionPeriod),[false,false,true,false,true,false]);
 const jobAudit={...audit,rows:jobEvents};
 assert.deepEqual(askAgentRoleAudit(jobAudit,query({confirmation:'pending'})).rows.map(row=>row.nik),['90000004','90000006','90000007']);
+assert.deepEqual(askAgentRoleAudit(jobAudit,query({confirmation:'pending'}),{'90000003|2026-04':{decision:'reopened',eventId:'first'}}).rows.map(row=>row.nik),['90000003','90000004','90000006','90000007']);
 assert.equal(askAgentRoleAudit(jobAudit,query({confirmation:'confirmed'}),{'90000003|2026-04':{decision:'keep',eventId:'first'}}).total,1);
 const sortable={...audit,rows:Array.from({length:26},(_,index)=>({month:'2026-11',nik:`SYN-${String(index).padStart(3,'0')}`,name:`Fictional ${index}`,siadStartDate:`2026-11-${String(index+1).padStart(2,'0')}`,scores:{'2026-11':index},channel:'Call Center'}))};
 assert.equal(askAgentRoleAudit(sortable,query({sortKey:'score:2026-11',sortDir:'desc',limit:'25'})).rows[0].scores['2026-11'],25);

@@ -1,6 +1,6 @@
 """Dry-run ASK cleaning. Keep source workbooks unchanged and output files private.
 
-Usage: python3 -B scripts/clean-ask-raw-final.py RAW_DIR OUTPUT_DIR YYYY-MM [SIAD_PATH]
+Usage: python3 -B scripts/clean-ask-raw-final.py RAW_DIR OUTPUT_DIR YYYY-MM [SIAD_PATH [STATUS_CUTOFF_YYYY-MM-DD]] [--kpi-by-score]
 """
 
 import csv
@@ -16,6 +16,9 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
+
+from ask_siad_placement import load_decisions, apply_decision, explanation as placement_explanation, APPLIED as PLACEMENT_APPLIED, REVIEW as PLACEMENT_REVIEW, NAME as SIAD_NAME_APPROVED, NIK as SIAD_NIK_CONFIRMED
+from ask_job_corrections import corrected_job, load_rules as load_job_rules, quadrant_from_scores
 
 from grapari_mapping import load_grapari_mapping, normalize_grapari_unit, normalize_regional, normalize_unit_key, load_non_grapari_mapping
 
@@ -42,17 +45,23 @@ FIELDS = ("period", "periode_date", "source_file", "sheet", "excel_row", "nik_si
           "level_attitude", "level_skill", "level_knowledge", "quadrant",
           "recommendation_ask", "skor_akhir", "skor_akhir_source", "talent_pool", "notes_qa",
           "segment", "kpi_included", "excluded_quality_reason", "identity_review",
-          "imputed_fields", "siad_source", "issues")
+          "imputed_fields", "siad_source", "employee_status_siad", "contract_end_date_siad",
+          "siad_cutoff_date", "employee_status_siad_source", "issues")
 ISSUE_FIELDS = ("period", "source_file", "sheet", "excel_row", "issue", "explanation", "kpi_included")
 ISSUE_DESCRIPTIONS = {
-    "sourced_call_center_mitra_from_third_party": "Mitra Pengelola Call Center mengikuti Unit Third Party raw yang terisi; kedua nilai raw tetap tersedia di Kolom Terpilih.",
-    "sourced_ecare_mitra_from_third_party": "Mitra Pengelola E-Care mengikuti Unit Third Party raw yang terisi; kedua nilai raw tetap tersedia di Kolom Terpilih.",
-    "imputed_mitra_pengelola_siad_november": "Mitra Pengelola Call Center/E-Care November diisi dari SIAD setelah NIK, nama, Unit ID, nama unit, CTP, dan masa kontrak cocok.",
-    "imputed_mitra_pengelola_siad_november_name": "NIK ASK tidak ditemukan di SIAD; nama unik, Unit ID, nama unit, CTP, dan masa kontrak cocok. NIK berbeda tetap perlu review identitas.",
-    "partial_november_siad_contract": "Kontrak SIAD hanya mencakup sebagian November; tanggal penempatan perlu review.",
+    "corrected_non_agent_role_approved": "JOB SPV_CHO, SPV_CHOSPV_CHO, SPV_QA, TL_CHO, TL_QA, atau TL_DESK disesuaikan ke kategori Non Agent yang disetujui; baris tidak masuk KPI dan JOB raw tersedia di Kolom Terpilih.",
+    "corrected_job_cs_mapping_approved": "JOB CS SAR disesuaikan menjadi CS mulai bulan start date SIAD yang disetujui; JOB raw tetap tersedia di Kolom Terpilih.",
+    "corrected_quadrant_cs_mapping_approved": "Kuadran dan rekomendasi dihitung dari skor A/S/K setelah JOB disetujui menjadi CS; kuadran raw tetap tersedia di Kolom Terpilih.",
+    "corrected_nik_siad_approved": "NIK dikoreksi sesuai SIAD dan persetujuan pengguna untuk identitas dan bulan ini; NIK raw tetap tersedia di Kolom Terpilih.",
+    "aligned_mitra_pengelola_contact_center_approved": "Mitra Pengelola Call Center/E-Care mengikuti keputusan pengguna: PT. INFOMEDIA NUSANTARA. Unit Third Party dan Mitra Pengelola raw tetap tersedia di Kolom Terpilih.",
     "standardized_mitra_pengelola_spelling": "Kapital, spasi, dan tanda baca Mitra Pengelola diseragamkan dengan ejaan perusahaan yang sama pada mapping final; tidak mengganti perusahaan atau PT/CV.",
     "standardized_mitra_pengelola_mapping_approved": "Penulisan Mitra Pengelola diseragamkan persis dengan mapping unit berdasarkan pasangan nama dan bulan yang disetujui pengguna; nilai raw tetap tersedia di Kolom Terpilih.",
+    "aligned_mitra_pengelola_grapari_mapping_sep_oct": "Mitra Pengelola GraPARI September/Oktober 2026 disamakan dengan daftar GraPARI aktif mapping final sesuai keputusan pengguna; nilai raw tetap tersedia di Kolom Terpilih.",
+    "aligned_mitra_pengelola_grapari_mapping_approved": "Mitra Pengelola GraPARI disamakan dengan mapping final yang berlaku untuk bulan Januari–November 2026 sesuai keputusan pengguna; nilai raw tetap tersedia di Kolom Terpilih.",
     "corrected_mitra_pengelola_approved": "Mitra Pengelola dikoreksi sesuai keputusan pengguna untuk identitas, unit, dan bulan yang disetujui; nilai raw tetap tersedia di Kolom Terpilih.",
+    "corrected_unit_id_mapping_approved": "Unit ID dikoreksi ke mapping final untuk identitas dan bulan yang disetujui; Unit ID raw tetap tersedia di Kolom Terpilih.",
+    "corrected_business_model_mapping_approved": "Business Model dikoreksi ke mapping final untuk identitas dan bulan yang disetujui; model raw tetap tersedia di Kolom Terpilih.",
+    "excluded_kpi_approved_inactive_siad": "Baris dikeluarkan dari KPI bulan ini sesuai keputusan pengguna setelah review status SIAD; nilai raw tetap tersedia di Kolom Terpilih.",
     "siad_unit_conflict": "Unit pada snapshot SIAD berbeda dari unit raw bulan laporan; data penempatan yang kosong tidak diisi dari SIAD.",
     "imputed_unit_id_mapping": "Unit ID kosong diisi dari UNIT ID SIAD pada mapping final setelah nama unit, regional dan area cocok.",
     "imputed_unit_id": "Unit ID kosong diisi dari referensi SIAD.",
@@ -67,6 +76,7 @@ ISSUE_DESCRIPTIONS = {
     "unit_channel_mismatch": "Nama unit dan CTP raw tidak selaras; perlu konfirmasi sebelum koreksi channel.",
     "missing_nik_siad": "NIK SIAD kosong; tetap dihitung di agregat jika skor & segmen valid, perlu dilengkapi.",
     "duplicate_nik_siad": "NIK SIAD duplikat dalam file yang sama; baris duplikat dikeluarkan dari KPI.",
+    "missing_final_score_for_kpi": "Skor Akhir sumber kosong atau tidak valid; dikeluarkan dari KPI menurut aturan nilai tersedia.",
     "missing_unit_id": "Unit ID kosong; perlu dilengkapi untuk pemetaan unit.",
     "unmapped_ctp": "CTP tidak dikenali (bukan GraPARI, Call Center, atau E-Care); dikeluarkan dari KPI.",
     "unmapped_business_model": "Business Model GraPARI kosong/tidak dikenali (bukan MOMO/Mitra/TOMO); dikeluarkan dari KPI.",
@@ -100,6 +110,7 @@ QUALITY_ISSUES = (
     "unrecognized_quadrant",
     "quadrant_score_mismatch",
     "duplicate_nik_siad",
+    "missing_final_score_for_kpi",
 )
 SUMMARY_FIELDS = ("period", "raw_rows", "non_agent", "cs_sar", "non_kuadran",
                   "excluded_policy", "excluded_quality", "excluded_quality_reasons",
@@ -109,7 +120,7 @@ SUMMARY_FIELDS = ("period", "raw_rows", "non_agent", "cs_sar", "non_kuadran",
 
 
 def month_from_name(name):
-    match = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\.xlsx", name, re.I)
+    match = re.fullmatch(r"Data Attitude Skill Knowledge - ([A-Za-z]+) (\d{4})\s*\.xlsx", name, re.I)
     if match and (month := MONTHS.get(match[1].casefold())):
         return f"{match[2]}-{month:02d}"
     match = re.fullmatch(r"ASK_(\d{4})-(0[1-9]|1[0-2])\.xlsx", name, re.I)
@@ -262,6 +273,7 @@ def load_siad_reference(siad_file):
             "job_name": cells.get(header.get("job_name", ""), "").strip(),
             "company_or_vendor": cells.get(header.get("company_or_vendor", ""), "").strip(),
             "employee_status": cells.get(header.get("employee_status", ""), "").strip(),
+            "contract_end_date": cells.get(header.get("contract_end_date", ""), "").strip(),
             "area": grapari_area.get(nik, "") or cells.get(header.get("area", ""), "").strip(),
             "regional": cells.get(header.get("regional", header.get("region", "")), "").strip(),
         }
@@ -286,15 +298,26 @@ def match_siad_record(siad_ref, nik, employee_name, unit_id, unit_name, job_name
     return next(iter(by_identity.values())) if len(by_identity) == 1 else None
 
 
-def load_november_vendor_reference(siad_file):
-    """Read SIAD's CTP-qualified roster without altering the usual SIAD lookup."""
+def employee_status_from_siad(siad_ref, nik, employee_name):
+    """Report snapshot status only when final NIK and name identify the same person."""
+    if not siad_ref:
+        return "Belum terverifikasi", "", ""
+    record = siad_ref["by_nik"].get(nik) if nik else None
+    if not record or normalize_text(record["full_name"]) != normalize_text(employee_name):
+        return "Belum terverifikasi", "", siad_ref["file_name"]
+    status = {"1": "Aktif", "0": "Tidak Aktif"}.get(record["employee_status"], "Belum terverifikasi")
+    return status, record.get("contract_end_date", ""), siad_ref["file_name"]
+
+
+def load_november_identity_reference(siad_file):
+    """Read the November SIAD roster to preserve name-only identity review."""
     rows = iter(workbook_rows(siad_file, "clean data"))
     _, header_cells = next(rows)
     header = {label.strip().casefold(): column for column, label in header_cells.items() if label.strip()}
     required = {"nik", "full_name", "unit_id", "unit_name", "ctp", "company_or_vendor",
                 "contract_start_date", "contract_end_date"}
     if missing := required - header.keys():
-        raise ValueError(f"Missing SIAD November vendor columns: {sorted(missing)}")
+        raise ValueError(f"Missing SIAD November identity columns: {sorted(missing)}")
     by_nik, by_name = {}, {}
     for _, cells in rows:
         record = {label: cells.get(header[label], "").strip() for label in required}
@@ -302,42 +325,33 @@ def load_november_vendor_reference(siad_file):
             by_nik.setdefault(record["nik"], []).append(record)
         if record["full_name"]:
             by_name.setdefault(normalize_text(record["full_name"]), []).append(record)
-    return {"file_name": siad_file.name, "by_nik": by_nik, "by_name": by_name}
+    return {"by_nik": by_nik, "by_name": by_name}
 
 
-def excel_date(value):
-    try:
-        return date(1899, 12, 30) + timedelta(days=int(Decimal(value))) if value else None
-    except (InvalidOperation, OverflowError, ValueError):
-        return None
-
-
-def november_siad_vendor(source, unit_id, unit_name, channel, reference):
-    """Return a uniquely matched vendor and method when its contract overlaps November."""
+def november_name_identity_review(source, unit_id, unit_name, channel, reference):
+    """Flag the same uniquely qualified name-only SIAD match as before."""
     if not reference or channel not in {"Call Center", "E-Care"}:
-        return None
+        return False
     nik = source.get("nik siad", "").strip()
     name = normalize_text(source.get("employee name", ""))
-    candidates = reference["by_nik"].get(nik, []) if nik else []
-    method = "nik"
-    if not candidates:
-        candidates = reference["by_name"].get(name, []) if name else []
-        method = "name"
+    if not nik or nik in reference["by_nik"] or not name:
+        return False
+    candidates = reference["by_name"].get(name, [])
     if len(candidates) != 1:
-        return None
+        return False
     record = candidates[0]
     ctp_key = lambda value: re.sub(r"[^a-z0-9]", "", value.casefold())
-    if (not name or normalize_text(record["full_name"]) != name
-            or clean_unit_id(record["unit_id"]) != unit_id
+    if (clean_unit_id(record["unit_id"]) != unit_id
             or ctp_key(record["unit_name"]) != ctp_key(unit_name)
             or ctp_key(record["ctp"]) != ctp_key(channel)
             or not record["company_or_vendor"]):
-        return None
-    start, end = (excel_date(record[field]) for field in ("contract_start_date", "contract_end_date"))
-    if not start or not end or start > date(2026, 11, 30) or end < date(2026, 11, 1):
-        return None
-    partial = start > date(2026, 11, 1) or end < date(2026, 11, 30)
-    return record["company_or_vendor"], method, partial
+        return False
+    try:
+        start, end = (date(1899, 12, 30) + timedelta(days=int(Decimal(record[field])))
+                      for field in ("contract_start_date", "contract_end_date"))
+    except (InvalidOperation, OverflowError, ValueError):
+        return False
+    return start <= date(2026, 11, 30) and end >= date(2026, 11, 1)
 
 
 def approved_operator_value(period, source, rules):
@@ -348,6 +362,26 @@ def approved_operator_value(period, source, rules):
     if len(matches) > 1:
         raise ValueError("Ambiguous approved Mitra Pengelola correction")
     return matches[0]["corrected_mitra_pengelola"] if matches else None
+
+
+def approved_unit_id_value(period, source, rules):
+    """Match an approved correction to one exact raw identity and placement."""
+    matches = [rule for rule in rules if rule["period"] == period and all(
+        str(source.get(field, "")).strip() == rule[field]
+        for field in ("nik siad", "employee name", "unit id", "unit name"))]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous approved Unit ID correction")
+    return matches[0]["corrected_unit_id"] if matches else None
+
+
+def approved_kpi_exclusion(period, source, rules):
+    """Exclude only an explicitly approved raw identity and placement."""
+    matches = [rule for rule in rules if rule["period"] == period and all(
+        str(source.get(field, "")).strip() == rule[field]
+        for field in ("nik siad", "employee name", "unit id", "unit name"))]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous approved KPI exclusion")
+    return bool(matches)
 
 
 def approved_operator_alias_value(period, value, mapped_value, rules):
@@ -372,12 +406,30 @@ def operator_spelling_lookup(mapping):
 
 def clean_row(period, source_file, number, source, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None,
               approved_operator_corrections=(), approved_operator_aliases=(),
-              operator_spellings=None, deferred_operator_units=(), november_vendor_ref=None):
+              operator_spellings=None, deferred_operator_units=(), november_identity_ref=None,
+              approved_unit_id_corrections=(), approved_kpi_exclusions=(), approved_business_model_corrections=(), approved_nik_corrections=(), placement_decisions=None,
+              approved_job_name_corrections=None):
     get = lambda label: source.get(label, "").strip()
     nik_siad = get("nik siad")
+    nik_rules = [rule for rule in approved_nik_corrections if rule["period"] == period and all(
+        get(field) == rule[field] for field in ("nik siad", "employee name", "unit id", "unit name"))]
+    if len(nik_rules) > 1:
+        raise ValueError("Ambiguous approved NIK correction")
+    corrected_nik = bool(nik_rules)
+    if corrected_nik:
+        nik_siad = nik_rules[0]["corrected_nik"]
+        reference = (siad_ref or {}).get("by_nik", {}).get(nik_siad)
+        if not reference or normalize_text(reference["full_name"]) != normalize_text(get("employee name")):
+            raise ValueError("Approved NIK does not match SIAD identity")
     employee_name = get("employee name")
     job = get("job")
     job_name = get("job name")
+    role_job = {"SPV_CHOSPV_CHO": "SPV Non Agent", "SPV_CHO": "SPV Non Agent", "SPV_QA": "SPV Non Agent",
+                "TL_CHO": "TL Non Agent", "TL_QA": "TL Non Agent",
+                "TL_DESK": "Non Agent"}.get(job_name)
+    role_job_changed = bool(role_job and job != role_job)
+    if role_job:
+        job = role_job
     unit_id = clean_unit_id(get("unit id"))
     unit_name = get("unit name")
     area = get("area")
@@ -455,9 +507,26 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         model = non_grapari_match["model"]
         regional = non_grapari_match["regional"]
         area = non_grapari_match["area"]
+    approved_unit_id = approved_unit_id_value(period, source, approved_unit_id_corrections)
+    corrected_unit_id = False
+    if approved_unit_id is not None:
+        if channel != "GraPARI" or not mapping_match or approved_unit_id != mapping_match.get("unit_id"):
+            raise ValueError("Approved Unit ID does not match the GraPARI mapping")
+        corrected_unit_id = unit_id != approved_unit_id
+        unit_id = approved_unit_id
+    corrected_business_model = False
+    for rule in approved_business_model_corrections:
+        if rule["period"] == period and all(str(source.get(field, "")).strip() == rule[field]
+                for field in ("nik siad", "employee name", "unit id", "unit name", "business model")):
+            if channel != "GraPARI" or not mapping_match or rule["corrected_business_model"] != mapping_match["model"]:
+                raise ValueError("Approved business model does not match the GraPARI mapping")
+            if model != rule["corrected_business_model"]:
+                model = rule["corrected_business_model"]
+                corrected_business_model = True
     segment = ({"MOMO": "MOMO", "TOMO": "TOMO"}.get(model, "") if channel == "GraPARI"
                else {"Call Center": "Call In", "E-Care": "E-Care"}.get(channel, ""))
     quadrant = get("kuadran ask")
+    recommendation = get("recommendation ask")
     scores = [score_value(get(key)) for key in ("attitude", "skill", "knowledge")]
     to_scores = [score_value(get(key)) for key in ("to 1", "to 2", "to 3", "ifest", "to - ifest")]
     tapping_scores = [score_value(get(key)) for key in ("tapping attitude", "tapping skill", "tapping knowledge")]
@@ -466,27 +535,31 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
                         if all(score is not None for score in scores) else None)
     source_final = score_value(get("skor akhir"))
     issues = ["imputed_" + field for field in imputed_fields]
+    if role_job_changed:
+        issues.append("corrected_non_agent_role_approved")
+    if corrected_nik:
+        issues.append("corrected_nik_siad_approved")
+    if corrected_business_model:
+        issues.append("corrected_business_model_mapping_approved")
+    if corrected_unit_id:
+        issues.append("corrected_unit_id_mapping_approved")
+    approved_exclusion = approved_kpi_exclusion(period, source, approved_kpi_exclusions)
+    if approved_exclusion:
+        issues.append("excluded_kpi_approved_inactive_siad")
     mitra_pengelola = get("mitra pengelola")
     third_party = get("unit third party")
-    if channel in {"Call Center", "E-Care"} and third_party and third_party != mitra_pengelola:
-        mitra_pengelola = third_party
-        issues.append("sourced_call_center_mitra_from_third_party" if channel == "Call Center"
-                      else "sourced_ecare_mitra_from_third_party")
     approved_mitra = approved_operator_value(period, source, approved_operator_corrections)
     if approved_mitra is not None and approved_mitra != mitra_pengelola:
         mitra_pengelola = approved_mitra
         issues.append("corrected_mitra_pengelola_approved")
-    matched_vendor_by_name = False
-    if period == "2026-11" and channel in {"Call Center", "E-Care"} and not mitra_pengelola:
-        vendor_match = november_siad_vendor(source, unit_id, unit_name, channel, november_vendor_ref)
-        if vendor_match:
-            mitra_pengelola, method, partial_contract = vendor_match
-            matched_vendor_by_name = method == "name"
-            imputed_fields.append("mitra_pengelola")
-            issues.append("imputed_mitra_pengelola_siad_november_name" if matched_vendor_by_name
-                          else "imputed_mitra_pengelola_siad_november")
-            if partial_contract:
-                issues.append("partial_november_siad_contract")
+    if channel in {"Call Center", "E-Care"}:
+        canonical_operator = "PT. INFOMEDIA NUSANTARA"
+        if (third_party or mitra_pengelola) != canonical_operator:
+            issues.append("aligned_mitra_pengelola_contact_center_approved")
+        mitra_pengelola = canonical_operator
+    matched_by_name = (period == "2026-11" and not third_party and not get("mitra pengelola")
+                       and november_name_identity_review(source, unit_id, unit_name,
+                                                         channel, november_identity_ref))
     operator_deferred = (normalize_unit_key(get("unit name")) in deferred_operator_units
                          or normalize_unit_key(unit_name) in deferred_operator_units)
     if channel == "GraPARI" and mapping_match and not operator_deferred:
@@ -502,6 +575,12 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         if canonical and canonical != mitra_pengelola:
             mitra_pengelola = canonical
             issues.append("standardized_mitra_pengelola_spelling")
+    if ("2026-01" <= period <= "2026-11" and channel == "GraPARI"
+            and mapping_match and mapping_match.get("mitra_pengelola")
+            and mitra_pengelola != mapping_match["mitra_pengelola"]):
+        mitra_pengelola = mapping_match["mitra_pengelola"]
+        issues.append("aligned_mitra_pengelola_grapari_mapping_sep_oct" if period in {"2026-09", "2026-10"}
+                      else "aligned_mitra_pengelola_grapari_mapping_approved")
     if siad and not placement_matches and (not get("unit id") or not get("area") or not get("regional")):
         issues.append("siad_unit_conflict")
     if channel == "GraPARI" and grapari_mapping and not mapping_match:
@@ -552,7 +631,8 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
             ("HA" if scores[0] >= 80 else "LA") + ")"
         if quadrant.upper() != expected:
             issues.append("quadrant_score_mismatch")
-    policy_excluded = job.casefold() in {"non agent", "cs sar"} or quadrant.casefold() == "non kuadran"
+    policy_excluded = (job.casefold() in {"non agent", "spv non agent", "tl non agent", "cs sar"}
+                       or quadrant.casefold() == "non kuadran" or approved_exclusion)
     quality_excluded = not segment or any(score is None for score in scores) or \
         "unrecognized_quadrant" in issues or "quadrant_score_mismatch" in issues
     # A missing NIK does not change the national/segment score denominator.
@@ -560,12 +640,11 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
     kpi_included = not policy_excluded and not quality_excluded
     quality_reasons = [item for item in issues if item in QUALITY_ISSUES] if not policy_excluded else []
     excluded_quality_reason = " | ".join(ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
-    siad_source = (november_vendor_ref["file_name"] if "mitra_pengelola" in imputed_fields
-                   else siad_ref["file_name"] if (siad_ref and any(f not in {"business_model", "unit_id_mapping"} for f in imputed_fields)) else "")
+    siad_source = (siad_ref["file_name"] if (siad_ref and any(f not in {"business_model", "unit_id_mapping"} for f in imputed_fields)) else "")
     clean = dict(zip(FIELDS, (period, f"{period}-01", source_file, "Data ASK", number,
         nik_siad, employee_name, job, job_name,
         unit_id, unit_name, regional, area,
-        # Call Center and E-Care follow populated raw Unit Third Party; GraPARI
+        # Call Center and E-Care follow the approved channel operator; GraPARI
         # follows raw Mitra Pengelola and its approved correction rules.
         # Keep both raw columns in selected_columns.csv for source review.
         channel or get("ctp"), mitra_pengelola, model,
@@ -575,18 +654,44 @@ def clean_row(period, source_file, number, source, siad_ref=None, grapari_mappin
         str(tnps_score) if tnps_score is not None else "",
         *(str(score) if score is not None else "" for score in scores),
         get("level attitude"), get("level skill"), get("level knowledge"), quadrant,
-        get("recommendation ask"),
+        recommendation,
         str(calculated_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if calculated_final is not None else "",
         str(source_final.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)) if source_final is not None else "",
         get("talent pool"), get("notes qa"), segment,
-        int(kpi_included), excluded_quality_reason, int(not nik_siad or matched_vendor_by_name),
-        "|".join(imputed_fields), siad_source, "|".join(issues))))
+        int(kpi_included), excluded_quality_reason, int(not nik_siad or (matched_by_name and not corrected_nik)),
+        "|".join(imputed_fields), siad_source, "", "", "", "", "|".join(issues))))
+    apply_decision(clean, issues, source, (placement_decisions or {}).get((period, int(number))),
+                   grapari_mapping, non_grapari_mapping)
+    job_name_decision = (approved_job_name_corrections or {}).get((period, int(number)))
+    if job_name_decision:
+        expected = job_name_decision["raw_match"]
+        if any(get(field) != value for field, value in expected.items()) or clean["nik_siad"] != job_name_decision["nik_siad"]:
+            raise ValueError("Approved Job Name correction no longer matches the ASK row")
+        clean["job_name"] = job_name_decision["job_name"]
+    corrected, changed = corrected_job(period, clean["nik_siad"], clean["employee_name"],
+                                       clean["job"], clean["job_name"], load_job_rules())
+    if changed:
+        clean["job"] = corrected
+        issues.append("corrected_job_cs_mapping_approved")
+        if clean["quadrant"].casefold() == "non kuadran":
+            derived = quadrant_from_scores(clean["attitude"], clean["skill"], clean["knowledge"])
+            if derived:
+                clean["quadrant"], clean["recommendation_ask"] = derived
+                issues.append("corrected_quadrant_cs_mapping_approved")
+        policy_excluded = (clean["job"].casefold() in {"non agent", "spv non agent", "tl non agent", "cs sar"}
+                           or clean["quadrant"].casefold() == "non kuadran" or approved_exclusion)
+        quality_excluded = not clean["segment"] or any(score is None for score in scores) or \
+            "unrecognized_quadrant" in issues or "quadrant_score_mismatch" in issues
+        clean["kpi_included"] = int(not policy_excluded and not quality_excluded)
+        clean["issues"] = "|".join(issues)
     return clean, issues, policy_excluded, quality_excluded, scores
 
 
 def process_file(path, clean_writer, issue_writer, selected_writer=None, selected_columns=None, detail_headers=None, siad_ref=None, grapari_mapping=None, non_grapari_mapping=None,
                  approved_operator_corrections=(), approved_operator_aliases=(),
-                 operator_spellings=None, deferred_operator_units=(), november_vendor_ref=None):
+                 operator_spellings=None, deferred_operator_units=(), november_identity_ref=None,
+                 approved_unit_id_corrections=(), approved_kpi_exclusions=(), approved_business_model_corrections=(), approved_nik_corrections=(), placement_decisions=None,
+                 approved_job_name_corrections=None, status_cutoff_date="", kpi_by_score=False):
     period = month_from_name(path.name)
     if not period:
         raise ValueError(f"Unrecognized ASK filename: {path.name}")
@@ -623,18 +728,53 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
             approved_operator_corrections=approved_operator_corrections,
             approved_operator_aliases=approved_operator_aliases,
             operator_spellings=operator_spellings, deferred_operator_units=deferred_operator_units,
-            november_vendor_ref=november_vendor_ref)
+            november_identity_ref=november_identity_ref,
+            approved_unit_id_corrections=approved_unit_id_corrections,
+            approved_kpi_exclusions=approved_kpi_exclusions,
+            approved_business_model_corrections=approved_business_model_corrections,
+            approved_nik_corrections=approved_nik_corrections, placement_decisions=placement_decisions,
+            approved_job_name_corrections=approved_job_name_corrections)
+        clean["employee_status_siad"], clean["contract_end_date_siad"], clean["employee_status_siad_source"] = employee_status_from_siad(
+            siad_ref, clean["nik_siad"], clean["employee_name"])
+        clean["siad_cutoff_date"] = status_cutoff_date
         pending_rows.append((number, clean, issues, policy_excluded, quality_excluded, scores))
     nik_counts = Counter(clean["nik_siad"] for _, clean, *_ in pending_rows if clean["nik_siad"])
+    duplicate_winners = {}
+    for number, clean, *_ in pending_rows:
+        decision = (placement_decisions or {}).get((period, int(number)), {})
+        selection = decision.get("duplicate_kpi_selection")
+        if selection:
+            if any(str(clean[key]) != str(value) for key, value in selection["match"].items()):
+                raise ValueError("Approved duplicate KPI selection no longer matches the cleaned record")
+            nik = clean["nik_siad"]
+            if nik in duplicate_winners:
+                raise ValueError("Only one approved KPI record is allowed for a duplicate NIK")
+            duplicate_winners[nik] = number
     for number, clean, issues, policy_excluded, quality_excluded, scores in pending_rows:
         nik = clean["nik_siad"]
-        if nik and nik_counts[nik] > 1:
-            issues.append("duplicate_nik_siad")
-            clean["kpi_included"] = 0
-            if not policy_excluded:
-                quality_reasons = [item for item in issues if item in QUALITY_ISSUES]
-                clean["excluded_quality_reason"] = " | ".join(
-                    ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
+        if kpi_by_score:
+            has_score = bool(clean["skor_akhir_source"])
+            clean["kpi_included"] = int(has_score)
+            clean["excluded_quality_reason"] = "" if has_score else ISSUE_DESCRIPTIONS["missing_final_score_for_kpi"]
+            policy_excluded = False
+            quality_excluded = not has_score
+            if not has_score:
+                issues.append("missing_final_score_for_kpi")
+            if clean["job"].casefold() in {"non agent", "spv non agent", "tl non agent"} and "corrected_non_agent_role_approved" in issues:
+                clean["kpi_included"] = 0
+                policy_excluded = True
+                quality_excluded = False
+        else:
+            selected_duplicate = nik and nik_counts[nik] > 1 and duplicate_winners.get(nik) == number
+            if selected_duplicate:
+                issues.append("duplicate_nik_kpi_selected_approved")
+            if nik and nik_counts[nik] > 1 and not selected_duplicate:
+                issues.append("duplicate_nik_siad")
+                clean["kpi_included"] = 0
+                if not policy_excluded:
+                    quality_reasons = [item for item in issues if item in QUALITY_ISSUES]
+                    clean["excluded_quality_reason"] = " | ".join(
+                        ISSUE_DESCRIPTIONS.get(item, item) for item in quality_reasons)
         clean["issues"] = "|".join(issues)
         clean_writer.writerow(clean)
         counts["raw_rows"] += 1
@@ -653,9 +793,13 @@ def process_file(path, clean_writer, issue_writer, selected_writer=None, selecte
         counts["imputed_nik"] += "nik_siad" in clean["imputed_fields"].split("|")
         counts["issue_rows"] += bool(issues)
         for issue in issues:
+            description = (placement_decisions[(period, int(number))]["duplicate_kpi_selection"]["reason"]
+                if issue == "duplicate_nik_kpi_selected_approved" else
+                placement_explanation(placement_decisions[(period, int(number))], issue)
+                if issue in {PLACEMENT_APPLIED, PLACEMENT_REVIEW, SIAD_NAME_APPROVED, SIAD_NIK_CONFIRMED} else ISSUE_DESCRIPTIONS.get(issue, issue))
             issue_writer.writerow({"period": period, "source_file": path.name,
                 "sheet": "Data ASK", "excel_row": number, "issue": issue,
-                "explanation": ISSUE_DESCRIPTIONS.get(issue, issue),
+                "explanation": description,
                 "kpi_included": clean["kpi_included"]})
         if clean["kpi_included"]:
             counts["kpi_included"] += 1
@@ -701,7 +845,9 @@ def month_detail_headers(available, period):
     return selected
 
 
-def clean_month(folder, output, period, extra_columns=(), siad_path=None):
+def clean_month(folder, output, period, extra_columns=(), siad_path=None, status_cutoff_date="", kpi_by_score=False):
+    if status_cutoff_date:
+        date.fromisoformat(status_cutoff_date)
     path = source_for_month(folder, period)
     available = available_columns(path)
     missing = set((*REQUIRED, *DETAIL_REQUIRED)) - set(available)
@@ -718,12 +864,24 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
                                             *extra_columns)))
     siad_file = find_siad_file(siad_path, raw_dir=folder)
     siad_ref = load_siad_reference(siad_file) if siad_file else None
-    november_vendor_ref = (load_november_vendor_reference(siad_file)
-                           if period == "2026-11" and siad_file else None)
+    november_identity_ref = (load_november_identity_reference(siad_file)
+                            if period == "2026-11" and siad_file else None)
     grapari_mapping = load_grapari_mapping()
     non_grapari_mapping = load_non_grapari_mapping()
     approvals_path = Path("private-data/mapping/mapping final/ask-approved-operator-corrections.json")
     approved_operators = json.loads(approvals_path.read_text()) if approvals_path.is_file() else []
+    unit_approvals_path = Path("private-data/mapping/mapping final/ask-approved-unit-id-corrections.json")
+    approved_unit_ids = json.loads(unit_approvals_path.read_text()) if unit_approvals_path.is_file() else []
+    nik_rules_path = Path("private-data/mapping/mapping final/ask-approved-nik-corrections.json")
+    approved_niks = json.loads(nik_rules_path.read_text()) if nik_rules_path.is_file() else []
+    job_name_rules_path = Path("private-data/mapping/mapping final/ask-approved-job-name-corrections.json")
+    approved_job_names = json.loads(job_name_rules_path.read_text()) if job_name_rules_path.is_file() else []
+    approved_job_names = {(rule["period"], rule["excel_row"]): rule for rule in approved_job_names}
+    model_rules_path = Path("private-data/mapping/mapping final/ask-approved-business-model-corrections.json")
+    approved_models = json.loads(model_rules_path.read_text()) if model_rules_path.is_file() else []
+    placement_decisions = load_decisions()
+    exclusions_path = Path("private-data/mapping/mapping final/ask-approved-kpi-exclusions.json")
+    approved_exclusions = json.loads(exclusions_path.read_text()) if exclusions_path.is_file() else []
     aliases_path = Path("private-data/mapping/mapping final/ask-approved-operator-aliases.json")
     approved_aliases = json.loads(aliases_path.read_text()) if aliases_path.is_file() else []
     policy_path = Path("private-data/mapping/mapping final/ask-operator-formatting-policy.json")
@@ -750,7 +908,13 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
                                    approved_operator_corrections=approved_operators,
                                    approved_operator_aliases=approved_aliases,
                                    operator_spellings=operator_spellings, deferred_operator_units=deferred_units,
-                                   november_vendor_ref=november_vendor_ref)
+                                   november_identity_ref=november_identity_ref,
+                                   approved_unit_id_corrections=approved_unit_ids,
+                                   approved_kpi_exclusions=approved_exclusions,
+                                   approved_business_model_corrections=approved_models,
+                                   approved_nik_corrections=approved_niks, placement_decisions=placement_decisions,
+                                   approved_job_name_corrections=approved_job_names,
+                                   status_cutoff_date=status_cutoff_date, kpi_by_score=kpi_by_score)
             summary_writer.writerow(summary)
         for name in ("selected_columns.csv", "clean_rows.csv", "issues.csv", "reconciliation.csv"):
             os.replace(temp / name, output / name)
@@ -762,7 +926,13 @@ def clean_month(folder, output, period, extra_columns=(), siad_path=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (4, 5):
+    if len(sys.argv) < 4:
         raise SystemExit(__doc__)
-    siad_arg = Path(sys.argv[4]) if len(sys.argv) == 5 else None
-    clean_month(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], siad_path=siad_arg)
+    args = sys.argv[4:]
+    kpi_by_score = "--kpi-by-score" in args
+    args = [item for item in args if item != "--kpi-by-score"]
+    if len(args) > 2:
+        raise SystemExit(__doc__)
+    siad_arg = Path(args[0]) if args else None
+    clean_month(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], siad_path=siad_arg,
+                status_cutoff_date=args[1] if len(args) == 2 else "", kpi_by_score=kpi_by_score)

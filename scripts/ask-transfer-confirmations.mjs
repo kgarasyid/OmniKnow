@@ -31,6 +31,10 @@ export function saveTransferConfirmation(input,events,path=defaultPath){
  if(!record)return Promise.resolve(null);
  const task=writeQueue.then(async()=>{
   const records=await readTransferConfirmations(path);
+  for(const [key,item] of Object.entries(records)){
+   if(item?.decision==='reopened'&&item.nik===record.nik&&
+      (item.eventId||'')===(record.eventId||''))delete records[key];
+  }
   records[`${record.nik}|${record.month}`]=record;
   const temporary=new URL(path.href+'.tmp');
   await writeFile(temporary,JSON.stringify(records,null,2)+'\n',{mode:0o600});

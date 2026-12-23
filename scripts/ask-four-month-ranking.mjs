@@ -1,3 +1,4 @@
+import {needsScoreReview} from './ask-monthly-decisions.mjs';
 import {askJobMapping} from './ask-job-mapping.mjs';
 
 const defaultMonths=Array.from({length:10},(_,index)=>`2026-${String(index+1).padStart(2,'0')}`);
@@ -22,7 +23,7 @@ function prevCalendarMonth(ym){
  return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,'0')}`;
 }
 
-export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides=[],countOnly=false,statusesByMonth=null,pendingByNik=null) {
+export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides=[],countOnly=false,statusesByMonth=null,pendingByNik=null,monthlyDecisions={}) {
  const availableMonths=Object.keys(data.placements||{}).sort();
  const rawMonths=(query.get('months')||'').split(',').map(s=>s.trim()).filter(Boolean);
  let from=query.get('from')||'';
@@ -54,6 +55,7 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
  const channel=query.get('channel')||'';
  const job=query.get('job')||'';
  const areaSite=query.get('areaSite')||'';
+ const region=query.get('region')||'';
  const unit=query.get('unit')||'';
  const sort=query.get('sort')||'desc';
  const status=query.get('status')||'active';
@@ -82,8 +84,8 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
  ]){
   const [segment,,[ctp,area,region,unitId,unitName],name,,,,jobTitle,score]=placement;
   if(!Number.isFinite(score)||score<0||score>100)continue;
-  const row=agents.get(id)||{id,name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment,scores:{},eligibleScores:{},jobs:{},kpiIncludedByMonth:{},kpiOverrideByMonth:{},kpiNotes:{}};
-  Object.assign(row,{mitraPengelola:String(placement[11] ?? '').trim(),askJobName:String(placement[12]??'').trim(),name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment});
+  const row=agents.get(id)||{id,name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,region,segment,scores:{},eligibleScores:{},jobs:{},kpiIncludedByMonth:{},kpiOverrideByMonth:{},kpiNotes:{}};
+  Object.assign(row,{mitraPengelola:String(placement[11] ?? '').trim(),askJobName:String(placement[12]??'').trim(),name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,region,segment});
   Object.assign(row,{dashboardKpiIncluded:typeof placement[13]==='boolean'?placement[13]:undefined,dashboardKpiOverride:placement[16]===true});
   row.scores[month]=score;
   row.kpiIncludedByMonth[month]=typeof placement[13]==='boolean'?placement[13]:null;
@@ -102,8 +104,8 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
   if(existing?.eligibleScores[month]!==undefined)continue;
   if(!existing&&(!Number.isFinite(score)||score<0||score>100))continue;
   const [ctp,area,region,unitId,unitName]=location;
-  const row=existing||{id,name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment,scores:{},eligibleScores:{},jobs:{},kpiIncludedByMonth:{},kpiOverrideByMonth:{},kpiNotes:{}};
-  if(!existing||month>=Object.keys(row.jobs).sort().at(-1))Object.assign(row,{mitraPengelola:String(placement[11]??'').trim(),askJobName:String(placement[12]??'').trim(),name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,segment,dashboardKpiIncluded:typeof explicitKpiFlag==='boolean'?explicitKpiFlag:undefined});
+  const row=existing||{id,name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,region,segment,scores:{},eligibleScores:{},jobs:{},kpiIncludedByMonth:{},kpiOverrideByMonth:{},kpiNotes:{}};
+  if(!existing||month>=Object.keys(row.jobs).sort().at(-1))Object.assign(row,{mitraPengelola:String(placement[11]??'').trim(),askJobName:String(placement[12]??'').trim(),name,job:jobTitle,channel:ctp,areaSite:site(ctp,area,region,unitName),unit:unitName,unitId,region,segment,dashboardKpiIncluded:typeof explicitKpiFlag==='boolean'?explicitKpiFlag:undefined});
   if(Number.isFinite(score)&&score>=0&&score<=100)row.scores[month]=score;
   row.jobs[month]=jobTitle;
   row.kpiIncludedByMonth[month]=typeof explicitKpiFlag==='boolean'?explicitKpiFlag:null;
@@ -134,8 +136,8 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
 
 
  const all=[...agents.values()].map(row=>{
-  const values=months.map(month=>row.eligibleScores[month]).filter(Number.isFinite);
-  const average=Number((values.reduce((sum,value)=>sum+value,0)/values.length).toFixed(2));
+  const values=months.map(month=>row.eligibleScores[month]).filter(value=>Number.isFinite(value)&&value>0);
+  const average=values.length?Number((values.reduce((sum,value)=>sum+value,0)/values.length).toFixed(2)):null;
   const prevScore=hasPrevData&&prevScores.has(row.id)?prevScores.get(row.id):null;
   const momDelta=singleMonth&&Number.isFinite(prevScore)&&Number.isFinite(row.scores[months[0]])
    ? Number((row.scores[months[0]]-prevScore).toFixed(2))
@@ -145,15 +147,17 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
 
  const inChannel=row=>!channel||row.channel===channel;
  const inArea=row=>!areaSite||row.areaSite===areaSite;
+ const inRegion=row=>!region||row.region===region;
  const inUnit=row=>!unit||row.unit===unit;
  const exportAll=query.get('export')==='all';
  const displayRows=status==='inactive'||status==='excluded'?all:all.filter(row=>Object.keys(row.eligibleScores).length>0);
  const options={
   areas:[...new Set(displayRows.filter(inChannel).map(row=>row.areaSite))].sort(collator.compare),
-  units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.unit))].sort(collator.compare),
-  jobs:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)
+  regions:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)).map(row=>row.region).filter(Boolean))].sort(collator.compare),
+  units:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inRegion(row)).map(row=>row.unit))].sort(collator.compare),
+  jobs:[...new Set(displayRows.filter(row=>inChannel(row)&&inArea(row)&&inRegion(row)&&inUnit(row)).map(row=>row.job||''))].filter(Boolean).sort(collator.compare)
  };
- const cohort=displayRows.filter(row=>inChannel(row)&&inArea(row)&&inUnit(row)&&(!job||row.job===job));
+ const cohort=displayRows.filter(row=>inChannel(row)&&inArea(row)&&inRegion(row)&&inUnit(row)&&(!job||row.job===job));
  const rows=cohort.filter(row=>(!search||norm(row.name).includes(search)||norm(row.id).includes(search)||row.previousIds?.some(id=>norm(id).includes(search)))&&(status!=='active'||reviewFilter===''||(reviewFilter==='pending'&&pendingByNik?.has(String(row.id)))||(reviewFilter==='withoutPending'&&!pendingByNik?.has(String(row.id)))));
  const matchingIds=new Set(rows.map(row=>row.id));
  const lastMonth=months[months.length-1];
@@ -173,16 +177,18 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
  const completeCohort=cohort.filter(hasLastMonth).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const ranks=new Map();
  let priorScore,priorRank=0;
- completeCohort.forEach(row=>{if(row.average!==priorScore){priorScore=row.average;priorRank+=1}ranks.set(row.id,priorRank)});
+ completeCohort.forEach(row=>{if(!Number.isFinite(row.average))return;if(row.average!==priorScore){priorScore=row.average;priorRank+=1}ranks.set(row.id,priorRank)});
  const incompleteCohort=cohort.filter(row=>!hasRawLastMonth(row)).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const excludedCohort=cohort.filter(row=>hasRawLastMonth(row)&&!hasLastMonth(row)).toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
  const inactiveCohort=cohort.filter(row=>employeeAtEnd(row)==='0').toSorted((a,b)=>b.average-a.average||collator.compare(a.id,b.id));
- const complete=completeCohort.filter(row=>matchingIds.has(row.id));
+ const displayedActive=row=>!months.some(month=>needsScoreReview(monthlyDecisions[`${row.id}|${month}`]));
+ const complete=completeCohort.filter(row=>matchingIds.has(row.id)&&displayedActive(row));
  const incomplete=incompleteCohort.filter(row=>matchingIds.has(row.id));
  const excluded=excludedCohort.filter(row=>matchingIds.has(row.id));
  const inactive=inactiveCohort.filter(row=>matchingIds.has(row.id));
  const review=reviewCohort.filter(row=>matchingIds.has(row.id));
- const fullComplete=sort==='asc'?[...completeCohort].reverse():completeCohort;
+ const visibleComplete=completeCohort.filter(displayedActive);
+ const fullComplete=sort==='asc'?[...visibleComplete].reverse():visibleComplete;
  const fullIncomplete=sort==='asc'?[...incompleteCohort].reverse():incompleteCohort;
  const fullExcluded=sort==='asc'?[...excludedCohort].reverse():excludedCohort;
  const fullInactive=sort==='asc'?[...inactiveCohort].reverse():inactiveCohort;
@@ -229,7 +235,7 @@ export function askFourMonthRanking(data,query,siadStatus=null,identityOverrides
   const params=new URLSearchParams(query);
   params.set('status',target);
   if(target!=='active')params.delete('reviewFilter');
-  return askFourMonthRanking(data,params,siadStatus,identityOverrides,true,statusesByMonth,pendingByNik).total;
+  return askFourMonthRanking(data,params,siadStatus,identityOverrides,true,statusesByMonth,pendingByNik,monthlyDecisions).total;
  };
  return {
   available:true,availableMonths,months,singleMonth,previousMonth:hasPrevData?previousMonth:null,status,

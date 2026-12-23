@@ -1,3 +1,4 @@
+import {readMonthlyDecisions,saveMonthlyDecision,applyMonthlyDecisions,monthlyDecisionReport} from './ask-monthly-decisions.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { localLearningReport } from './local-learning.mjs';
 import { hardSkillReport } from './hard-skill-report.mjs';
 import { askUnitDetails, localAskDrilldown } from './local-ask-drilldown.mjs';
 import { askFourMonthRanking } from './ask-four-month-ranking.mjs';
+import { askZeroScoreReviewCases } from './ask-zero-score-review.mjs';
 import { askAgentRoleAudit, markAlreadyAlignedJobEvents } from './ask-agent-role-audit.mjs';
 import { buildAskReviewCases, askReviewCases } from './ask-review-cases.mjs';
 import {locationEvents,planLocation} from './ask-location-sync.mjs';
@@ -97,6 +99,11 @@ const askLocationSiadData = !isPreview
       .then(source => JSON.parse(source), () => null)
   : null;
 const otherJobConfirmationPath=new URL('../private-data/ask-other-job-confirmations-2026.json',import.meta.url);
+const hiddenJobAuditIds=new Set(await readFile(new URL('../private-data/ask-hidden-job-audit-2026.json',import.meta.url),'utf8')
+ .then(source=>JSON.parse(source).ids||[],error=>error.code==='ENOENT'?[]:Promise.reject(error)));
+const hiddenLocationAuditNiks=new Set(await readFile(new URL('../private-data/ask-hidden-location-audit-2026.json',import.meta.url),'utf8')
+ .then(source=>JSON.parse(source).niks||[],error=>error.code==='ENOENT'?[]:Promise.reject(error)));
+const visibleLocationEvents=(rows,siad,records)=>locationEvents(rows,siad,records).filter(row=>!hiddenLocationAuditNiks.has(row.nik));
 let activeMapping=await mappingDecisions();
 const siadStatusByMonth=new Map((askLocationSiadData?.snapshots||[]).map(snapshot=>[
  snapshot.date.slice(0,7),
@@ -107,9 +114,23 @@ function employeeStatusForMonth(nik,month){
  return siadStatusByMonth.get(source)?.get(String(nik))||'';
 }
 
+const zeroScoreKpiExclusions=JSON.parse(await readFile(new URL('../private-data/ask-zero-score-kpi-exclusions-2026.json',import.meta.url),'utf8').catch(()=>'{"months":[],"niks":[]}'));
+const zeroScoreExcludedMonths=new Set(zeroScoreKpiExclusions.months||[]);
+const zeroScoreExcludedNiks=new Set((zeroScoreKpiExclusions.niks||[]).map(String));
+let monthlyKpiDecisions=await readMonthlyDecisions();
 function applyDecisions(rows,records,events){
+ const result=applyLegacyDecisions(rows,records,events);
+ const mapped=applyMapping(result.rows,activeMapping);
+ const monthly=applyMonthlyDecisions(mapped,monthlyKpiDecisions);
+ return {...monthly,appliedRows:result.appliedRows+Object.values(activeMapping).filter(record=>record.after).length+monthly.appliedRows};
+}
+function applyLegacyDecisions(rows,records,events){
  const result=applyAskTransferKpiOverrides(rows,records,events);
- return {...result,rows:applyMapping(result.rows,activeMapping),appliedRows:result.appliedRows+Object.values(activeMapping).filter(r=>r.after).length};
+ if(!zeroScoreExcludedMonths.size||!zeroScoreExcludedNiks.size)return result;
+ return {...result,rows:result.rows.map(row=>{
+  if(!zeroScoreExcludedNiks.has(String(row.nik_siad))||!zeroScoreExcludedMonths.has(String(row.periode_date).slice(0,7)))return row;
+  return {...row,kpi_included:false,ask_transfer_kpi_override:false,kuadran_ask:'Non Kuadran',validasi_kpi:'Tidak Masuk KPI',catatan_validasi:'Keputusan Manda: nilai ASK 0 Jan–Nov 2026; penilaian belum lengkap; tidak masuk KPI'};
+ })};
 }
 async function commitMappings(recordsToChange,remove=false){
  const next={...activeMapping};
@@ -231,7 +252,7 @@ async function effectiveLocalAskData(activeAt=''){
   const base=locationBase||await askData;
   if(!base||!cleanAskRows||!askRoleAuditData)return base;
   const confirmations=await readTransferConfirmations();
-  const key=JSON.stringify([confirmations,activeMapping,activeAt]);
+  const key=JSON.stringify([confirmations,activeMapping,activeAt,monthlyKpiDecisions]);
   if(effectiveAskCache.key===key){
     if(effectiveAskCache.data)return effectiveAskCache.data;
     if(effectiveAskCache.pending)return effectiveAskCache.pending;
@@ -303,6 +324,24 @@ function jsonResponse(request, response, status, data) {
 
 // Serve only the application. Repository files and local credentials are never exposed.
 const server = createServer(async (request, response) => {
+  if(request.url?.split('?')[0]==='/api/local-ask-monthly-decisions'){
+    const {host,origin,'sec-fetch-site':site}=request.headers;
+    if(isPreview||!['localhost:'+port,'127.0.0.1:'+port].includes(host)||(origin&&origin!=='http://'+host)||(site&&!['same-origin','none'].includes(site))||(request.method==='POST'&&origin!=='http://'+host))return jsonResponse(request,response,403,{error:'Local access only'});
+    try{
+      await askData;
+      if(!cleanAskRows||!askRoleAuditData)return jsonResponse(request,response,503,{error:'Review bulanan memerlukan sumber ASK clean lokal.'});
+      if(request.method==='POST'){
+        let body='';for await(const chunk of request){body+=chunk;if(body.length>4096)return jsonResponse(request,response,413,{error:'Too large'})}
+        monthlyKpiDecisions=await saveMonthlyDecision(JSON.parse(body),cleanAskRows);
+        effectiveAskCache={key:null,data:null,pending:null};
+        return jsonResponse(request,response,200,{saved:true});
+      }
+      if(request.method!=='GET')return jsonResponse(request,response,405,{error:'Method not allowed'});
+      const query=new URL(request.url,'http://localhost').searchParams;
+      return jsonResponse(request,response,200,{available:true,rows:monthlyDecisionReport(cleanAskRows,monthlyKpiDecisions,query)});
+    }catch(error){return jsonResponse(request,response,400,{error:error.message})}
+  }
+
   if(request.url==='/api/local-ask-mapping-confirmations'&&request.method==='POST'){
     const {host,origin,'sec-fetch-site':site}=request.headers;
     if(isPreview||!['localhost:'+port,'127.0.0.1:'+port].includes(host)||origin!=='http://'+host||(site&&site!=='same-origin'))return jsonResponse(request,response,403,{error:'Local access only'});
@@ -373,6 +412,8 @@ const server = createServer(async (request, response) => {
       await askData;
       if(!cleanAskRows)return jsonResponse(request,response,503,{error:'Clean ASK workbook unavailable'});
       const input=JSON.parse(body);
+      if(hiddenLocationAuditNiks.has(String(input.id||'').split('|')[0]))
+        return jsonResponse(request,response,400,{error:'Kasus ini dikeluarkan dari daftar konfirmasi.'});
       const result=await serializeExcel(async()=>{
         let plan;
         const records=await readLocationConfirmations();
@@ -412,15 +453,18 @@ const server = createServer(async (request, response) => {
         const event=events.find(r=>r.nik===record.nik&&r.id===record.eventId);
         if(!event||event.currentJob==='Belum terpetakan')return {error:'JOB tujuan belum terpetakan.'};
         const records=await readTransferConfirmations();
-        if(records[record.nik+'|'+record.month])return {error:'Sudah ada keputusan untuk NIK dan bulan ASK ini.'};
+        const activeRecords=Object.fromEntries(Object.entries(records).filter(([,item])=>
+          !(item?.decision==='reopened'&&item.nik===record.nik&&
+            (item.eventId||'')===(record.eventId||''))));
+        if(activeRecords[record.nik+'|'+record.month])return {error:'Sudah ada keputusan untuk NIK dan bulan ASK ini.'};
         const summary=['keep','review'].includes(record.decision)
           ? {nik:record.nik,name:event.name,source:event.month,target:event.currentJob,months:[]}
-          : jobPreview(cleanAskRows,legacy,records,record,event);
+          : jobPreview(cleanAskRows,legacy,activeRecords,record,event);
         if(!['keep','review'].includes(record.decision)&&!summary.months.length)return {error:'Tidak ada baris ASK terdampak untuk bulan pilihan.'};
         const review=previewResult(input,summary);
         if(review)return review;
         if(['keep','review'].includes(record.decision))return {...await saveTransferConfirmation(input,events),excelSync:{files:[]}};
-        return {...record,excelSync:await commitJob(record,records)};
+        return {...record,excelSync:await commitJob(record,activeRecords)};
       });
       return jsonResponse(request,response,result.error?400:200,result);
     } catch {
@@ -442,10 +486,6 @@ const server = createServer(async (request, response) => {
     const result = await handleSurveyRequest(new Request(`http://127.0.0.1:${port}/api/survey-feed`, {method:'POST',headers:request.headers,body}));
     response.writeHead(result.status,Object.fromEntries(result.headers));return response.end(await result.text());
   }
-  if (!['GET', 'HEAD'].includes(request.method) && !String(request.url || '').startsWith('/api/cms/')) {
-    response.writeHead(405, { Allow: 'GET, HEAD' });
-    return response.end('Method not allowed');
-  }
   let url;
   try {
     url = new URL(request.url, 'http://localhost');
@@ -464,6 +504,10 @@ const server = createServer(async (request, response) => {
       const result=await finalizeTransferReview(input);
       return jsonResponse(request,response,result?200:400,result||{error:'Kasus review atau keputusan tidak valid'});
     }catch{return jsonResponse(request,response,500,{error:'Could not save review'})}
+  }
+  if (!['GET', 'HEAD'].includes(request.method) && !String(request.url || '').startsWith('/api/cms/')) {
+    response.writeHead(405, { Allow: 'GET, HEAD' });
+    return response.end('Method not allowed');
   }
   if (path === '/api/local-ask-transfer-confirmations') {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
@@ -631,6 +675,19 @@ const server = createServer(async (request, response) => {
     const data = await effectiveLocalAskData(url.searchParams.get('activeAt')||'');
     return jsonResponse(request,response,data ? 200 : 503,data?.summary ?? {error:'ASK workbook unavailable'});
   }
+  if(askData&&path==='/api/local-ask-zero-score-review'){
+    const hosts=[`127.0.0.1:${port}`,`localhost:${port}`];
+    const {host,origin,'sec-fetch-site':site}=request.headers;
+    if(!hosts.includes(host)||(site&&site!=='same-origin'&&site!=='none')||
+       (origin&&origin!==`http://${host}`))return jsonResponse(request,response,403,{error:'Local access only'});
+    const data=await effectiveLocalAskData();
+    if(!data)return jsonResponse(request,response,503,{error:'ASK workbook unavailable'});
+    const query=new URLSearchParams({from:'2026-01',to:'2026-11',status:'excluded',export:'all'});
+    const ranking=askFourMonthRanking(data,query,await siadStatus,askIdentityOverrides,false,siadStatusByMonth);
+    const report=ranking?.available?askZeroScoreReviewCases(ranking.rows,false):null;
+    if(report)for(const row of report.rows)row.employeeStatus=employeeStatusForMonth(row.nik,'2026-11');
+    return jsonResponse(request,response,report?200:503,report||{error:'ASK Januari–November unavailable'});
+  }
   if (askData && askRoleAuditData && path === '/api/local-ask-job-audit') {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     const {host, origin, 'sec-fetch-site':site} = request.headers;
@@ -642,17 +699,17 @@ const server = createServer(async (request, response) => {
     const otherRows=cleanAskRows&&askLocationSiadData
       ? buildOtherJobTransfers(cleanAskRows,askLocationSiadData,await readLocationConfirmations(otherJobConfirmationPath),askRoleAuditData.rows):[];
     for(const row of otherRows)row.confirmation=confirmations[`${row.nik}|${row.month}`]||null;
-    const combinedRows=markAlreadyAlignedJobEvents(fillMissingSiadStartDates([...askRoleAuditData.rows,...otherRows],askLocationSiadData).sort((a,b)=>a.month.localeCompare(b.month)||String(a.name).localeCompare(String(b.name),'id')||String(a.nik).localeCompare(String(b.nik))),applyDecisions(cleanAskRows,confirmations,askRoleAuditData.rows).rows);
+    const combinedRows=markAlreadyAlignedJobEvents(fillMissingSiadStartDates([...askRoleAuditData.rows,...otherRows].filter(row=>!hiddenJobAuditIds.has(row.id)),askLocationSiadData).sort((a,b)=>a.month.localeCompare(b.month)||String(a.name).localeCompare(String(b.name),'id')||String(a.nik).localeCompare(String(b.nik))),applyDecisions(cleanAskRows,confirmations,askRoleAuditData.rows).rows);
     const locations=await readLocationConfirmations();
     const report=url.searchParams.get('history')==='1'
-      ? confirmedHistory(combinedRows,locationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,activeMapping,cleanAskRows)
+      ? confirmedHistory(combinedRows,visibleLocationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,{},cleanAskRows)
       : askAgentRoleAudit({...askRoleAuditData,rows:combinedRows},url.searchParams,confirmations);
     if(report?.rows)for(const row of report.rows)row.employeeStatusForCase=employeeStatusForMonth(row.nik,row.month);
     if(report&&!url.searchParams.has('history')){
       const scope=new URLSearchParams(url.searchParams);
       scope.delete('transition');
       scope.delete('janMatch');
-      const all=confirmedHistory(combinedRows,Object.keys(locations).length?locationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,activeMapping,cleanAskRows);
+      const all=confirmedHistory(combinedRows,Object.keys(locations).length?visibleLocationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,{},cleanAskRows);
       report.confirmationCounts=all.confirmationCounts;
     }
     return jsonResponse(request,response,report ? 200 : 400,report ?? {error:'Invalid ASK scope'});
@@ -668,14 +725,15 @@ const server = createServer(async (request, response) => {
     const confirmations=await readTransferConfirmations();
     const effectiveRows=applyDecisions(cleanAskRows,confirmations,askRoleAuditData?.rows||[]).rows;
     if(url.searchParams.get('type')==='mapping'){
-      const report=mappingReport([...mappingCases(effectiveRows,askLocationSiadData,activeMapping).filter(r=>!activeMapping[r.id]?.event),...Object.values(activeMapping).filter(r=>r.event).map(r=>({...r.event,confirmation:r}))],url.searchParams,effectiveRows);
+      const otherJobTransfers=askRoleAuditData&&askLocationSiadData?buildOtherJobTransfers(cleanAskRows,askLocationSiadData,await readLocationConfirmations(otherJobConfirmationPath),askRoleAuditData.rows):[];
+      const report=mappingReport([...mappingCases(effectiveRows,askLocationSiadData,activeMapping).filter(r=>!activeMapping[r.id]?.event),...Object.values(activeMapping).filter(r=>r.event).map(r=>({...r.event,confirmation:r}))],url.searchParams,effectiveRows,askLocationSiadData,[...(askRoleAuditData?.rows||[]),...otherJobTransfers]);
       for(const row of report.rows)row.employeeStatusForCase=employeeStatusForMonth(row.nik,row.month);
       return jsonResponse(request,response,200,report);
     }
     const locationCase=url.searchParams.get('type')==='location';
     if(locationCase&&!askLocationSiadData)return jsonResponse(request,response,503,{error:'SIAD location history unavailable'});
     const report=locationCase
-      ? askLocationTransferAudit(locationEvents(effectiveRows,askLocationSiadData,await readLocationConfirmations()),url.searchParams)
+      ? askLocationTransferAudit(visibleLocationEvents(effectiveRows,askLocationSiadData,await readLocationConfirmations()),url.searchParams)
       : askReviewCases(buildAskReviewCases(effectiveRows),url.searchParams);
     if(report?.rows)for(const row of report.rows)row.employeeStatusForCase=employeeStatusForMonth(row.nik,row.month);
     return jsonResponse(request,response,report?200:400,report??{error:'Invalid ASK review scope'});
@@ -701,17 +759,15 @@ const server = createServer(async (request, response) => {
         cases.push({type,month:item.month});
         pendingByNik.set(nik,cases);
       };
-      for(const item of mappingCases(effective,askLocationSiadData,activeMapping))
-       if(item.month>=scope.get('from')&&item.month<=scope.get('to')&&!activeMapping[item.id])add(item,'Mapping JOB');
       const other=buildOtherJobTransfers(effective,askLocationSiadData,await readLocationConfirmations(otherJobConfirmationPath),askRoleAuditData.rows);
-      const jobs=askAgentRoleAudit({...askRoleAuditData,rows:markAlreadyAlignedJobEvents([...askRoleAuditData.rows,...other],effective)},scope,confirmations);
+      const jobs=askAgentRoleAudit({...askRoleAuditData,rows:markAlreadyAlignedJobEvents([...askRoleAuditData.rows,...other].filter(row=>!hiddenJobAuditIds.has(row.id)),effective)},scope,confirmations);
       for(const item of jobs?.rows||[])add(item,'Perpindahan JOB');
-      const locations=askLocationTransferAudit(locationEvents(effective,askLocationSiadData,await readLocationConfirmations()),scope);
+      const locations=askLocationTransferAudit(visibleLocationEvents(effective,askLocationSiadData,await readLocationConfirmations()),scope);
       for(const item of locations?.rows||[])add(item,'Perpindahan CTP/Unit');
     }
     const report = path === '/api/local-ask-unit-details'
       ? askUnitDetails(data,url.searchParams) : path === '/api/local-ask-four-month-ranking'
-      ? askFourMonthRanking(data,url.searchParams,await siadStatus,askIdentityOverrides,false,siadStatusByMonth,pendingByNik) : path === '/api/local-ask-tapping-missing'
+      ? askFourMonthRanking(data,url.searchParams,await siadStatus,askIdentityOverrides,false,siadStatusByMonth,pendingByNik,monthlyKpiDecisions) : path === '/api/local-ask-tapping-missing'
       ? askTappingMissing(data,url.searchParams) : localAskDrilldown(data,url.searchParams);
     if(path==='/api/local-ask-four-month-ranking'&&report?.rows){
       const periodEnd=report.months?.at(-1);

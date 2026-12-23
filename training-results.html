@@ -6,7 +6,7 @@
 </style></head><body><header><span class="brand-tile"><img src="/logo/luna-logo.png" alt="" width="25" height="25" style="object-fit:contain"></span><img class="brand-wordmark" src="/logo/luna-wordmark.svg" alt="LUNA Training Intelligence"><span>/ Training results</span></header><main><a href="/">← Dashboard</a>
 <h1>Weekly tryout results</h1><p>Latest submitted service readiness score for each synthetic agent. The pass mark is 80/100.</p>
 <div class="actions"><a class="cta" href="https://omniknow-training.vercel.app/">Open training portal ↗</a><button id="refresh">Refresh results</button></div>
-<section aria-label="Shared results"><p role="status" id="status">Loading results…</p><table hidden><thead><tr><th>Agent</th><th>Score</th><th>Result</th><th>Submitted (WIB)</th></tr></thead><tbody></tbody></table></section></main>
+<section aria-label="Shared results"><p role="status" id="status">Loading results…</p><table hidden><thead><tr><th>Agent</th><th>Mitra Pengelola</th><th>Score</th><th>Result</th><th>Submitted (WIB)</th></tr></thead><tbody></tbody></table></section></main>
 <script>
 const table=document.querySelector('table'), statusText=document.querySelector('#status'), refresh=document.querySelector('#refresh');
 async function load(){
@@ -19,7 +19,7 @@ async function load(){
     for(const record of results){
       const row=table.tBodies[0].insertRow();
       const date=new Date(record.submittedAt).toLocaleString('en-GB',{timeZone:'Asia/Jakarta'});
-      for(const value of [record.name,record.score+'/100',record.result,date])row.insertCell().textContent=value;
+      for(const value of [record.name,record.mitraPengelola || record.mitra_pengelola || '—',record.score+'/100',record.result,date])row.insertCell().textContent=value;
     }
     table.hidden=!results.length;
     statusText.textContent=preview==='fictional'?'Local preview · Fictional sample results, not production submissions.':results.length?'Showing the latest shared submission per agent.':'No submissions yet. Complete the tryout in the training portal to see the first result.';

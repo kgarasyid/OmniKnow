@@ -4243,3 +4243,10 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 }
 
 .ask-pending-mapping{display:block;margin-top:4px;color:#a13814;font-size:11px;font-weight:700;line-height:1.35}
+
+.ask-score-review-grid table{width:max-content;min-width:100%}
+.ask-score-review-grid tbody th{min-width:170px;max-width:230px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.ask-score-review-grid tbody td.is-ask-review-month{background:#fff3f5;color:#8c1532;font-weight:700}
+.ask-score-review-grid tbody td:last-child{min-width:225px;white-space:normal!important;text-align:left}
+.ask-score-review-grid tbody td:last-child select{max-width:140px}
+.ask-score-review-grid tbody td:nth-last-child(2){min-width:180px;white-space:normal!important;text-align:left}

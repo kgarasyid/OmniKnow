@@ -143,9 +143,12 @@ def apply_updates(folder, payload):
             temporary, count = stage_workbook(path, updates)
             if temporary:
                 staged.append((path, temporary, count))
-        if any(k in payload for k in ('locationRecords','jobRecords','mappingRecords')):
-            kind = 'location' if 'locationRecords' in payload else 'mapping' if 'mappingRecords' in payload else 'job'
-            record_path = folder.parent / ('ask-mapping-confirmations-2026.json' if kind == 'mapping' else f'ask-{kind}-transfer-confirmations-2026.json')
+        if any(k in payload for k in ('locationRecords','jobRecords','mappingRecords','monthlyRecords')):
+            kind = ('location' if 'locationRecords' in payload else 'mapping' if 'mappingRecords' in payload
+                    else 'monthly' if 'monthlyRecords' in payload else 'job')
+            record_path = folder.parent / ('ask-monthly-kpi-decisions.json' if kind == 'monthly' else
+                                           'ask-mapping-confirmations-2026.json' if kind == 'mapping' else
+                                           f'ask-{kind}-transfer-confirmations-2026.json')
             fd, temp = tempfile.mkstemp(dir=folder.parent)
             staged.append((record_path, Path(temp), 0))
             with os.fdopen(fd, 'w', encoding='utf8') as stream:
