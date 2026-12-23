@@ -1,4 +1,4 @@
-import {readMonthlyDecisions,saveMonthlyDecision,applyMonthlyDecisions,monthlyDecisionReport} from './ask-monthly-decisions.mjs';
+import {readMonthlyDecisions,prepareMonthlyDecision,applyMonthlyDecisions,monthlyDecisionReport} from './ask-monthly-decisions.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -332,9 +332,23 @@ const server = createServer(async (request, response) => {
       if(!cleanAskRows||!askRoleAuditData)return jsonResponse(request,response,503,{error:'Review bulanan memerlukan sumber ASK clean lokal.'});
       if(request.method==='POST'){
         let body='';for await(const chunk of request){body+=chunk;if(body.length>4096)return jsonResponse(request,response,413,{error:'Too large'})}
-        monthlyKpiDecisions=await saveMonthlyDecision(JSON.parse(body),cleanAskRows);
-        effectiveAskCache={key:null,data:null,pending:null};
-        return jsonResponse(request,response,200,{saved:true});
+        const result=await serializeExcel(async()=>{
+          const {records,updates}=prepareMonthlyDecision(JSON.parse(body),cleanAskRows,monthlyKpiDecisions);
+          const jobs=await readTransferConfirmations();
+          const baseline=applyMapping(applyLegacyDecisions(cleanAskRows,jobs,askRoleAuditData.rows).rows,activeMapping);
+          const effective=applyMonthlyDecisions(baseline,records).rows;
+          const keys=new Set(updates.map(({nik,month})=>`${nik}|${month}`));
+          const monthlyUpdates=effective.filter(row=>keys.has(`${row.nik_siad}|${String(row.periode_date).slice(0,7)}`))
+            .map(row=>({nik:String(row.nik_siad),month:String(row.periode_date).slice(0,7),
+              kpi_included:row.kpi_included,kuadran_ask:row.kuadran_ask,
+              validasi_kpi:row.validasi_kpi,catatan_validasi:row.catatan_validasi}));
+          if(monthlyUpdates.length!==keys.size)throw new Error('Baris ASK berubah. Muat ulang data.');
+          const excelSync=await writeAskUpdates({updates:monthlyUpdates,monthlyRecords:records});
+          monthlyKpiDecisions=records;
+          effectiveAskCache={key:null,data:null,pending:null};
+          return {saved:true,excelSync};
+        });
+        return jsonResponse(request,response,200,result);
       }
       if(request.method!=='GET')return jsonResponse(request,response,405,{error:'Method not allowed'});
       const query=new URL(request.url,'http://localhost').searchParams;

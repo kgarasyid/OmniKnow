@@ -22,6 +22,9 @@ FIELDS = {
 LOCATION_FIELDS = {'nik':'NIK SIAD', 'ctp':'CTP', 'unit_id':'Unit ID', 'unit_name':'Unit Name',
                    'area':'Area', 'regional':'Regional', 'business_model':'Business Model',
                    'mitra_pengelola':'Mitra Pengelola'}
+MONTHLY_FIELDS = {'nik': 'NIK SIAD', 'kpi_included': 'kpi_included',
+                  'kuadran_ask': 'Kuadran ASK', 'validasi_kpi': 'Validasi KPI',
+                  'catatan_validasi': 'Catatan Validasi'}
 
 
 def sheet_path(book):
@@ -65,7 +68,7 @@ def set_cell(row, column, value, numeric=False):
         ET.SubElement(inline, f'{{{NS}}}t').text = str(value or '')[:32767]
 
 
-def stage_workbook(path, updates):
+def stage_workbook(path, updates, fields):
     with zipfile.ZipFile(path) as source:
         strings = []
         if 'xl/sharedStrings.xml' in source.namelist():
@@ -79,7 +82,6 @@ def stage_workbook(path, updates):
         header = {cell_value(cell, strings).strip().casefold():
                   ''.join(char for char in cell.get('r') if char.isalpha())
                   for cell in rows[0]}
-        fields = LOCATION_FIELDS if 'expected' in next(iter(updates.values())) else FIELDS
         missing = [value for value in fields.values() if value.casefold() not in header]
         if missing:
             raise ValueError(f'Kolom final tidak ditemukan: {missing}')
@@ -129,6 +131,8 @@ def stage_workbook(path, updates):
 
 
 def apply_updates(folder, payload):
+    fields = (LOCATION_FIELDS if 'locationRecords' in payload else
+              MONTHLY_FIELDS if 'monthlyRecords' in payload else FIELDS)
     grouped = {}
     for item in payload['updates']:
         grouped.setdefault(item['month'], {})[str(item['nik'])] = item
@@ -140,7 +144,7 @@ def apply_updates(folder, payload):
             path = folder / month / f'ASK_Data_Clean_{month}_final_copy.xlsx'
             if not path.is_file():
                 raise FileNotFoundError(path)
-            temporary, count = stage_workbook(path, updates)
+            temporary, count = stage_workbook(path, updates, fields)
             if temporary:
                 staged.append((path, temporary, count))
         if any(k in payload for k in ('locationRecords','jobRecords','mappingRecords','monthlyRecords')):

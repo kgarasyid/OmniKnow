@@ -54,4 +54,22 @@ with tempfile.TemporaryDirectory() as temporary:
     assert list(xlsx_rows(path, 'final'))[1]['C'] == '1'
     assert list(xlsx_rows(path, 'final'))[1]['D'] == 'HAHAKO (HA)'
     assert json.loads(record_path.read_text()) == {}
-    print('PASS: fictional Excel sync, mapping history, cancellation, backup and idempotency')
+    monthly = {'updates': [{'month': '2026-03', 'nik': 'SYN-001', 'kpi_included': 0,
+                            'kuadran_ask': 'Non Kuadran', 'validasi_kpi': 'Tidak Masuk KPI',
+                            'catatan_validasi': 'Fictional monthly review'}],
+               'monthlyRecords': {'SYN-001|2026-03': {'decision': 'exclude_review'}}}
+    result = subprocess.run(command, input=json.dumps(monthly), text=True, capture_output=True, check=True)
+    assert json.loads(result.stdout)['files'] == 1
+    row = list(xlsx_rows(path, 'final'))[1]
+    assert row == {'A': 'SYN-001', 'B': 'Agent', 'C': '0', 'D': 'Non Kuadran',
+                   'E': 'Tidak Masuk KPI', 'F': 'Fictional monthly review'}
+    monthly_path = folder.parent / 'ask-monthly-kpi-decisions.json'
+    assert json.loads(monthly_path.read_text()) == monthly['monthlyRecords']
+    assert json.loads(subprocess.run(command, input=json.dumps(monthly), text=True,
+                                     capture_output=True, check=True).stdout)['files'] == 0
+    invalid = {**monthly, 'updates': [{**monthly['updates'][0], 'nik': 'SYN-MISSING'}],
+               'monthlyRecords': {'SYN-MISSING|2026-03': {'decision': 'excluded'}}}
+    assert subprocess.run(command, input=json.dumps(invalid), text=True, capture_output=True).returncode != 0
+    assert json.loads(monthly_path.read_text()) == monthly['monthlyRecords']
+    assert list(xlsx_rows(path, 'final'))[1] == row
+    print('PASS: fictional job and monthly KPI Excel sync, decisions, backup and idempotency')

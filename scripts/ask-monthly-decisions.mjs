@@ -23,12 +23,16 @@ export function validateMonthlyDecision(input,rows){
 }
 export function saveMonthlyDecision(input,rows,path=monthlyDecisionPath){
  const task=queue.then(async()=>{
-  const updates=validateMonthlyDecision(input,rows),records=await readMonthlyDecisions(path);
-  for(const record of updates){const key=`${record.nik}|${record.month}`,previous=records[key];const {history,...old}=previous||{};records[key]={...record,history:previous?[...(history||[]),old]:[]}}
+  const {records}=prepareMonthlyDecision(input,rows,await readMonthlyDecisions(path));
   await mkdir(new URL('.',path),{recursive:true});const tmp=new URL(path.href+'.tmp');
   await writeFile(tmp,JSON.stringify(records,null,2)+'\n',{mode:0o600});await rename(tmp,path);
   return records;
  });queue=task.catch(()=>{});return task;
+}
+export function prepareMonthlyDecision(input,rows,currentRecords){
+ const updates=validateMonthlyDecision(input,rows),records={...currentRecords};
+ for(const record of updates){const key=`${record.nik}|${record.month}`,previous=records[key];const {history,...old}=previous||{};records[key]={...record,history:previous?[...(history||[]),old]:[]}}
+ return {records,updates};
 }
 export function applyMonthlyDecisions(rows,records){
  let appliedRows=0;
