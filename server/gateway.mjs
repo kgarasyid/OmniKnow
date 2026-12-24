@@ -58,6 +58,7 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
  try{let body=await readFile(new URL(assets[path],root));const type=path.endsWith('.woff2')?'font/woff2':path.endsWith('.png')?'image/png':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':/\.(gs|txt)$/.test(path)?'text/plain':'text/html';
  if((requireMicrosoft||requireSupabase)&&type==='text/html'){let html=body.toString().replaceAll('Demo Admin',requireSupabase?(sbSession.role==='admin'?'Admin':'User'):'Pengguna terautentikasi');if(path==='/'||path==='/index.html')html=html.replace('</head>','<meta name="audrey-auth" content="1"></head>');else if(path!=='/local-grapari-map')html=html.replace('<body>','<body><form method="post" action="/auth/logout" style="position:fixed;top:12px;right:16px;z-index:9999"><button style="padding:7px 12px;background:white;color:#c90032;border:1px solid #dfcbd1;border-radius:8px;font-weight:600;cursor:pointer">Keluar akun</button></form>');body=Buffer.from(html)}
- return new Response(request.method==='HEAD'?null:body,{headers:{...base,'Content-Type':(type==='font/woff2'||type==='image/png')?type:type+'; charset=utf-8'}})
+ const staticAsset=/\.(?:js|css|svg|png|woff2)$/.test(path);
+ return new Response(request.method==='HEAD'?null:body,{headers:{...base,'Cache-Control':staticAsset?'private, max-age=60':base['Cache-Control'],'Content-Type':(type==='font/woff2'||type==='image/png')?type:type+'; charset=utf-8'}})
  }catch{return new Response('Application unavailable',{status:503,headers:base})}
 }

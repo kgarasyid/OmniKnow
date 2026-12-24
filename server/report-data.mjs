@@ -12,6 +12,19 @@ import {askSiadStatuses} from './ask-review-context.mjs';
 
 const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
+const renderedReports=new WeakMap();
+const MAX_RENDERED_QUERIES=32;
+function renderedReport(source,key,render){
+ let reports=renderedReports.get(source);
+ if(!reports){reports=new Map();renderedReports.set(source,reports)}
+ if(reports.has(key))return reports.get(key);
+ const data=render();
+ if(data==null)return null;
+ const body=JSON.stringify(data);
+ if(reports.size>=MAX_RENDERED_QUERIES)reports.delete(reports.keys().next().value);
+ reports.set(key,body);
+ return body;
+}
 const reportSupabaseConfig=kind=>(process.env.SUPABASE_REPORTS_ENABLED==='true'||(kind==='ask'&&process.env.SUPABASE_ASK_REPORTS_ENABLED==='true'))?getSupabaseConfig():null;
 
 export async function reportData(request,{root=new URL('../deployment-data/',import.meta.url)}={}) {
@@ -26,7 +39,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
  };
  try {
   if(path==='/local-hard-skill-documentation.png')return new Response(request.method==='HEAD'?null:await readFile(new URL('call-center-training-slide.png',root)),{headers:{...headers,'Content-Type':'image/png'}});
-  let data;
+  let data,body;
   if(path==='/api/local-grapari'){
    if(process.env.SUPABASE_GRAPARI_MAP_ENABLED==='true'){
     const cfg=getSupabaseConfig();
@@ -38,12 +51,13 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
    const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
-   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams,null,[],false,cfg?await askSiadStatuses(cfg):null,null,cfg?await askDecisionRecords(cfg):{}):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   if(path.endsWith('summary'))body=renderedReport(ask,'summary',()=>ask.summary);
+   else data=path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams,null,[],false,cfg?await askSiadStatuses(cfg):null,null,cfg?await askDecisionRecords(cfg):{}):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
    const cfg=reportSupabaseConfig('learning');
    const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');
-   data=path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams);
+   body=renderedReport(learning,path+'?'+url.searchParams.toString(),()=>path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams));
   }
-  return data==null?Response.json({error:'Invalid report scope'},{status:400,headers}):new Response(request.method==='HEAD'?null:JSON.stringify(data),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
+  return data==null&&body==null?Response.json({error:'Invalid report scope'},{status:400,headers}):new Response(request.method==='HEAD'?null:body??JSON.stringify(data),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
  }catch(err){console.error('reportData error:',err);return Response.json({error:'Reporting snapshot unavailable'},{status:503,headers})}
 }
