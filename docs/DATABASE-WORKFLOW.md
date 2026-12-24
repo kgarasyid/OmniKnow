@@ -1,5 +1,13 @@
 # Workflow database bulanan OmniKnow
 
+## Rekonsiliasi ASK dan konfirmasi web (24 Desember 2026)
+
+Sebelas workbook `ASK_Data_Clean_2026-xx_final_copy.xlsx` pada `private-data/ask-clean-2026/` telah direkonsiliasi dengan `public.ask_employees`. Jumlah 58.165 baris dan 52.828 `kpi_included=true` cocok per bulan. Sebanyak 4.796 baris yang berbeda pada kolom ASK terkait telah diperbarui dalam batch `ask_excel_20261224T0213Z`; nilai sebelumnya tersimpan di `omniknow_private.ask_employee_reconciliation_backup`. Skrip DDL ada di [010_ask_excel_reconciliation.sql](../database/010_ask_excel_reconciliation.sql). Baris Arsyad GraPARI Central Park Mei tetap dikeluarkan dari sumber aktif sesuai keputusan pengguna.
+
+[011_ask_monthly_confirmations.sql](../database/011_ask_monthly_confirmations.sql) menambahkan tabel keputusan bulanan dan RPC atomik untuk mengubah `kpi_included`, `kuadran_ask`, `validasi_kpi`, dan `catatan_validasi` di `ask_employees`. Sebanyak 392 keputusan lokal (32 `excluded`, 360 `exclude_review`) telah dipindahkan ke tabel ini. Hanya backend dengan service role yang dapat menjalankan RPC; endpoint web memerlukan sesi admin Supabase dan origin yang sama. Perubahan web langsung disimpan di Supabase, tetapi tidak dapat menulis workbook di komputer lokal. Sinkronkan workbook lokal secara terpisah sebelum menjalankan cleaning berikutnya.
+
+Jalur web ini aktif hanya jika deployment memakai `AUTH_MODE=supabase`, akun admin ada di `AUTH_ADMIN_USER_IDS`, dan sumber report ASK diarahkan ke Supabase melalui `SUPABASE_ASK_REPORTS_ENABLED=true` atau `SUPABASE_REPORTS_ENABLED=true`. Tanpa pengaturan tersebut, kode endpoint menolak perubahan. Konfirmasi perpindahan JOB dan CTP/unit pada halaman masih memakai sumber SIAD dan Excel privat di server lokal; jalur deployment untuk keduanya belum tersedia. Jangan menyamakan penyimpanan keputusan bulanan ini dengan aktivasi seluruh alur konfirmasi.
+
 Panduan operasional cleaning ASK ada di [ASK-CLEANING-BULANAN.md](ASK-CLEANING-BULANAN.md), dengan [template catatan per periode](templates/ASK-CATATAN-BULANAN-TEMPLATE.md). Koreksi khusus November dan data identitas tetap berada pada lampiran privat, terpisah dari aturan rutin. Bagian historis di bawah menjelaskan keputusan pada saat proses dilakukan; jangan menyalin seluruh pengecualian historis ke bulan baru.
 
 PostgreSQL menyimpan status impor, hasil validasi, dan versi report yang aktif. File sumber disimpan di penyimpanan privat. Setiap angka yang dipublikasikan terikat ke versi report dan periode data yang dipakai. Perubahan setelah bulan ditutup menghasilkan revisi baru.
@@ -214,3 +222,9 @@ Dari 77 orang, 72 selesai mengikuti aturan dan 5 masih ditahan karena unit refer
 Backup, audit 759 baris, ringkasan 757 orang terkini dan verifikasi ada di folder privat `ask-review-siad-jan-nov/siad77-start-date-final/`. Ringkasan 757 kini: 242 disesuaikan tanpa sisa review, 510 tetap ASK lama sebelum start date/sudah sesuai, 5 menunggu mapping unit. File laporan terdahulu adalah riwayat sebelum keputusan terbaru ini. Sebanyak 392 baris sebelum start date terbukti sama dengan baseline; 292 baris penempatan diterapkan, 57 sudah cocok.
 
 Seluruh 66 output aktif termasuk 22 workbook diperbarui setelah pemeriksaan: total tetap 58.166 baris, 54.525 KPI, seluruh skor dan flag KPI tetap, tidak ada duplikat baru, raw dan data di luar 77 orang tidak berubah. Regresi cleaning, build dan check lulus. Supabase tidak diubah.
+
+### Kondisi workbook `final_copy` lokal setelah review KPI Desember
+
+Catatan 58.166 baris di atas adalah hasil pada saat proses SIAD sebelumnya. Pada kondisi aktif sekarang, sebelas workbook `ASK_Data_Clean_2026-xx_final_copy.xlsx` Januari–November memuat 58.165 baris dan 52.828 baris `kpi_included=1`. Pada Mei, baris Arsyad di GraPARI Central Park (NIK 23249111, `kpi_included=0`) telah dikeluarkan dari `final_copy`; baris Emporium Pluit tetap ada dan masuk KPI. Arsip sebelum pengeluaran tersimpan di `2026-05/archive-before-arsyad-central-park-takeout.xlsx`. Pengguna menegaskan baris Central Park tetap dikeluarkan. `clean_rows.csv` Mei masih memuat 5.362 baris sebagai riwayat tahap cleaning, sedangkan `final_copy` aktif memuat 5.361 baris.
+
+Review terbaru menyelaraskan 2.771 label `Validasi KPI` yang sebelumnya `Masuk KPI` pada baris `kpi_included=0` ber-JOB Non Agent atau CS SAR menjadi `Tidak Masuk KPI`. Keputusan mapping November untuk NIK 23254953 mengubah `JOB` dari TL Non Agent menjadi Non Agent, tetap di luar KPI. Keputusan mapping disimpan bersama workbook lokal. Nilai ASK, flag KPI, dan jumlah baris tidak berubah oleh dua penyesuaian ini; Supabase tidak diperbarui. Unit ID Oktober untuk NIK 26291090 tetap kosong sambil menunggu keputusan mapping unit.

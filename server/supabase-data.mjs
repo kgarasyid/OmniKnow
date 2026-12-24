@@ -4,7 +4,7 @@ const MONTHS_ID = {
   sep: '09', okt: '10', oct: '10', nov: '11', des: '12', dec: '12'
 };
 
-const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null };
+const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null };
 const CACHE_TTL_MS = 60_000;
 const PAGE_FETCH_CONCURRENCY = 12;
 const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
@@ -25,6 +25,7 @@ export function invalidateReportCache() {
   CACHE.learningTs = 0;
   CACHE.askPending = null;
   CACHE.learningPending = null;
+  CACHE.askDecisionVersion = null;
 }
 
 export function getSupabaseConfig(env = process.env) {
@@ -471,7 +472,18 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
   const btMobileSelect = 'case_type_3,tgl_tiket,created_date,bad_ticket,creator,unit_name,regional,ctp,bulan,site,area';
 
-  const loadAsk = () => {
+  const loadAsk = async () => {
+    // A small version lookup makes a confirmation visible across serverless instances.
+    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+    const version = (await versionResponse.json())[0]?.confirmed_at || '';
+    if (CACHE.askDecisionVersion !== version) {
+      invalidateReportCache();
+      CACHE.askDecisionVersion = version;
+    }
     if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
     if (!CACHE.askPending) {
       CACHE.askPending = fetchAllRows(cfg, 'ask_employees', askSelect, fetcher)

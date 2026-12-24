@@ -7,6 +7,7 @@ import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
 import {getSupabaseConfig, getSupabaseDatasets} from './supabase-data.mjs';
 import {getGrapariMapping} from './grapari-mapping.mjs';
+import {askDecisionRecords} from './ask-confirmations.mjs';
 
 const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
@@ -36,7 +37,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
    const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
-   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   data=path.endsWith('summary')?ask.summary:path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams,null,[],false,null,null,cfg?await askDecisionRecords(cfg):{}):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
   } else {
    const cfg=reportSupabaseConfig('learning');
    const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');

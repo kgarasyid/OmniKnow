@@ -1865,7 +1865,7 @@ function bindAskFourMonthRanking(){
     mount.querySelectorAll('[data-monthly-export]').forEach(button=>button.onclick=()=>csvDownload('ask-keputusan-bulanan',monthlyRows.filter(row=>button.dataset.monthlyExport==='review'?row.needsReview:row.decision==='excluded').map(row=>({NIK:row.nik,Nama:row.name,Bulan:row.month,Mulai:row.fromMonth,Sampai:row.toMonth,Nilai_ASK:row.score,Status:row.label,Masuk_KPI:row.inKpi?1:0,Keterangan:row.reason,Pemeriksa:row.confirmedBy,Waktu:row.confirmedAt}))));
    };
    const auditData=(auditResponse.ok?await auditResponse.json():null)||(monthlyData.available?{available:true,rows:[],months:data.months,options:{areas:[],units:[],transitions:[]},counts:{job:0,location:0},confirmationCounts:{confirmed:0},uniquePeople:0,total:0,start:0,end:0,page:1,pages:1}:null);
-   const reviewRecords=await readAskTransferConfirmations();
+   const reviewRecords=await readAskTransferConfirmations().catch(()=>({}));
    const caseData=caseResponse?.ok?await caseResponse.json():null;
    const zeroData=zeroResponse?.ok?await zeroResponse.json():null;
    if(ticket!==request||!mount.isConnected)return;
