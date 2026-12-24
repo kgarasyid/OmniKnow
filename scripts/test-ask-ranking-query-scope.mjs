@@ -23,6 +23,7 @@ try{
  process.env.SUPABASE_SERVICE_ROLE_KEY='fictional-key';
  process.env.SUPABASE_ASK_REPORTS_ENABLED='true';
  let scopedReads=0;
+ let expectedRange=['gte.2026-09-01','lt.2026-11-01'];
  globalThis.fetch=async url=>{
   const request=new URL(url);
   if(request.pathname.endsWith('/ask_monthly_confirmations'))return Response.json([]);
@@ -30,10 +31,10 @@ try{
   if(request.pathname.endsWith('/ask_siad_status_snapshots'))return Response.json([]);
   if(request.pathname.endsWith('/ask_employees')){
    scopedReads++;
-   assert.deepEqual(request.searchParams.getAll('periode_date'),['gte.2026-09-01','lt.2026-11-01']);
+   assert.deepEqual(request.searchParams.getAll('periode_date'),expectedRange);
    assert(!request.searchParams.get('select').includes('tapping_attitude'));
-   const filtered=rows.slice(0,2);
-   return new Response(JSON.stringify(filtered),{headers:{'content-range':'0-1/2'}});
+   const filtered=expectedRange[0]==='gte.2026-01-01'?rows:rows.slice(0,2);
+   return new Response(JSON.stringify(filtered),{headers:{'content-range':`0-${filtered.length-1}/${filtered.length}`}});
   }
   throw new Error(`Unexpected request: ${request.pathname}`);
  };
@@ -53,6 +54,14 @@ try{
  invalidateReportCache();
  await reportData(request(),{root});
  assert.equal(scopedReads,2,'ASK updates should invalidate the ranking dataset');
+ invalidateReportCache();
+ expectedRange=['gte.2026-01-01','lt.2026-12-01'];
+ const year=await reportData(new Request('https://preview.example.test/api/local-ask-four-month-ranking?from=2026-01&to=2026-11'),{root});
+ assert.equal(year.status,200);
+ assert.equal(scopedReads,3);
+ const review=await reportData(new Request('https://preview.example.test/api/local-ask-four-month-ranking?from=2026-01&to=2026-12'),{root});
+ assert.equal(review.status,200);
+ assert.equal(scopedReads,3,'switching to a tab that includes an unavailable month should reuse the year source');
  console.log('PASS: ranking reads selected months plus MoM month with narrower columns and preserves ranking output.');
 }finally{
  globalThis.fetch=originalFetch;

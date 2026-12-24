@@ -5,6 +5,8 @@ const headers={'Cache-Control':'no-store','Content-Type':'application/json; char
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 const sbHeaders=cfg=>({apikey:cfg.key,Authorization:`Bearer ${cfg.key}`,'Content-Type':'application/json'});
 const enabled=env=>env.SUPABASE_ASK_REPORTS_ENABLED==='true'||env.SUPABASE_REPORTS_ENABLED==='true';
+const reportSourceCache=new Map();
+const REPORT_SOURCE_TTL_MS=60_000;
 
 async function getRows(cfg,table,select,filter='',fetcher=fetch){
  const rows=[];
@@ -26,6 +28,21 @@ export async function askDecisionRecords(cfg,fetcher=fetch){
  }]));
 }
 
+async function monthlyReportSource(cfg,fetcher){
+ const cached=reportSourceCache.get(cfg.url);
+ if(cached&&Date.now()-cached.ts<REPORT_SOURCE_TTL_MS)return cached.pending;
+ const pending=(async()=>{
+  const records=await askDecisionRecords(cfg,fetcher);
+  const niks=[...new Set(Object.values(records).map(record=>record.nik))];
+  const groups=[];
+  for(let i=0;i<niks.length;i+=80)groups.push(niks.slice(i,i+80).map(value=>`"${value.replaceAll('"','')}"`).join(','));
+  const pages=await Promise.all(groups.map(group=>getRows(cfg,'ask_employees','nik_siad,periode_date,employee_name,job,job_name,ctp,area,regional,unit_name,mitra_pengelola,skor_akhir',`&nik_siad=in.(${encodeURIComponent(group)})`,fetcher)));
+  return {records,rows:pages.flat()};
+ })().catch(error=>{if(reportSourceCache.get(cfg.url)?.pending===pending)reportSourceCache.delete(cfg.url);throw error});
+ reportSourceCache.set(cfg.url,{ts:Date.now(),pending});
+ return pending;
+}
+
 export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch,env=process.env}={}){
  const microsoft=env.AUTH_MODE==='microsoft'&&session?.type==='session'&&Boolean(session.oid);
  const supabase=env.AUTH_MODE==='supabase'&&Boolean(session);
@@ -34,13 +51,7 @@ export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch
  if(!enabled(env)||!cfg)return json({error:'Sumber ASK Supabase belum diaktifkan di deployment.'},503);
  if(request.method==='GET'){
   try{
-   const records=await askDecisionRecords(cfg,fetcher);
-   const niks=[...new Set(Object.values(records).map(record=>record.nik))];
-   const rows=[];
-   for(let i=0;i<niks.length;i+=80){
-    const group=niks.slice(i,i+80).map(value=>`"${value.replaceAll('"','')}"`).join(',');
-    rows.push(...await getRows(cfg,'ask_employees','nik_siad,periode_date,employee_name,job,job_name,ctp,area,regional,unit_name,mitra_pengelola,skor_akhir',`&nik_siad=in.(${encodeURIComponent(group)})`,fetcher));
-   }
+   const {records,rows}=await monthlyReportSource(cfg,fetcher);
    return json({available:true,rows:monthlyDecisionReport(rows,records,new URL(request.url).searchParams)});
   }catch(error){console.error('ASK monthly decisions read:',error);return json({error:'Keputusan bulanan belum tersedia.'},503)}
  }
@@ -64,7 +75,7 @@ export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch
    method:'POST',headers:sbHeaders(cfg),body:JSON.stringify({p_nik:nik,p_from_month:from,p_to_month:to,p_decision:decision,p_reason:reason,p_confirmed_by:by,p_actor_user_id:session.userId||session.oid}),signal:AbortSignal.timeout(20000)
   });
   if(!response.ok){console.error('ASK monthly decision RPC:',response.status,await response.text());return json({error:'Konfirmasi gagal. Periksa data ASK bulan tersebut dan coba lagi.'},response.status===400?400:503)}
-  const changed=await response.json();invalidateReportCache();
+  const changed=await response.json();reportSourceCache.delete(cfg.url);invalidateReportCache();
   return json({saved:true,changed});
  }catch(error){console.error('ASK monthly decision write:',error);return json({error:'Supabase belum dapat menyimpan keputusan.'},503)}
 }

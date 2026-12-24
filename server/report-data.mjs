@@ -5,7 +5,7 @@ import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
-import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskDashboard, getSupabaseAskRankingSource} from './supabase-data.mjs';
+import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskDashboard, getSupabaseAskRankingSource, getSupabaseAskTappingSource} from './supabase-data.mjs';
 import {getGrapariMapping} from './grapari-mapping.mjs';
 import {askDecisionRecords} from './ask-confirmations.mjs';
 import {askSiadStatuses} from './ask-review-context.mjs';
@@ -64,6 +64,12 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      askSiadStatuses(cfg),askDecisionRecords(cfg)
     ]);
     data=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
+    if(data)data.availableMonths=source.availableMonths;
+   } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
+    let from=url.searchParams.get('from'),to=url.searchParams.get('to');
+    if(from>to)[from,to]=[to,from];
+    const source=await getSupabaseAskTappingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
+    data=askTappingMissing(source.ask,url.searchParams);
     if(data)data.availableMonths=source.availableMonths;
    } else {
    const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
