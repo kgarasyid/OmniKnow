@@ -5,7 +5,7 @@ const json=(value,status=200)=>new Response(JSON.stringify(value),{status,header
 const sbHeaders=cfg=>({apikey:cfg.key,Authorization:`Bearer ${cfg.key}`});
 const reportsEnabled=env=>env.SUPABASE_REPORTS_ENABLED==='true'||env.SUPABASE_ASK_REPORTS_ENABLED==='true';
 
-async function getRows(cfg,table,select,fetcher=fetch){
+export async function askContextRows(cfg,table,select,fetcher=fetch){
  const rows=[];
  for(let offset=0;;offset+=1000){
   const response=await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(select)}&limit=1000&offset=${offset}`,{
@@ -19,7 +19,7 @@ async function getRows(cfg,table,select,fetcher=fetch){
 }
 
 export async function askSiadStatuses(cfg,fetcher=fetch){
- const snapshots=await getRows(cfg,'ask_siad_status_snapshots','snapshot_month,statuses',fetcher);
+ const snapshots=await askContextRows(cfg,'ask_siad_status_snapshots','snapshot_month,statuses',fetcher);
  return new Map(snapshots.map(({snapshot_month,statuses})=>[
   snapshot_month,new Map(Object.entries(statuses||{}).map(([nik,status])=>[nik,String(status)]))
  ]));
@@ -49,6 +49,30 @@ export function storedAskAuditHistory(records,query){
   rows:query.get('history')==='1'?(query.get('export')==='all'?list:list.slice(start,start+limit)):[]};
 }
 
+export function storedAskPendingJobs(cases,history,query){
+ const summary=storedAskAuditHistory(history,query);
+ const from=query.get('from')||'2026-01',to=query.get('to')||'2026-12';
+ const q=(query.get('q')||'').toLowerCase();
+ const visible=cases.filter(item=>item.event_type==='job'&&
+  (item.status==='pending'||(item.status==='review'&&query.get('confirmation')!=='pending')))
+  .map(item=>({...item.payload,type:'job',confirmation:item.status==='review'?item.payload.confirmation:null}));
+ const period=visible.filter(row=>row.month>=from&&row.month<=to);
+ const scoped=period.filter(row=>(!query.get('channel')||row.channel===query.get('channel'))&&
+  (!query.get('areaSite')||row.areaSite===query.get('areaSite'))&&
+  (!query.get('region')||row.region===query.get('region'))&&
+  (!query.get('unit')||row.unit===query.get('unit'))&&
+  (!query.get('transition')||row.direction===query.get('transition'))&&
+  (!q||[row.nik,row.name,row.siadStartDate].some(value=>String(value||'').toLowerCase().includes(q))));
+ const limit=[25,50,100].includes(Number(query.get('limit')))?Number(query.get('limit')):100;
+ const page=Math.min(Math.max(1,Number(query.get('page'))||1),Math.max(1,Math.ceil(scoped.length/limit)));
+ const start=(page-1)*limit;
+ const months=Array.from({length:11},(_,index)=>`2026-${String(index+1).padStart(2,'0')}`).filter(month=>month>=from&&month<=to);
+ return {...summary,readOnly:false,webOnly:true,months,total:scoped.length,uniquePeople:new Set(scoped.map(row=>row.nik)).size,
+  page,pages:Math.max(1,Math.ceil(scoped.length/limit)),start:scoped.length?start+1:0,end:Math.min(scoped.length,start+limit),
+  options:{...summary.options,transitions:[...new Set(period.map(row=>row.direction).filter(Boolean))].map(key=>({key,label:key==='agent_to_non'?'Agent → Non Agent':key==='non_to_agent'?'Non Agent → Agent':key,count:period.filter(row=>row.direction===key).length}))},
+  rows:query.get('export')==='all'?scoped:scoped.slice(start,start+limit)};
+}
+
 export async function askAuditHistoryRoute(request,{session,fetcher=fetch,env=process.env}={}){
  if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
  if(!((env.AUTH_MODE==='microsoft'&&session?.type==='session'&&Boolean(session.oid))||
@@ -58,8 +82,13 @@ export async function askAuditHistoryRoute(request,{session,fetcher=fetch,env=pr
  const cfg=getSupabaseConfig(env);
  if(!cfg)return json({error:'Sumber ASK Supabase belum tersedia.'},503);
  try{
-  const records=await getRows(cfg,'ask_audit_confirmation_history','payload',fetcher);
-  const report=storedAskAuditHistory(records.map(row=>row.payload),new URL(request.url).searchParams);
+  const [records,cases]=await Promise.all([
+   askContextRows(cfg,'ask_audit_confirmation_history','payload',fetcher),
+   askContextRows(cfg,'ask_review_cases','id,event_type,nik,case_month,next_month,status,target,payload',fetcher)
+  ]);
+  const query=new URL(request.url).searchParams;
+  const report=query.get('history')==='1'?storedAskAuditHistory(records.map(row=>row.payload),query)
+   :storedAskPendingJobs(cases,records.map(row=>row.payload),query);
   return request.method==='HEAD'?new Response(null,{headers}):json(report);
  }catch(error){console.error('ASK audit history:',error);return json({error:'Riwayat ASK web belum tersedia.'},503)}
 }

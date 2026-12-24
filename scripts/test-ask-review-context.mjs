@@ -12,6 +12,10 @@ const fakeFetch=async url=>{
   {payload:{nik:'SYN-1',month:'2026-10',name:'Fictional Employee',type:'job',channel:'GraPARI',areaSite:'Area 1',region:'Fictional Region',unit:'Unit One',confirmation:{confirmedAt:'2026-12-01T00:00:00Z',confirmedBy:'Fictional Reviewer',decision:'exclude'}}},
   {payload:{nik:'SYN-2',month:'2026-10',name:'Fictional Employee Two',type:'location',channel:'GraPARI',areaSite:'Area 2',region:'Fictional Region',unit:'Unit Two',confirmation:{confirmedAt:'2026-12-02T00:00:00Z',confirmedBy:'Fictional Reviewer',decision:'move'}}}
  ]);
+ if(url.includes('ask_review_cases'))return Response.json([{
+  id:'SYN-3|2026-10',event_type:'job',nik:'SYN-3',case_month:'2026-10',next_month:'2026-12',status:'pending',
+  payload:{id:'SYN-3|2026-10',nik:'SYN-3',month:'2026-10',name:'Fictional Pending',channel:'GraPARI',areaSite:'Area 1',region:'Fictional Region',unit:'Unit One',direction:'agent_to_non',currentJob:'Non Agent',scores:{'2026-10':80}}
+ }]);
  throw Error('Unexpected table');
 };
 
@@ -38,6 +42,10 @@ const route=await askAuditHistoryRoute(new Request('https://fictional.test/api/l
 });
 assert.equal(route.status,200);
 assert.equal((await route.json()).total,2);
+const pending=await askAuditHistoryRoute(new Request('https://fictional.test/api/local-ask-job-audit?confirmation=pending'),{
+ session:{role:'user'},fetcher:fakeFetch,env:{AUTH_MODE:'supabase',SUPABASE_ASK_REPORTS_ENABLED:'true',SUPABASE_URL:cfg.url,SUPABASE_SERVICE_ROLE_KEY:cfg.key}
+});
+assert.equal((await pending.json()).total,1);
 assert.equal((await askAuditHistoryRoute(new Request('https://fictional.test/api/local-ask-job-audit'),{
  fetcher:fakeFetch,env:{AUTH_MODE:'supabase',SUPABASE_ASK_REPORTS_ENABLED:'true',SUPABASE_URL:cfg.url,SUPABASE_SERVICE_ROLE_KEY:cfg.key}
 })).status,403);

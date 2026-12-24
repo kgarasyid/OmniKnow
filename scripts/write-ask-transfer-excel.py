@@ -133,6 +133,8 @@ def stage_workbook(path, updates, fields):
 def apply_updates(folder, payload):
     fields = (LOCATION_FIELDS if 'locationRecords' in payload else
               MONTHLY_FIELDS if 'monthlyRecords' in payload else FIELDS)
+    if fields is FIELDS and payload['updates'] and all('cek_job' in item for item in payload['updates']):
+        fields = {**FIELDS, 'cek_job': 'Cek JOB'}
     grouped = {}
     for item in payload['updates']:
         grouped.setdefault(item['month'], {})[str(item['nik'])] = item
