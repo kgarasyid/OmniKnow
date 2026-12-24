@@ -50,8 +50,14 @@ try {
       { periode_date: '2026-11-01', nik_siad: 'FICTIONAL-3', employee_name: 'Fictional Three', job: 'Agent', ctp: 'Call Center', kuadran_ask: 'HAHAKO (HA)', attitude: 85, skill: 85, knowledge: 85, skor_akhir: 85, kpi_included: true }
     ];
     globalThis.fetch = async url => {
-      requestedTables.push(new URL(url).pathname.split('/').pop());
       const requested = new URL(url);
+      const table=requested.pathname.split('/').pop();
+      requestedTables.push(table);
+      if(table==='ask_monthly_confirmations')return Response.json([]);
+      if(table==='ask_siad_status_snapshots')return Response.json([
+        {snapshot_month:'2026-11',statuses:{'FICTIONAL-6':'0'}}
+      ]);
+      assert.equal(table,'ask_employees');
       assert.match(requested.searchParams.get('select') || '', /kpi_included/);
       assert.match(requested.searchParams.get('select') || '', /mitra_pengelola/);
       return new Response(JSON.stringify(fictionalAskRows), { status: 200, headers: { 'content-range': '0-3/4' } });
@@ -71,7 +77,11 @@ try {
     assert.equal(exportedRows.filter(row => row.kpiStatus !== 'KPI').length, 3);
     assert.equal(exportedRows.filter(row => row.id === 'FICTIONAL-2').length, 2);
     assert.equal(exportedRows.find(row => row.id === 'FICTIONAL-6').score, 0);
-    assert.deepEqual(requestedTables, ['ask_employees']);
+    const inactive=await reportData(new Request('https://preview.example.test/api/local-ask-four-month-ranking?from=2026-10&to=2026-11&status=inactive'),{root});
+    assert.equal(inactive.status,200);
+    assert.equal((await inactive.json()).rows.find(row=>row.id==='FICTIONAL-6')?.employeeStatus,'0');
+    assert.ok(requestedTables.includes('ask_employees'));
+    assert.ok(requestedTables.includes('ask_siad_status_snapshots'));
   } finally {
     globalThis.fetch = originalFetch;
   }

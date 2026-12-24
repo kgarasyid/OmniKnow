@@ -28,6 +28,7 @@ import { trainingResults } from '../server/training-results.mjs';
 import { handleCmsRequest } from '../server/cms.mjs';
 import { reportData } from '../server/report-data.mjs';
 import { getSupabaseConfig, buildAskSummaryAndPlacements } from '../server/supabase-data.mjs';
+import {fetchAskExcelSyncData,planAskExcelSync} from './ask-excel-sync.mjs';
 
 const supabaseReportsRequested = process.env.SUPABASE_REPORTS_ENABLED === 'true' || process.env.SUPABASE_ASK_REPORTS_ENABLED === 'true';
 if (supabaseReportsRequested && !getSupabaseConfig()) {
@@ -246,6 +247,30 @@ function writeAskUpdates(payload){
     });
     child.stdin.end(JSON.stringify(payload));
   });
+}
+// The local server can update its private Excel files while a web confirmation updates Supabase.
+// A failed pass leaves the decision file and workbooks unchanged and is retried next minute.
+if(!isPreview&&hasCleanAskDirectory&&supabaseReportsRequested){
+ const cfg=getSupabaseConfig();
+ async function syncSupabaseExcel(){
+  try{
+   await askData;
+   if(!cleanAskRows)return;
+   await serializeExcel(async()=>{
+    const remote=await fetchAskExcelSyncData(cfg,monthlyKpiDecisions);
+    const plan=planAskExcelSync(remote.records,monthlyKpiDecisions,remote.rows,cleanAskRows);
+    if(plan.conflicts.length)console.warn(`ASK Excel sync: ${plan.conflicts.length} rows need manual review (newer local decision, missing or duplicate row, or mismatched score).`);
+    if(!plan.updates.length)return;
+    const result=await writeAskUpdates({updates:plan.updates,monthlyRecords:plan.records});
+    monthlyKpiDecisions=plan.records;
+    effectiveAskCache={key:null,data:null,pending:null};
+    console.info(`ASK Excel sync: ${plan.updates.length} decisions, ${result.files} workbooks updated.`);
+   });
+  }catch(error){console.error('ASK Excel sync failed; will retry:',error.message)}
+ }
+ void syncSupabaseExcel();
+ const timer=setInterval(syncSupabaseExcel,60_000);
+ timer.unref();
 }
 let locationBase=null;
 async function effectiveLocalAskData(activeAt=''){

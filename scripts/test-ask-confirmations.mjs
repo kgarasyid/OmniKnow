@@ -31,4 +31,12 @@ const loaded=await askMonthlyConfirmationRoute(request('GET'),{session,fetcher,e
 assert.equal(loaded.status,200);
 const data=await loaded.json();assert.equal(data.rows.length,1);assert.equal(data.rows[0].nik,'SYN-001');
 assert.equal(Object.keys(await askDecisionRecords({url:env.SUPABASE_URL,key:env.SUPABASE_SERVICE_ROLE_KEY},fetcher)).length,1);
-console.log('PASS: monthly ASK admin, origin, validation, write and read with fictional data');
+const microsoftEnv={...env,AUTH_MODE:'microsoft'};
+const microsoftSession={type:'session',oid:'fictional-microsoft-user'};
+assert.equal((await askMonthlyConfirmationRoute(request('GET'),{fetcher,env:microsoftEnv})).status,403);
+assert.equal((await askMonthlyConfirmationRoute(request('GET'),{session:microsoftSession,fetcher,env:microsoftEnv})).status,200);
+assert.equal((await askMonthlyConfirmationRoute(request('GET'),{session:{role:'user'},fetcher,env})).status,200);
+const microsoftSaved=await askMonthlyConfirmationRoute(request('POST',input),{session:microsoftSession,fetcher,env:microsoftEnv});
+assert.equal(microsoftSaved.status,200);
+assert.equal(JSON.parse(calls.at(-1).options.body).p_actor_user_id,'fictional-microsoft-user');
+console.log('PASS: monthly ASK authenticated read and authorized write with fictional data');

@@ -27,7 +27,9 @@ export async function askDecisionRecords(cfg,fetcher=fetch){
 }
 
 export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch,env=process.env}={}){
- if(env.AUTH_MODE!=='supabase'||!session||session.role!=='admin')return json({error:'Akses admin Supabase diperlukan.'},403);
+ const microsoft=env.AUTH_MODE==='microsoft'&&session?.type==='session'&&Boolean(session.oid);
+ const supabase=env.AUTH_MODE==='supabase'&&Boolean(session);
+ if(!microsoft&&!supabase)return json({error:'Sesi ASK diperlukan.'},403);
  const cfg=getSupabaseConfig(env);
  if(!enabled(env)||!cfg)return json({error:'Sumber ASK Supabase belum diaktifkan di deployment.'},503);
  if(request.method==='GET'){
@@ -43,6 +45,7 @@ export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch
   }catch(error){console.error('ASK monthly decisions read:',error);return json({error:'Keputusan bulanan belum tersedia.'},503)}
  }
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
+ if(!microsoft&&session.role!=='admin')return json({error:'Akses admin diperlukan untuk konfirmasi ASK.'},403);
  const origin=new URL(request.url).origin;
  if(request.headers.get('origin')!==origin||!['same-origin','none',null].includes(request.headers.get('sec-fetch-site')))
   return json({error:'Permintaan lintas situs ditolak.'},403);
@@ -58,7 +61,7 @@ export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch
   return json({error:'Status, bulan, keterangan, atau pemeriksa tidak valid.'},400);
  try{
   const response=await fetcher(`${cfg.url}/rest/v1/rpc/confirm_ask_monthly_decision`,{
-   method:'POST',headers:sbHeaders(cfg),body:JSON.stringify({p_nik:nik,p_from_month:from,p_to_month:to,p_decision:decision,p_reason:reason,p_confirmed_by:by,p_actor_user_id:session.userId}),signal:AbortSignal.timeout(20000)
+   method:'POST',headers:sbHeaders(cfg),body:JSON.stringify({p_nik:nik,p_from_month:from,p_to_month:to,p_decision:decision,p_reason:reason,p_confirmed_by:by,p_actor_user_id:session.userId||session.oid}),signal:AbortSignal.timeout(20000)
   });
   if(!response.ok){console.error('ASK monthly decision RPC:',response.status,await response.text());return json({error:'Konfirmasi gagal. Periksa data ASK bulan tersebut dan coba lagi.'},response.status===400?400:503)}
   const changed=await response.json();invalidateReportCache();

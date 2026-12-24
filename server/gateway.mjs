@@ -7,6 +7,7 @@ import {handleSurveyRequest} from '../api/survey-feed.js';
 import {trainingResults} from './training-results.mjs';
 import {handleCmsRequest} from './cms.mjs';
 import {askMonthlyConfirmationRoute} from './ask-confirmations.mjs';
+import {askAuditHistoryRoute} from './ask-review-context.mjs';
 const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['logo/luna-logo.png','logo/luna-wordmark.svg','logo/luna-wordmark-light.svg','training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
 function cmsBasicAuthorized(request,password){
  const header=request.headers.get('authorization')||'';
@@ -31,7 +32,8 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  if(!requireMicrosoft&&!requireSupabase&&path.startsWith('/auth/'))return new Response(null,{status:302,headers:{...base,Location:'/'}});
  if(requireMicrosoft&&path.startsWith('/auth/')){if(path!=='/auth/logout'&&!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});const r=await authRoute(request,path,c,fetcher);if(r)return r}
  if(requireSupabase&&path.startsWith('/auth/')){const r=await supabaseAuthRoute(request,path,c,fetcher);if(r)return r;return new Response('Not found',{status:404,headers:base})}
- if(requireMicrosoft&&!session(request,c))return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(loginPage(),{status:401,headers:loginHeaders});
+ const microsoftSession=requireMicrosoft?session(request,c):null;
+ if(requireMicrosoft&&!microsoftSession)return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(loginPage(),{status:401,headers:loginHeaders});
  const sbSession=requireSupabase?supabaseSession(request,c):null;
  if(requireSupabase&&!sbSession)return path.startsWith('/api/')?Response.json({error:'Authentication required'},{status:401,headers:base}):new Response(supabaseLoginPage('',c),{status:401,headers:loginHeaders});
  const cmsRoute=path==='/cms'||path==='/cms.html'||path.startsWith('/api/cms/');
@@ -47,7 +49,8 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
   if(origin&&origin!==new URL(request.url).origin)return new Response('Cross-origin CMS request denied',{status:403,headers:base});
  }
  if(path==='/api/training-results')return trainingResults(request,{fetcher});
- if(path==='/api/local-ask-monthly-decisions')return askMonthlyConfirmationRoute(request,{session:sbSession,fetcher});
+ if(path==='/api/local-ask-monthly-decisions')return askMonthlyConfirmationRoute(request,{session:microsoftSession||sbSession,fetcher});
+ if(path==='/api/local-ask-job-audit')return askAuditHistoryRoute(request,{session:microsoftSession||sbSession,fetcher});
  if(path.startsWith('/api/cms/'))return handleCmsRequest(request,{fetcher});
  const report=await reportData(request);if(report)return report;
  if(path==='/api/survey-feed')return request.method==='POST'?handleSurveyRequest(request,fetcher):new Response('Method not allowed',{status:405});
