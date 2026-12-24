@@ -44,6 +44,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
  const url=new URL(request.url),path=url.pathname;
  if(!reportPaths.has(path)&&path!=='/local-hard-skill-documentation.png')return null;
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
+ if(path==='/api/local-ask-map'||path==='/api/local-grapari')headers['Cache-Control']='private, max-age=60';
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405,headers});
  const read=async name=>{
   const key=new URL(name+'.json.gz',root).href;

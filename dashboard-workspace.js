@@ -1322,6 +1322,10 @@ function askComparisonBounds(){return {from:askShiftDay(reportFrom,askWindowMont
 function askPrior(){return withAskPreviousPeriod(()=>askStats(askScope(filtered())))}
 function askDetailRows(xs){return askStats(askScope(xs)).valid.filter(a=>(askQuadrantFilter==='All'||askExcelLogic(a).quadrant===askQuadrantFilter)&&(!askDetailQuery||[a.name,a.nik,a.id,a.region,a.unitName].join(' ').toLowerCase().includes(askDetailQuery.toLowerCase()))).sort((a,b)=>askExcelLogic(a).score-askExcelLogic(b).score||String(a.id).localeCompare(String(b.id)))}
 let localAskReport;
+if (globalThis.window) globalThis.window.__omniknowMapSummary = month => {
+ const summary=localAskReport?.[month];
+ return summary ? {[month]:{csrLocations:summary.csrLocations||{},passLocations:summary.passLocations||{}}} : null;
+};
 let localAskAvailableMonths = [];
 let localAskMonth;
 let localAskWindow = 'month';

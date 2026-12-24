@@ -19,7 +19,8 @@ const rows=[
  {...base,nik_siad:'FICTIONAL-5',periode_date:'2026-11-01'}
 ];
 try {
- await writeFile(join(directory,'ask.json.gz'),gzipSync(JSON.stringify({summary:{},placements:{}})));
+ const staticLocation=JSON.stringify(['GraPARI','Area 1','Fictional Region','F1','Fictional Unit']);
+ await writeFile(join(directory,'ask.json.gz'),gzipSync(JSON.stringify({summary:{'2026-10':{csrLocations:{[staticLocation]:{'Walk In Mitra':1}}}},placements:{}})));
  process.env.SUPABASE_URL='https://fictional.supabase.test';
  process.env.SUPABASE_SERVICE_ROLE_KEY='fictional-key';
  process.env.SUPABASE_ASK_REPORTS_ENABLED='true';
@@ -37,6 +38,7 @@ try {
  const request=new Request('https://preview.example.test/api/local-ask-map?month=2026-10');
  const response=await reportData(request,{root});
  assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'private, max-age=60');
  const actual=await response.json();
  const full=buildAskSummaryAndPlacements(rows.slice(0,4),null).ask.summary['2026-10'];
  assert.deepEqual(actual['2026-10'].csrLocations,full.csrLocations);
@@ -46,6 +48,9 @@ try {
  invalidateReportCache();
  await reportData(request,{root});
  assert.equal(reads,2,'ASK cache invalidation should refresh the map source');
+ process.env.SUPABASE_ASK_REPORTS_ENABLED='false';
+ const staticResponse=await reportData(request,{root});
+ assert.deepEqual((await staticResponse.json())['2026-10'].csrLocations,{[staticLocation]:{'Walk In Mitra':1}});
  console.log('PASS: map reads one month with location fields, preserves CSR counts and reuses its source.');
 } finally {
  globalThis.fetch=originalFetch;

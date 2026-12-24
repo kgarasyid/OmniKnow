@@ -488,9 +488,16 @@ const mapNumber = new Intl.NumberFormat('id-ID');
 
 async function readMapRoster(month,channelFilter=mapChannel) {
   const scoped = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '');
-  const response = await fetch(scoped ? '/api/local-ask-map?month='+encodeURIComponent(month) : '/api/local-ask-summary');
-  if (!response.ok) throw new Error('Data tidak tersedia');
-  const months = await response.json();
+  let months;
+  try {
+    if (scoped && parent!==window && parent.location.origin===location.origin)
+      months=parent.__omniknowMapSummary?.(month);
+  } catch {}
+  if (!months) {
+    const response = await fetch(scoped ? '/api/local-ask-map?month='+encodeURIComponent(month) : '/api/local-ask-summary');
+    if (!response.ok) throw new Error('Data tidak tersedia');
+    months = await response.json();
+  }
   const period = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '') ? month : Object.keys(months).sort().at(-1);
   const units = Object.entries(months[period]?.csrLocations || {}).flatMap(([key,counts])=>{
     const [channel,area,region,id,unit] = JSON.parse(key);
