@@ -6,10 +6,12 @@ const MONTHS_ID = {
 
 const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null };
 const ASK_RANGE_CACHE = new Map();
+const ASK_RANK_CACHE = new Map();
 const CACHE_TTL_MS = 60_000;
 const PAGE_FETCH_CONCURRENCY = 12;
 const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
 const ASK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
+const ASK_RANK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,skor_akhir,talent_pool,kpi_included,employee_status_siad,catatan_validasi';
 
 function askKpiIncluded(row) {
   if (typeof row.ask_transfer_kpi_override === 'boolean') return row.ask_transfer_kpi_override;
@@ -21,6 +23,7 @@ function askKpiIncluded(row) {
 
 export function invalidateReportCache() {
   ASK_RANGE_CACHE.clear();
+  ASK_RANK_CACHE.clear();
   CACHE.ask = null;
   CACHE.learning = null;
   CACHE.roster = null;
@@ -510,6 +513,47 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
     throw error;
   });
   ASK_RANGE_CACHE.set(key, {ts:Date.now(),pending});
+  return pending;
+}
+
+export async function getSupabaseAskRankingSource(cfg, { from, to, fallbackAsk = null, fetcher = fetch } = {}) {
+  const valid = month => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month);
+  if (!valid(from) || !valid(to) || from > to) throw new Error('Invalid ASK ranking month range');
+  const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }, signal: AbortSignal.timeout(10000)
+  });
+  if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+  const version = (await versionResponse.json())[0]?.confirmed_at || '';
+  if (CACHE.askDecisionVersion !== version) {
+    invalidateReportCache();
+    CACHE.askDecisionVersion = version;
+  }
+  const key = `${cfg.url}|${from}|${to}`;
+  const cached = ASK_RANK_CACHE.get(key);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.pending;
+  const first = new Date(`${from}-01T00:00:00Z`);
+  if (from === to) first.setUTCMonth(first.getUTCMonth() - 1);
+  const after = new Date(`${to}-01T00:00:00Z`);
+  after.setUTCMonth(after.getUTCMonth() + 1);
+  const filters = new URLSearchParams();
+  filters.append('periode_date', `gte.${first.toISOString().slice(0,10)}`);
+  filters.append('periode_date', `lt.${after.toISOString().slice(0,10)}`);
+  const monthsRequest = fetcher(`${cfg.url}/rest/v1/rpc/cms_uploaded_months`, {
+    method: 'POST',
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({p_table:'ask_employees'}), signal: AbortSignal.timeout(10000)
+  });
+  const pending = Promise.all([
+    fetchAllRows(cfg, 'ask_employees', ASK_RANK_SELECT, fetcher, filters.toString()), monthsRequest
+  ]).then(async ([rows, monthsResponse]) => {
+    const ask = buildAskSummaryAndPlacements(rows, fallbackAsk).ask;
+    const months = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fallbackAsk?.placements || {});
+    return {ask, availableMonths:[...new Set([...months,...Object.keys(ask.placements)])].sort()};
+  }).catch(error => {
+    if (ASK_RANK_CACHE.get(key)?.pending === pending) ASK_RANK_CACHE.delete(key);
+    throw error;
+  });
+  ASK_RANK_CACHE.set(key, {ts:Date.now(),pending});
   return pending;
 }
 

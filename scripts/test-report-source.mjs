@@ -57,6 +57,7 @@ try {
       if(table==='ask_siad_status_snapshots')return Response.json([
         {snapshot_month:'2026-11',statuses:{'FICTIONAL-6':'0'}}
       ]);
+      if(table==='cms_uploaded_months')return Response.json([{bulan:'2026-10'},{bulan:'2026-11'}]);
       assert.equal(table,'ask_employees');
       assert.match(requested.searchParams.get('select') || '', /kpi_included/);
       assert.match(requested.searchParams.get('select') || '', /mitra_pengelola/);
