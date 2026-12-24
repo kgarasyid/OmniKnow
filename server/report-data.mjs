@@ -5,7 +5,7 @@ import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
-import {getSupabaseConfig, getSupabaseDatasets} from './supabase-data.mjs';
+import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskDashboard} from './supabase-data.mjs';
 import {getGrapariMapping} from './grapari-mapping.mjs';
 import {askDecisionRecords} from './ask-confirmations.mjs';
 import {askSiadStatuses} from './ask-review-context.mjs';
@@ -50,9 +50,17 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
+   if(cfg && path==='/api/local-ask-summary' && url.searchParams.has('from') && url.searchParams.has('to')) {
+    const result=await getSupabaseAskDashboard(cfg,{
+     from:url.searchParams.get('from'),to:url.searchParams.get('to'),fallbackAsk:await read('ask').catch(()=>null)
+    });
+    headers['X-Ask-Months']=result.months.join(',');
+    body=JSON.stringify(result.summary);
+   } else {
    const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
    if(path.endsWith('summary'))body=renderedReport(ask,'summary',()=>ask.summary);
    else data=path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams,null,[],false,cfg?await askSiadStatuses(cfg):null,null,cfg?await askDecisionRecords(cfg):{}):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   }
   } else {
    const cfg=reportSupabaseConfig('learning');
    const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');

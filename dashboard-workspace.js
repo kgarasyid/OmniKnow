@@ -324,7 +324,7 @@ function setDashboardTrialPeriod(window, month=reportTo.slice(0,7), startMonth=d
 }
 
 function dashboardTrialKnownMonths() {
-  const local = [...Object.keys(localAskReport || {}),...localLearningMonths];
+  const local = [...localAskAvailableMonths,...Object.keys(localAskReport || {}),...localLearningMonths];
   const dated = [
     ...state.agents.map(agent=>isoDay(agent.assessmentDate || agent.date).slice(0,7)),
     ...state.activities.map(activity=>isoDay(activity.date).slice(0,7)),
@@ -1017,6 +1017,7 @@ function bindDashboard(){
       rememberAskReport(true);
       askReport.open = true;
     }
+    if (key==='training') loadLocalLearningReport();
   };
   reportTabs.forEach((tab,index)=>{
     tab.addEventListener('click',()=>selectReportTab(tab.dataset.dashboardReportTab));
@@ -1132,7 +1133,7 @@ function bindDashboard(){
   bindDashboardAskDrilldown(askReport);
   if (document.querySelector('.ctp-executive')) {
     loadLocalAskReport();
-    loadLocalLearningReport();
+    if (dashboardReportTab==='training') loadLocalLearningReport();
   }
   (()=>{
     const dlg=document.getElementById('trialPeriodDialog');
@@ -1321,6 +1322,7 @@ function askComparisonBounds(){return {from:askShiftDay(reportFrom,askWindowMont
 function askPrior(){return withAskPreviousPeriod(()=>askStats(askScope(filtered())))}
 function askDetailRows(xs){return askStats(askScope(xs)).valid.filter(a=>(askQuadrantFilter==='All'||askExcelLogic(a).quadrant===askQuadrantFilter)&&(!askDetailQuery||[a.name,a.nik,a.id,a.region,a.unitName].join(' ').toLowerCase().includes(askDetailQuery.toLowerCase()))).sort((a,b)=>askExcelLogic(a).score-askExcelLogic(b).score||String(a.id).localeCompare(String(b.id)))}
 let localAskReport;
+let localAskAvailableMonths = [];
 let localAskMonth;
 let localAskWindow = 'month';
 let localAskChannel = '';
@@ -1337,24 +1339,40 @@ let localAskActiveAt = '';
 
 function loadLocalAskReport() {
  const activeAt=reportTo.slice(0,7);
- if (!dashboardHasLocalMap() || (localAskRequested&&localAskActiveAt===activeAt)) return;
+ const full=page===3;
+ const start=reportFrom.slice(0,7),end=reportTo.slice(0,7);
+ const startIndex=Number(start.slice(0,4))*12+Number(start.slice(5));
+ const endIndex=Number(end.slice(0,4))*12+Number(end.slice(5));
+ const back=dashboardTrialWindow==='ytd'?12:Math.max(1,endIndex-startIndex+1);
+ const prior=new Date(`${start}-01T00:00:00Z`);
+ prior.setUTCMonth(prior.getUTCMonth()-back);
+ const from=prior.toISOString().slice(0,7);
+ const params=new URLSearchParams({activeAt});
+ if(!full){params.set('from',from);params.set('to',end)}
+ const query=params.toString();
+ if (!dashboardHasLocalMap() || (localAskRequested&&localAskActiveAt===query)) return;
  localAskRequested = true;
- localAskActiveAt = activeAt;
+ localAskActiveAt = query;
  const refresh = ()=>{
   if (document.querySelector('.ctp-executive')) renderDashboardFilters(document.activeElement?.id);
   else if (document.querySelector('.ak-dashboard:not(.ask-four-month)')) render();
  };
- fetch('/api/local-ask-summary?activeAt='+encodeURIComponent(activeAt)).then(async response => {
+ fetch('/api/local-ask-summary?'+query).then(async response => {
   if (response.status === 404) return;
   const result=response.ok?await response.json():{};
-  if(localAskActiveAt!==activeAt)return;
+  if(localAskActiveAt!==query)return;
   localAskReport=result;
+  localAskAvailableMonths=(response.headers.get('X-Ask-Months')||'').split(',').filter(Boolean);
   refreshDashboardTrialYtd();
   refresh();
+  if(document.querySelector('.ctp-executive'))loadLocalLearningReport();
  }).catch(error => {
   console.error('ASK summary could not load or render',error);
+  if(localAskActiveAt!==query)return;
+  localAskRequested=false;
   if (!localAskReport) localAskReport = {};
   refresh();
+  if(document.querySelector('.ctp-executive'))loadLocalLearningReport();
  });
 }
 
