@@ -8,12 +8,14 @@ const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0
 const ASK_RANGE_CACHE = new Map();
 const ASK_RANK_CACHE = new Map();
 const ASK_TAPPING_CACHE = new Map();
+const ASK_MAP_CACHE = new Map();
 const CACHE_TTL_MS = 60_000;
 const PAGE_FETCH_CONCURRENCY = 12;
 const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
 const ASK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
 const ASK_RANK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,skor_akhir,talent_pool,kpi_included,employee_status_siad,catatan_validasi';
 const ASK_TAPPING_SELECT = ASK_RANK_SELECT + ',tapping_attitude,tapping_skill,tapping_knowledge';
+const ASK_MAP_SELECT = 'periode_date,nik_siad,job,ctp,business_model,area,regional,unit_id,unit_name,kpi_included';
 
 function askKpiIncluded(row) {
   if (typeof row.ask_transfer_kpi_override === 'boolean') return row.ask_transfer_kpi_override;
@@ -27,6 +29,7 @@ export function invalidateReportCache() {
   ASK_RANGE_CACHE.clear();
   ASK_RANK_CACHE.clear();
   ASK_TAPPING_CACHE.clear();
+  ASK_MAP_CACHE.clear();
   CACHE.ask = null;
   CACHE.learning = null;
   CACHE.roster = null;
@@ -323,6 +326,46 @@ export function buildAskSummaryAndPlacements(rows, fallbackAsk) {
   }
 
   return { ask: { summary, placements }, roster };
+}
+
+export function buildAskMapSummary(rows) {
+  const csrLocations = {};
+  for (const row of rows) {
+    if (!askKpiIncluded(row) || !String(row.nik_siad || '').trim()) continue;
+    const {channel,mappedCtp,csrBucket} = mapSegmentAndChannel(row);
+    if (!mappedCtp) continue;
+    const area = channel === 'GraPARI' ? (String(row.area || '').trim() || 'Area belum tersedia') : '';
+    const region = String(row.regional || '').trim() || 'Region belum tersedia';
+    const unitId = row.unit_id != null ? String(row.unit_id).trim() : '';
+    const unitName = String(row.unit_name || '').trim() || 'Unit belum tersedia';
+    const keys = locKeys([channel,area,region,unitId,unitName]);
+    for (const key of keys) {
+      const counts = (csrLocations[key] ??= {});
+      counts[csrBucket] = (counts[csrBucket] || 0) + 1;
+    }
+  }
+  return {csrLocations};
+}
+
+export async function getSupabaseAskMapSummary(cfg, {month,fetcher=fetch}={}) {
+  if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '')) throw new Error('Invalid ASK map month');
+  const key = `${cfg.url}|${month}`;
+  const cached = ASK_MAP_CACHE.get(key);
+  if (cached && Date.now()-cached.ts < CACHE_TTL_MS) return cached.pending;
+  const after = new Date(`${month}-01T00:00:00Z`);
+  after.setUTCMonth(after.getUTCMonth()+1);
+  const filters = new URLSearchParams();
+  filters.append('periode_date',`gte.${month}-01`);
+  filters.append('periode_date',`lt.${after.toISOString().slice(0,10)}`);
+  const pending = fetchAllRows(cfg,'ask_employees',ASK_MAP_SELECT,fetcher,filters.toString())
+    .then(rows => rows.length ? buildAskMapSummary(rows) : null)
+    .catch(error => {
+      if (ASK_MAP_CACHE.get(key)?.pending === pending) ASK_MAP_CACHE.delete(key);
+      throw error;
+    });
+  if (ASK_MAP_CACHE.size >= 4) ASK_MAP_CACHE.delete(ASK_MAP_CACHE.keys().next().value);
+  ASK_MAP_CACHE.set(key,{ts:Date.now(),pending});
+  return pending;
 }
 
 function parsePeriodeInput(val) {

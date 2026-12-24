@@ -5,13 +5,14 @@ import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
-import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskDashboard, getSupabaseAskRankingSource, getSupabaseAskTappingSource} from './supabase-data.mjs';
+import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskDashboard, getSupabaseAskRankingSource, getSupabaseAskTappingSource, getSupabaseAskMapSummary} from './supabase-data.mjs';
 import {getGrapariMapping} from './grapari-mapping.mjs';
 import {askDecisionRecords} from './ask-confirmations.mjs';
 import {askSiadStatuses} from './ask-review-context.mjs';
 
-const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
+const reportPaths=new Set(['/api/local-learning','/api/local-hard-skill','/api/local-ask-summary','/api/local-ask-map','/api/local-ask-unit-details','/api/local-ask-drilldown','/api/local-ask-four-month-ranking','/api/local-ask-tapping-missing','/api/local-grapari','/api/local-grapari-locations']);
 const cache=new Map();
+const grapariMappingCache=new Map();
 const renderedReports=new WeakMap();
 const MAX_RENDERED_QUERIES=32;
 function renderedReport(source,key,render){
@@ -24,6 +25,18 @@ function renderedReport(source,key,render){
  if(reports.size>=MAX_RENDERED_QUERIES)reports.delete(reports.keys().next().value);
  reports.set(key,body);
  return body;
+}
+function cachedGrapariMapping(cfg){
+ const key=cfg.url+'|'+cfg.key;
+ const cached=grapariMappingCache.get(key);
+ if(cached&&Date.now()-cached.ts<60_000)return cached.pending;
+ const pending=getGrapariMapping(cfg).catch(error=>{
+  if(grapariMappingCache.get(key)?.pending===pending)grapariMappingCache.delete(key);
+  throw error;
+ });
+ if(grapariMappingCache.size>=2)grapariMappingCache.delete(grapariMappingCache.keys().next().value);
+ grapariMappingCache.set(key,{ts:Date.now(),pending});
+ return pending;
 }
 const reportSupabaseConfig=kind=>(process.env.SUPABASE_REPORTS_ENABLED==='true'||(kind==='ask'&&process.env.SUPABASE_ASK_REPORTS_ENABLED==='true'))?getSupabaseConfig():null;
 
@@ -44,13 +57,18 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
    if(process.env.SUPABASE_GRAPARI_MAP_ENABLED==='true'){
     const cfg=getSupabaseConfig();
     if(!cfg)throw new Error('Supabase GraPARI map credentials are not configured');
-    data=await getGrapariMapping(cfg);
+    data=await cachedGrapariMapping(cfg);
    }else data=await read('grapari-units');
   }
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
-   if(cfg && path==='/api/local-ask-summary' && url.searchParams.has('from') && url.searchParams.has('to')) {
+   if(path==='/api/local-ask-map') {
+    const month=url.searchParams.get('month');
+    if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month||''))return Response.json({error:'Invalid map month'},{status:400,headers});
+    const summary=cfg?await getSupabaseAskMapSummary(cfg,{month}):(await read('ask')).summary?.[month];
+    data=summary?{[month]:{csrLocations:summary.csrLocations||{},passLocations:summary.passLocations||{}}}:{};
+   } else if(cfg && path==='/api/local-ask-summary' && url.searchParams.has('from') && url.searchParams.has('to')) {
     const result=await getSupabaseAskDashboard(cfg,{
      from:url.searchParams.get('from'),to:url.searchParams.get('to'),fallbackAsk:await read('ask').catch(()=>null)
     });

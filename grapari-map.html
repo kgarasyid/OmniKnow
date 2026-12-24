@@ -487,7 +487,8 @@ const normalizeUnit = name => String(name || '').trim().toLocaleLowerCase('id');
 const mapNumber = new Intl.NumberFormat('id-ID');
 
 async function readMapRoster(month,channelFilter=mapChannel) {
-  const response = await fetch('/api/local-ask-summary');
+  const scoped = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '');
+  const response = await fetch(scoped ? '/api/local-ask-map?month='+encodeURIComponent(month) : '/api/local-ask-summary');
   if (!response.ok) throw new Error('Data tidak tersedia');
   const months = await response.json();
   const period = /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '') ? month : Object.keys(months).sort().at(-1);
