@@ -261,9 +261,15 @@ function dashboardNationalMapPanel(month,period) {
     <h2 class="canvas-learning-title" id="canvas-national-map-title">Peta Sebaran CTP<small>${el(period)}</small></h2>
    </header>
    <div class="canvas-learning-body">
-    <iframe class="dw-grapari-map" src="/local-grapari-map?${el(params.toString())}" title="Peta Sebaran CTP Nasional"></iframe>
+    ${dashboardMapFrame('/local-grapari-map?'+params.toString(),'Peta Sebaran CTP Nasional')}
    </div>
   </section>`;
+}
+
+let dashboardPreservedMapSrc = '';
+function dashboardMapFrame(src,title) {
+  const attribute=dashboardPreservedMapSrc===src?'data-preserved-src':'src';
+  return `<iframe class="dw-grapari-map" ${attribute}="${el(src)}" title="${el(title)}"></iframe>`;
 }
 
 function dashboardLocationLabel() {
@@ -448,7 +454,35 @@ async function loadLocalLearningReport() {
 function renderDashboardFilters(focusId) {
   const scrollTop = document.scrollingElement?.scrollTop;
   const areaOpen = document.querySelector('.dw-area-dropdown')?.open;
-  render();
+  const frame=document.querySelector('.dw-grapari-map');
+  const src=frame?.getAttribute('src');
+  const originalParent=frame?.parentElement;
+  const originalNext=frame?.nextSibling;
+  let parking;
+  if(src && typeof document.body.moveBefore==='function') {
+    parking=document.createElement('div');
+    parking.hidden=true;
+    document.body.append(parking);
+    parking.moveBefore(frame,null);
+    dashboardPreservedMapSrc=src;
+  }
+  try {
+    render();
+    if(parking) {
+      const placeholder=document.querySelector('.dw-grapari-map[data-preserved-src]');
+      if(placeholder?.getAttribute('data-preserved-src')===src) {
+        placeholder.parentElement.moveBefore(frame,placeholder);
+        placeholder.remove();
+      }
+    }
+  } catch(error) {
+    if(parking && originalParent?.isConnected)
+      originalParent.moveBefore(frame,originalNext?.parentNode===originalParent?originalNext:null);
+    throw error;
+  } finally {
+    dashboardPreservedMapSrc='';
+    parking?.remove();
+  }
   if (scrollTop!=null && document.scrollingElement.scrollTop!==scrollTop) document.scrollingElement.scrollTop = scrollTop;
   const dropdown = document.querySelector('.dw-area-dropdown');
   if (areaOpen && dropdown && focusId!=='dashboardResetFilters') dropdown.open = true;
@@ -499,7 +533,7 @@ function dashboardWorkspace() {
     if (typeof checkAuthSession === 'function') checkAuthSession();
   }
   const map = mapParams
-    ? `<iframe class="dw-grapari-map" src="/local-grapari-map?${el(mapParams.toString())}" title="Peta persebaran ${el(dashboardChannelLabel())} 3D"></iframe>`
+    ? dashboardMapFrame('/local-grapari-map?'+mapParams.toString(),`Peta persebaran ${dashboardChannelLabel()} 3D`)
     : '';
   const subTabs = {
     2:['Hardskill','Soft skill'],
