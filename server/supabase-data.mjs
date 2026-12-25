@@ -157,7 +157,7 @@ export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', '
       })
     ];
     if (kinds.includes('ask_summary')) {
-      for (const prefix of ['rank:*', 'dash:*', 'drill:*']) {
+      for (const prefix of ['rank:*', 'dash:*', 'drill:*', 'map:*']) {
         reqs.push(fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=like.${prefix}`, {
           method: 'DELETE',
           headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
@@ -483,17 +483,23 @@ export async function getSupabaseAskMapSummary(cfg, {month,fetcher=fetch}={}) {
   const key = `${cfg.url}|${month}`;
   const cached = ASK_MAP_CACHE.get(key);
   if (cached && Date.now()-cached.ts < CACHE_TTL_MS) return cached.pending;
+  const mapSnapKey = `map:${month}`;
   const after = new Date(`${month}-01T00:00:00Z`);
   after.setUTCMonth(after.getUTCMonth()+1);
   const filters = new URLSearchParams();
   filters.append('periode_date',`gte.${month}-01`);
   filters.append('periode_date',`lt.${after.toISOString().slice(0,10)}`);
-  const pending = fetchAllRows(cfg,'ask_employees',ASK_MAP_SELECT,fetcher,filters.toString())
-    .then(rows => rows.length ? buildAskMapSummary(rows) : null)
-    .catch(error => {
-      if (ASK_MAP_CACHE.get(key)?.pending === pending) ASK_MAP_CACHE.delete(key);
-      throw error;
-    });
+  const pending = (async () => {
+    const snap = await readReportSnapshot(cfg, mapSnapKey, null, fetcher);
+    if (snap) return snap;
+    const rows = await fetchAllRows(cfg,'ask_employees',ASK_MAP_SELECT,fetcher,filters.toString());
+    const result = rows.length ? buildAskMapSummary(rows) : null;
+    if (result) await writeReportSnapshot(cfg, mapSnapKey, result, '', fetcher);
+    return result;
+  })().catch(error => {
+    if (ASK_MAP_CACHE.get(key)?.pending === pending) ASK_MAP_CACHE.delete(key);
+    throw error;
+  });
   if (ASK_MAP_CACHE.size >= 4) ASK_MAP_CACHE.delete(ASK_MAP_CACHE.keys().next().value);
   ASK_MAP_CACHE.set(key,{ts:Date.now(),pending});
   return pending;
@@ -655,15 +661,22 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
     throw new Error('Invalid ASK dashboard month range');
   }
   const now = Date.now();
-  if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
-    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+  const dashSnapKey = `dash:${from}:${to}`;
+  const needVersionCheck = !CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS;
+  const [versionResponse, dashSnapRow] = await Promise.all([
+    needVersionCheck ? fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
       headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
       signal: AbortSignal.timeout(10000)
-    });
+    }) : Promise.resolve(null),
+    readReportSnapshot(cfg, dashSnapKey, null, fetcher)
+  ]);
+  let versionChanged = false;
+  if (versionResponse) {
     if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
     const version = (await versionResponse.json())[0]?.confirmed_at || '';
     CACHE.askVersionCheckedAt = Date.now();
     if (CACHE.askDecisionVersion !== version) {
+      versionChanged = true;
       invalidateAskCache();
       ASK_SUMMARY_SNAP_CACHE.summary = null;
       ASK_SUMMARY_SNAP_CACHE.ts = 0;
@@ -673,17 +686,15 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   if (ASK_SUMMARY_SNAP_CACHE.summary && Date.now() - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && ASK_SUMMARY_SNAP_CACHE.version === CACHE.askDecisionVersion) {
     return { summary: ASK_SUMMARY_SNAP_CACHE.summary, months: Object.keys(ASK_SUMMARY_SNAP_CACHE.summary).sort() };
   }
+  if (!versionChanged && dashSnapRow && dashSnapRow.summary) {
+    return dashSnapRow;
+  }
   const snap = await readReportSnapshot(cfg, 'ask_summary', CACHE.askDecisionVersion, fetcher);
   if (snap) {
     ASK_SUMMARY_SNAP_CACHE.summary = snap;
     ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
     ASK_SUMMARY_SNAP_CACHE.version = CACHE.askDecisionVersion;
     return { summary: snap, months: Object.keys(snap).sort() };
-  }
-  const dashSnapKey = `dash:${from}:${to}`;
-  const dashSnap = await readReportSnapshot(cfg, dashSnapKey, CACHE.askDecisionVersion, fetcher);
-  if (dashSnap && dashSnap.summary) {
-    return dashSnap;
   }
   const key = `${cfg.url}|${from}|${to}`;
   const cached = ASK_RANGE_CACHE.get(key);

@@ -618,6 +618,22 @@ globalThis.window?.addEventListener('message',event=>{
   }
 });
 
+const askDrilldownCache = new Map();
+function fetchAskDrilldownCached(queryStr) {
+  if (askDrilldownCache.has(queryStr)) return askDrilldownCache.get(queryStr);
+  const p = fetch('/api/local-ask-drilldown?'+queryStr).then(async r => {
+    if (r.status===404) return null;
+    if (!r.ok) throw new Error('ASK detail unavailable');
+    return r.json();
+  }).catch(err => {
+    if (askDrilldownCache.get(queryStr) === p) askDrilldownCache.delete(queryStr);
+    throw err;
+  });
+  if (askDrilldownCache.size >= 24) askDrilldownCache.delete(askDrilldownCache.keys().next().value);
+  askDrilldownCache.set(queryStr, p);
+  return p;
+}
+
 function bindDashboardAskDrilldown(report) {
   if (!report) return;
   const dimensionScope = new URLSearchParams(localLearningQuery());
@@ -649,10 +665,7 @@ function bindDashboardAskDrilldown(report) {
     if (view==='quadrant' && isAvgQuadrant) query.set('mode','avg');
     for (const [key,value] of Object.entries(filters)) if (value!=='') query.set(key,value);
     query.set('activeAt',reportTo.slice(0,7));
-    const response = await fetch('/api/local-ask-drilldown?'+query);
-    if (response.status===404) return null;
-    if (!response.ok) throw new Error('ASK detail unavailable');
-    return response.json();
+    return fetchAskDrilldownCached(query.toString());
   }
 
   const rank = report.querySelector('[data-ask-ranking]');
@@ -1392,6 +1405,10 @@ function loadLocalAskReport() {
  if (!dashboardHasLocalMap() || (localAskRequested&&localAskActiveAt===query) || hasRange) return;
  localAskRequested = true;
  localAskActiveAt = query;
+ if (document.querySelector('.ctp-executive') && ctp==='All CTPs' && region==='All Regions' && !dashboardUnit && !q) {
+  const drillParams = new URLSearchParams({from:reportFrom,to:reportTo,view:'ranking',limit:'5',bottomBy:'ctp',compare:'previous',activeAt});
+  fetchAskDrilldownCached(drillParams.toString()).catch(()=>{});
+ }
  const refresh = ()=>{
   if (document.querySelector('.ctp-executive')) renderDashboardFilters(document.activeElement?.id);
   else if (document.querySelector('.ak-dashboard:not(.ask-four-month)')) render();
