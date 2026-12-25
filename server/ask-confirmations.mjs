@@ -1,5 +1,5 @@
 import {monthlyDecisionReport} from '../scripts/ask-monthly-decisions.mjs';
-import {getSupabaseConfig,invalidateReportCache,onReportCacheInvalidate} from './supabase-data.mjs';
+import {getSupabaseConfig,invalidateReportCache,invalidateSupabaseSnapshots,onReportCacheInvalidate} from './supabase-data.mjs';
 
 const headers={'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff'};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
@@ -93,6 +93,7 @@ export async function askMonthlyConfirmationRoute(request,{session,fetcher=fetch
   });
   if(!response.ok){console.error('ASK monthly decision RPC:',response.status,await response.text());return json({error:'Konfirmasi gagal. Periksa data ASK bulan tersebut dan coba lagi.'},response.status===400?400:503)}
   const changed=await response.json();reportSourceCache.delete(cfg.url);invalidateReportCache();
+  await invalidateSupabaseSnapshots(cfg,['ask_summary'],fetcher);
   return json({saved:true,changed});
  }catch(error){console.error('ASK monthly decision write:',error);return json({error:'Supabase belum dapat menyimpan keputusan.'},503)}
 }

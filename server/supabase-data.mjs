@@ -87,6 +87,66 @@ export function invalidateReportCache() {
   for (const fn of cacheInvalidationListeners) fn('all');
 }
 
+function snapshotsEnabled(cfg, fetcher = fetch) {
+  if (process.env.SUPABASE_REPORT_SNAPSHOTS === 'false') return false;
+  if (fetcher !== globalThis.fetch) return false;
+  try {
+    return !/\.(test|example|invalid|local)$/i.test(new URL(cfg.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
+  if (!snapshotsEnabled(cfg, fetcher)) return null;
+  try {
+    const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?select=payload,source_version&kind=eq.${encodeURIComponent(kind)}&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!res.ok) return null;
+    const row = (await res.json())[0];
+    if (!row || !row.payload) return null;
+    if (expectedVersion != null && row.source_version !== expectedVersion) return null;
+    return row.payload;
+  } catch {
+    return null;
+  }
+}
+
+async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetcher = fetch) {
+  if (!snapshotsEnabled(cfg, fetcher) || payload == null) return;
+  try {
+    await fetcher(`${cfg.url}/rest/v1/report_snapshots?on_conflict=kind`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({ kind, payload, source_version: sourceVersion, updated_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch {
+    // Best-effort cache write; ignore failures.
+  }
+}
+
+export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', 'learning'], fetcher = fetch) {
+  if (!cfg || !snapshotsEnabled(cfg, fetcher) || !kinds.length) return;
+  try {
+    const list = kinds.map(k => encodeURIComponent(k)).join(',');
+    await fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=in.(${list})`, {
+      method: 'DELETE',
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(5000)
+    });
+  } catch {
+    // Best-effort cache invalidation.
+  }
+}
+
 export function getSupabaseConfig(env = process.env) {
   const url = (env.SUPABASE_URL || '').replace(/\/+$/, '');
   const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -730,20 +790,84 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
 
   if (!CACHE.learning || Date.now() - CACHE.learningTs >= CACHE_TTL_MS) {
     if (!CACHE.learningPending) {
-      CACHE.learningPending = Promise.all([
-        kind === 'learning' ? loadRoster() : loadAsk().then(res => res.roster),
-        fetchAllRows(cfg, 'training_online', trSelect, fetcher),
-        fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
-      ]).then(([roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile]) => {
+      CACHE.learningPending = (async () => {
+        if (kind === 'learning') {
+          const snap = await readReportSnapshot(cfg, 'learning', null, fetcher);
+          if (snap) {
+            CACHE.learning = snap;
+            CACHE.learningTs = Date.now();
+            return CACHE.learning;
+          }
+        }
+        const [roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile] = await Promise.all([
+          kind === 'learning' ? loadRoster() : loadAsk().then(res => res.roster),
+          fetchAllRows(cfg, 'training_online', trSelect, fetcher),
+          fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
+        ]);
         CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
         CACHE.learningTs = Date.now();
+        await writeReportSnapshot(cfg, 'learning', CACHE.learning, '', fetcher);
         return CACHE.learning;
-      }).finally(() => { CACHE.learningPending = null; });
+      })().finally(() => { CACHE.learningPending = null; });
     }
     await CACHE.learningPending;
   }
   return { ask: kind === 'learning' ? null : (await loadAsk()).ask, learning: CACHE.learning };
+}
+
+const ASK_SUMMARY_SNAP_CACHE = { summary: null, ts: 0, version: null, pending: null };
+
+export async function getSupabaseAskSummary(cfg, { fallbackAsk = null, fetcher = fetch } = {}) {
+  const cfgKey = `${cfg.url}|${cfg.key}`;
+  if (CACHE.cfgKey !== cfgKey) {
+    invalidateReportCache();
+    ASK_SUMMARY_SNAP_CACHE.summary = null;
+    ASK_SUMMARY_SNAP_CACHE.ts = 0;
+    ASK_SUMMARY_SNAP_CACHE.version = null;
+    CACHE.cfgKey = cfgKey;
+  }
+  if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) {
+    return CACHE.ask.summary;
+  }
+  const now = Date.now();
+  if (ASK_SUMMARY_SNAP_CACHE.summary && now - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && now - CACHE.askVersionCheckedAt < VERSION_CHECK_TTL_MS) {
+    return ASK_SUMMARY_SNAP_CACHE.summary;
+  }
+  const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+  const version = (await versionResponse.json())[0]?.confirmed_at || '';
+  CACHE.askVersionCheckedAt = Date.now();
+  if (CACHE.askDecisionVersion !== version) {
+    invalidateAskCache();
+    ASK_SUMMARY_SNAP_CACHE.summary = null;
+    ASK_SUMMARY_SNAP_CACHE.ts = 0;
+    CACHE.askDecisionVersion = version;
+  }
+  if (ASK_SUMMARY_SNAP_CACHE.summary && Date.now() - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && ASK_SUMMARY_SNAP_CACHE.version === version) {
+    return ASK_SUMMARY_SNAP_CACHE.summary;
+  }
+  if (!ASK_SUMMARY_SNAP_CACHE.pending) {
+    ASK_SUMMARY_SNAP_CACHE.pending = (async () => {
+      const snap = await readReportSnapshot(cfg, 'ask_summary', version, fetcher);
+      if (snap) {
+        ASK_SUMMARY_SNAP_CACHE.summary = snap;
+        ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+        ASK_SUMMARY_SNAP_CACHE.version = version;
+        return snap;
+      }
+      const { ask } = await getSupabaseDatasets(cfg, { fallbackAsk, kind: 'ask', fetcher });
+      await writeReportSnapshot(cfg, 'ask_summary', ask.summary, version, fetcher);
+      ASK_SUMMARY_SNAP_CACHE.summary = ask.summary;
+      ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+      ASK_SUMMARY_SNAP_CACHE.version = version;
+      return ask.summary;
+    })().finally(() => { ASK_SUMMARY_SNAP_CACHE.pending = null; });
+  }
+  return ASK_SUMMARY_SNAP_CACHE.pending;
 }
