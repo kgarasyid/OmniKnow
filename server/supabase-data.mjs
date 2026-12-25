@@ -642,10 +642,6 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   if (!valid(from) || !valid(to) || from > to) {
     throw new Error('Invalid ASK dashboard month range');
   }
-  if (snapshotsEnabled(cfg, fetcher)) {
-    const summary = await getSupabaseAskSummary(cfg, { fallbackAsk, fetcher });
-    return { summary, months: Object.keys(summary || {}).sort() };
-  }
   const now = Date.now();
   if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
     const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
@@ -657,8 +653,20 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
     CACHE.askVersionCheckedAt = Date.now();
     if (CACHE.askDecisionVersion !== version) {
       invalidateAskCache();
+      ASK_SUMMARY_SNAP_CACHE.summary = null;
+      ASK_SUMMARY_SNAP_CACHE.ts = 0;
       CACHE.askDecisionVersion = version;
     }
+  }
+  if (ASK_SUMMARY_SNAP_CACHE.summary && Date.now() - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && ASK_SUMMARY_SNAP_CACHE.version === CACHE.askDecisionVersion) {
+    return { summary: ASK_SUMMARY_SNAP_CACHE.summary, months: Object.keys(ASK_SUMMARY_SNAP_CACHE.summary).sort() };
+  }
+  const snap = await readReportSnapshot(cfg, 'ask_summary', CACHE.askDecisionVersion, fetcher);
+  if (snap) {
+    ASK_SUMMARY_SNAP_CACHE.summary = snap;
+    ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+    ASK_SUMMARY_SNAP_CACHE.version = CACHE.askDecisionVersion;
+    return { summary: snap, months: Object.keys(snap).sort() };
   }
   const key = `${cfg.url}|${from}|${to}`;
   const cached = ASK_RANGE_CACHE.get(key);
@@ -828,7 +836,7 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
         ]);
         CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
         CACHE.learningTs = Date.now();
-        await writeReportSnapshot(cfg, 'learning', CACHE.learning, '', fetcher);
+        void writeReportSnapshot(cfg, 'learning', CACHE.learning, '', fetcher);
         return CACHE.learning;
       })().finally(() => { CACHE.learningPending = null; });
     }
@@ -882,7 +890,7 @@ export async function getSupabaseAskSummary(cfg, { fallbackAsk = null, fetcher =
       }
       const { ask } = await getSupabaseDatasets(cfg, { fallbackAsk, kind: 'ask', fetcher });
       const slim = slimAskSummaryPayload(ask.summary);
-      await writeReportSnapshot(cfg, 'ask_summary', slim, version, fetcher);
+      void writeReportSnapshot(cfg, 'ask_summary', slim, version, fetcher);
       ASK_SUMMARY_SNAP_CACHE.summary = slim;
       ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
       ASK_SUMMARY_SNAP_CACHE.version = version;
