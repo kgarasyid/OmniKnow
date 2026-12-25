@@ -1901,8 +1901,9 @@ function bindAskFourMonthRanking(){
    if(confirmedAuditMode){auditParams.set('history','1');auditParams.set('historyType',askFourMonthState.historyType)}
    if(askFourMonthState.status==='quadrantReview'){auditParams.set('export','all');auditParams.set('limit','100')}
    const caseParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,region:askFourMonthState.region,unit:askFourMonthState.unit,type:askFourMonthState.reviewCase,mappingDirection:askFourMonthState.mappingDirection||'',kpiImpact:askFourMonthState.mappingKpiImpact,view:askFourMonthState.mappingView,detail:askFourMonthState.caseDetail,confirmation:askFourMonthState.caseConfirmation,employeeStatus:askFourMonthState.employeeStatus,inKpi:askFourMonthState.inKpi,page:String(askFourMonthState.page),limit:String(askFourMonthState.limit)});
+   const fetchRanking=()=>fetch('/api/local-ask-four-month-ranking?'+params).then(r=>r.ok?r:fetch('/api/local-ask-four-month-ranking?'+params));
    const [response,auditResponse,caseResponse,zeroData,monthlyResponse,reviewRecords]=await Promise.all([
-    fetch('/api/local-ask-four-month-ranking?'+params),
+    fetchRanking(),
     fetch('/api/local-ask-job-audit?'+auditParams),
     caseMode?fetch('/api/local-ask-review-cases?'+caseParams):Promise.resolve(null),
     cachedZeroScoreReview?Promise.resolve(cachedZeroScoreReview):fetch('/api/local-ask-zero-score-review').then(async r=>r.ok?(cachedZeroScoreReview=await r.json()):null).catch(()=>null),
