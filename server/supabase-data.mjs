@@ -760,16 +760,34 @@ async function getSupabaseAskPeriodSource(cfg, { from, to, fallbackAsk = null, f
   }
   const after = new Date(`${to}-01T00:00:00Z`);
   after.setUTCMonth(after.getUTCMonth() + 1);
-  const filters = new URLSearchParams();
-  filters.append('periode_date', `gte.${first.toISOString().slice(0,10)}`);
-  filters.append('periode_date', `lt.${after.toISOString().slice(0,10)}`);
+  const fetchPeriodRows = async () => {
+    if (!snapshotsEnabled(cfg, fetcher) || fetchedFrom === to) {
+      const filters = new URLSearchParams();
+      filters.append('periode_date', `gte.${first.toISOString().slice(0,10)}`);
+      filters.append('periode_date', `lt.${after.toISOString().slice(0,10)}`);
+      return fetchAllRows(cfg, 'ask_employees', select, fetcher, filters.toString());
+    }
+    const monthFilters = [];
+    for (let cur = new Date(first); cur < after; cur.setUTCMonth(cur.getUTCMonth() + 1)) {
+      const mStart = cur.toISOString().slice(0, 10);
+      const next = new Date(cur);
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      const mEnd = next.toISOString().slice(0, 10);
+      const f = new URLSearchParams();
+      f.append('periode_date', `gte.${mStart}`);
+      f.append('periode_date', `lt.${mEnd}`);
+      monthFilters.push(f.toString());
+    }
+    const monthPages = await Promise.all(monthFilters.map(f => fetchAllRows(cfg, 'ask_employees', select, fetcher, f)));
+    return monthPages.flat();
+  };
   const monthsRequest = fetcher(`${cfg.url}/rest/v1/rpc/cms_uploaded_months`, {
     method: 'POST',
     headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({p_table:'ask_employees'}), signal: AbortSignal.timeout(10000)
   });
   const pending = Promise.all([
-    fetchAllRows(cfg, 'ask_employees', select, fetcher, filters.toString()), monthsRequest,
+    fetchPeriodRows(), monthsRequest,
     typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
   ]).then(async ([rows, monthsResponse, fbAsk]) => {
     const ask = buildAskSummaryAndPlacements(rows, fbAsk).ask;
