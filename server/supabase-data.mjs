@@ -97,7 +97,7 @@ function snapshotsEnabled(cfg, fetcher = fetch) {
   }
 }
 
-async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
+export async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
   if (!snapshotsEnabled(cfg, fetcher)) return null;
   try {
     const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?select=payload,source_version&kind=eq.${encodeURIComponent(kind)}&limit=1`, {
@@ -114,7 +114,7 @@ async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
   }
 }
 
-async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetcher = fetch) {
+export async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetcher = fetch) {
   if (!snapshotsEnabled(cfg, fetcher) || payload == null) return;
   try {
     const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?on_conflict=kind`, {
@@ -149,11 +149,21 @@ export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', '
   if (!cfg || !snapshotsEnabled(cfg, fetcher) || !kinds.length) return;
   try {
     const list = kinds.map(k => encodeURIComponent(k)).join(',');
-    await fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=in.(${list})`, {
-      method: 'DELETE',
-      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-      signal: AbortSignal.timeout(5000)
-    });
+    const reqs = [
+      fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=in.(${list})`, {
+        method: 'DELETE',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+        signal: AbortSignal.timeout(5000)
+      })
+    ];
+    if (kinds.includes('ask_summary')) {
+      reqs.push(fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=like.rank:*`, {
+        method: 'DELETE',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+        signal: AbortSignal.timeout(5000)
+      }));
+    }
+    await Promise.all(reqs);
   } catch {
     // Best-effort cache invalidation.
   }
@@ -742,7 +752,7 @@ async function getSupabaseAskPeriodSource(cfg, { from, to, fallbackAsk = null, f
   ]).then(async ([rows, monthsResponse]) => {
     const ask = buildAskSummaryAndPlacements(rows, fallbackAsk).ask;
     const months = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fallbackAsk?.placements || {});
-    return {ask, availableMonths:[...new Set([...months,...Object.keys(ask.placements)])].sort()};
+    return {ask, availableMonths:[...new Set([...months,...Object.keys(ask.placements)])].sort(), version: CACHE.askDecisionVersion || ''};
   }).catch(error => {
     if (cache.get(key)?.pending === pending) cache.delete(key);
     throw error;

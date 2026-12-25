@@ -5,7 +5,7 @@ import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
 import {askFourMonthRanking} from '../scripts/ask-four-month-ranking.mjs';
 import {askTappingMissing} from '../scripts/ask-tapping-missing.mjs';
-import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskSummary, getSupabaseAskDashboard, getSupabaseAskRankingSource, getSupabaseAskTappingSource, getSupabaseAskMapSummary} from './supabase-data.mjs';
+import {getSupabaseConfig, getSupabaseDatasets, getSupabaseAskSummary, getSupabaseAskDashboard, getSupabaseAskRankingSource, getSupabaseAskTappingSource, getSupabaseAskMapSummary, readReportSnapshot, writeReportSnapshot} from './supabase-data.mjs';
 import {getGrapariMapping} from './grapari-mapping.mjs';
 import {askDecisionRecords} from './ask-confirmations.mjs';
 import {askSiadStatuses} from './ask-review-context.mjs';
@@ -86,18 +86,34 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
     });
     headers['X-Ask-Months']=result.months.join(',');
     body={text:JSON.stringify(slimAskSummary(result.summary)),gz:null};
+   } else if(cfg && path==='/api/local-ask-drilldown' && url.searchParams.has('from') && url.searchParams.has('to') && url.searchParams.get('view')!=='tryout') {
+    let from=url.searchParams.get('from').slice(0,7),to=url.searchParams.get('to').slice(0,7);
+    if(from>to)[from,to]=[to,from];
+    if(url.searchParams.get('compare')==='previous'&&from<to){
+     const prev=new Date(`${from}-01T00:00:00Z`);prev.setUTCMonth(prev.getUTCMonth()-1);
+     from=prev.toISOString().slice(0,7);
+    }
+    const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
+    body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>localAskDrilldown(source.ask,url.searchParams));
    } else if(cfg && path==='/api/local-ask-four-month-ranking' && url.searchParams.has('from') && url.searchParams.has('to') && !url.searchParams.has('months')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
-    const [source,statuses,decisions]=await Promise.all([
-     getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)}),
-     askSiadStatuses(cfg),askDecisionRecords(cfg)
-    ]);
-    body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>{
-     const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
-     if(ranked)ranked.availableMonths=source.availableMonths;
-     return ranked;
-    });
+    const rankSnapKey='rank:'+url.searchParams.toString();
+    const cachedRank=rankSnapKey.length<=220?await readReportSnapshot(cfg,rankSnapKey,null):null;
+    if(cachedRank){
+     body={text:JSON.stringify(cachedRank),gz:null};
+    }else{
+     const [source,statuses,decisions]=await Promise.all([
+      getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)}),
+      askSiadStatuses(cfg),askDecisionRecords(cfg)
+     ]);
+     body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>{
+      const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
+      if(ranked)ranked.availableMonths=source.availableMonths;
+      if(ranked&&rankSnapKey.length<=220)void writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
+      return ranked;
+     });
+    }
    } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
