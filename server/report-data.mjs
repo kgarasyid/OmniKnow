@@ -98,7 +98,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      from:url.searchParams.get('from'),to:url.searchParams.get('to'),fallbackAsk:()=>read('ask').catch(()=>null)
     });
     headers['X-Ask-Months']=result.months.join(',');
-    body={text:JSON.stringify(slimAskSummary(result.summary)),gz:null};
+    body=renderedReport(result,'summary:'+url.searchParams.get('from')+':'+url.searchParams.get('to'),()=>slimAskSummary(result.summary));
    } else if(cfg && path==='/api/local-ask-drilldown' && url.searchParams.has('from') && url.searchParams.has('to') && url.searchParams.get('view')!=='tryout') {
     let from=url.searchParams.get('from').slice(0,7),to=url.searchParams.get('to').slice(0,7);
     if(from>to)[from,to]=[to,from];

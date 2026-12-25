@@ -102,7 +102,7 @@ export async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = f
   try {
     const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?select=payload,source_version&kind=eq.${encodeURIComponent(kind)}&limit=1`, {
       headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(15000)
     });
     if (!res.ok) return null;
     const row = (await res.json())[0];
