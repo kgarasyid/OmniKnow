@@ -157,11 +157,13 @@ export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', '
       })
     ];
     if (kinds.includes('ask_summary')) {
-      reqs.push(fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=like.rank:*`, {
-        method: 'DELETE',
-        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-        signal: AbortSignal.timeout(5000)
-      }));
+      for (const prefix of ['rank:*', 'dash:*', 'drill:*']) {
+        reqs.push(fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=like.${prefix}`, {
+          method: 'DELETE',
+          headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+          signal: AbortSignal.timeout(5000)
+        }));
+      }
     }
     await Promise.all(reqs);
   } catch {
@@ -678,6 +680,11 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
     ASK_SUMMARY_SNAP_CACHE.version = CACHE.askDecisionVersion;
     return { summary: snap, months: Object.keys(snap).sort() };
   }
+  const dashSnapKey = `dash:${from}:${to}`;
+  const dashSnap = await readReportSnapshot(cfg, dashSnapKey, CACHE.askDecisionVersion, fetcher);
+  if (dashSnap && dashSnap.summary) {
+    return dashSnap;
+  }
   const key = `${cfg.url}|${from}|${to}`;
   const cached = ASK_RANGE_CACHE.get(key);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.pending;
@@ -698,7 +705,9 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   ]).then(async ([rows, monthsResponse]) => {
     const ask = buildAskSummaryAndPlacements(rows, fallbackAsk).ask;
     const reportedMonths = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fallbackAsk?.summary || {});
-    return {summary:ask.summary, months:[...new Set([...reportedMonths,...Object.keys(ask.summary)])].sort()};
+    const result = {summary:slimAskSummaryPayload(ask.summary), months:[...new Set([...reportedMonths,...Object.keys(ask.summary)])].sort()};
+    await writeReportSnapshot(cfg, dashSnapKey, result, CACHE.askDecisionVersion || '', fetcher);
+    return result;
   }).catch(error => {
     if (ASK_RANGE_CACHE.get(key)?.pending === pending) ASK_RANGE_CACHE.delete(key);
     throw error;

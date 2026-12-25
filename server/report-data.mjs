@@ -93,8 +93,16 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      const prev=new Date(`${from}-01T00:00:00Z`);prev.setUTCMonth(prev.getUTCMonth()-1);
      from=prev.toISOString().slice(0,7);
     }
-    const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
-    body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>localAskDrilldown(source.ask,url.searchParams));
+    const drillSnapKey='drill:'+url.searchParams.toString();
+    const cachedDrill=drillSnapKey.length<=220?await readReportSnapshot(cfg,drillSnapKey,null):null;
+    if(cachedDrill){
+     body={text:JSON.stringify(cachedDrill),gz:null};
+    }else{
+     const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
+     const drill=localAskDrilldown(source.ask,url.searchParams);
+     if(drill&&drillSnapKey.length<=220)await writeReportSnapshot(cfg,drillSnapKey,drill,source.version||'');
+     body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>drill);
+    }
    } else if(cfg && path==='/api/local-ask-four-month-ranking' && url.searchParams.has('from') && url.searchParams.has('to') && !url.searchParams.has('months')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
@@ -107,12 +115,10 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
       getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)}),
       askSiadStatuses(cfg),askDecisionRecords(cfg)
      ]);
-     body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>{
-      const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
-      if(ranked)ranked.availableMonths=source.availableMonths;
-      if(ranked&&rankSnapKey.length<=220)void writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
-      return ranked;
-     });
+     const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
+     if(ranked)ranked.availableMonths=source.availableMonths;
+     if(ranked&&rankSnapKey.length<=220)await writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
+     body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>ranked);
     }
    } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');

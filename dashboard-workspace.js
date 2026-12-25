@@ -1167,7 +1167,7 @@ function bindDashboard(){
   bindDashboardAskDrilldown(askReport);
   if (document.querySelector('.ctp-executive')) {
     loadLocalAskReport();
-    if (dashboardReportTab==='training') loadLocalLearningReport();
+    loadLocalLearningReport();
   }
   (()=>{
     const dlg=document.getElementById('trialPeriodDialog');
