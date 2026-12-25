@@ -4250,3 +4250,7 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 .ask-score-review-grid tbody td:last-child{min-width:225px;white-space:normal!important;text-align:left}
 .ask-score-review-grid tbody td:last-child select{max-width:140px}
 .ask-score-review-grid tbody td:nth-last-child(2){min-width:180px;white-space:normal!important;text-align:left}
+
+@keyframes luna-spin{to{transform:rotate(360deg)}}
+.luna-loading{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:#416380;font-weight:600}
+.luna-spinner{display:inline-block;width:15px;height:15px;flex:0 0 15px;border:2px solid #cbd9e8;border-top-color:#1565a8;border-radius:50%;animation:luna-spin .75s linear infinite}

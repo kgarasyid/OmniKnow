@@ -792,7 +792,7 @@ function dashboardTryoutAnalyticsPanel({currentSnapshots, priorSnapshots, rawSna
     </div>
    </div>
 
-   ${tryoutDrillFilter?`<section class="tryout-subcard tryout-drill-panel" data-tryout-drill-mount><p class="dw-empty">Memuat daftar nama CSR Try Out…</p></section>`:''}
+   ${tryoutDrillFilter?`<section class="tryout-subcard tryout-drill-panel" data-tryout-drill-mount><p class="dw-empty luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat daftar nama CSR Try Out…</span></p></section>`:''}
    <p class="canvas-training-tryout-note">TO 4 belum tersedia pada workbook ASK yang dicek. iFest ditampilkan sesuai periode pada sumber.</p>
   </div>
  </details>`;
@@ -2453,7 +2453,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    ranking:`<section class="canvas-panel canvas-ask-rankings${dashboardUnit?' is-unit':''}" aria-labelledby="canvas-ask-ranking-title">
     <div class="canvas-ask-section-heading"><h3 id="canvas-ask-ranking-title" tabindex="-1">${shortUnitRanking?'Peringkat ASK per Unit':`Top &amp; Bottom ${rankingLimit} ASK per ${rankingLevel}`}</h3>
      <p>${el(detailScope)} · ${number.format(covered)} CSR dinilai · ${ytd?'Skor valid terakhir tiap CSR':'Skor ASK berbobot /100'}</p></div>
-    <div class="canvas-ask-rank-result"${covered?` data-ask-ranking="${rankingLimit}"`:''}${rankBottomByCtp?' data-ask-ranking-bottom="ctp"':''}${shortUnitRanking?' data-ask-ranking-small="true"':''}${!multiMonth?` data-ask-ranking-prior="${el(priorLabel)}" data-ask-ranking-prior-short="${el(priorShort)}"`:''} aria-live="polite"><p>${covered?'Memuat peringkat ASK…':'Belum ada skor ASK untuk cakupan ini.'}</p></div>
+    <div class="canvas-ask-rank-result"${covered?` data-ask-ranking="${rankingLimit}"`:''}${rankBottomByCtp?' data-ask-ranking-bottom="ctp"':''}${shortUnitRanking?' data-ask-ranking-small="true"':''}${!multiMonth?` data-ask-ranking-prior="${el(priorLabel)}" data-ask-ranking-prior-short="${el(priorShort)}"`:''} aria-live="polite"><p>${covered?'<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat peringkat ASK…</span></span>':'Belum ada skor ASK untuk cakupan ini.'}</p></div>
     <details class="canvas-ask-inline-list canvas-ask-roster" data-ask-roster aria-label="Daftar semua CSR">
      <summary>Daftar Semua CSR <span>Buka / tutup daftar</span></summary>
      <p>Semua CSR dengan skor ASK valid dalam cakupan filter.</p>

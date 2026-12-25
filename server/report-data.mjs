@@ -1,5 +1,5 @@
 import {readFile} from 'node:fs/promises';
-import {gunzipSync} from 'node:zlib';
+import {gunzipSync,gzipSync} from 'node:zlib';
 import {localLearningReport} from '../scripts/local-learning.mjs';
 import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
 import {askUnitDetails,localAskDrilldown} from '../scripts/local-ask-drilldown.mjs';
@@ -20,10 +20,20 @@ function renderedReport(source,key,render){
  if(reports.has(key))return reports.get(key);
  const data=render();
  if(data==null)return null;
- const body=JSON.stringify(data);
+ const entry={text:JSON.stringify(data),gz:null};
  if(reports.size>=MAX_RENDERED_QUERIES)reports.delete(reports.keys().next().value);
- reports.set(key,body);
- return body;
+ reports.set(key,entry);
+ return entry;
+}
+function slimAskSummary(summary){
+ if(!summary||typeof summary!=='object')return summary;
+ const out={};
+ for(const [month,entry] of Object.entries(summary)){
+  if(!entry||typeof entry!=='object'){out[month]=entry;continue}
+  const {rankingExtras,excludedPlacements,activeRoster,...rest}=entry;
+  out[month]=rest;
+ }
+ return out;
 }
 const reportSupabaseConfig=kind=>(process.env.SUPABASE_REPORTS_ENABLED==='true'||(kind==='ask'&&process.env.SUPABASE_ASK_REPORTS_ENABLED==='true'))?getSupabaseConfig():null;
 
@@ -50,14 +60,28 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
   else if(path==='/api/local-grapari-locations')data=await read('grapari-locations');
   else if(path.startsWith('/api/local-ask-')) {
    const cfg=reportSupabaseConfig('ask');
-   const ask=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'})).ask:await read('ask');
-   if(path.endsWith('summary'))body=renderedReport(ask,'summary',()=>ask.summary);
-   else data=path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('four-month-ranking')?askFourMonthRanking(ask,url.searchParams,null,[],false,cfg?await askSiadStatuses(cfg):null,null,cfg?await askDecisionRecords(cfg):{}):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams);
+   const isRanking=path.endsWith('four-month-ranking');
+   const [datasets,siadStatuses,decisions]=await Promise.all([
+    cfg?getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'}):read('ask').then(ask=>({ask})),
+    isRanking&&cfg?askSiadStatuses(cfg):Promise.resolve(null),
+    isRanking&&cfg?askDecisionRecords(cfg):Promise.resolve({})
+   ]);
+   const ask=datasets.ask;
+   if(path.endsWith('summary'))body=renderedReport(ask,'summary',()=>slimAskSummary(ask.summary));
+   else if(isRanking)body=renderedReport(ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>askFourMonthRanking(ask,url.searchParams,null,[],false,siadStatuses,null,decisions));
+   else body=renderedReport(ask,path+'?'+url.searchParams.toString(),()=>path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams));
   } else {
    const cfg=reportSupabaseConfig('learning');
    const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');
    body=renderedReport(learning,path+'?'+url.searchParams.toString(),()=>path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams));
   }
-  return data==null&&body==null?Response.json({error:'Invalid report scope'},{status:400,headers}):new Response(request.method==='HEAD'?null:body??JSON.stringify(data),{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
+  if(data==null&&body==null)return Response.json({error:'Invalid report scope'},{status:400,headers});
+  const text=body?body.text:JSON.stringify(data);
+  const acceptsGzip=/\bgzip\b/i.test(request.headers.get('accept-encoding')||'');
+  if(acceptsGzip&&text.length>1024){
+   const gz=body?(body.gz??=gzipSync(text)):gzipSync(text);
+   return new Response(request.method==='HEAD'?null:gz,{headers:{...headers,'Content-Type':'application/json; charset=utf-8','Content-Encoding':'gzip','Vary':'Accept-Encoding'}});
+  }
+  return new Response(request.method==='HEAD'?null:text,{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
  }catch(err){console.error('reportData error:',err);return Response.json({error:'Reporting snapshot unavailable'},{status:503,headers})}
 }
