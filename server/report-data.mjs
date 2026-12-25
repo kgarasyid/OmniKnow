@@ -1,4 +1,5 @@
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {gunzipSync,gzipSync} from 'node:zlib';
 import {localLearningReport} from '../scripts/local-learning.mjs';
 import {hardSkillReport} from '../scripts/hard-skill-report.mjs';
@@ -15,6 +16,7 @@ const cache=new Map();
 const grapariMappingCache=new Map();
 const renderedReports=new WeakMap();
 const MAX_RENDERED_QUERIES=32;
+const snapKey=(prefix,query)=>`${prefix}:${createHash('sha256').update(query).digest('hex').slice(0,32)}`;
 function renderedReport(source,key,render){
  let reports=renderedReports.get(source);
  if(!reports){reports=new Map();renderedReports.set(source,reports)}
@@ -93,21 +95,21 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      const prev=new Date(`${from}-01T00:00:00Z`);prev.setUTCMonth(prev.getUTCMonth()-1);
      from=prev.toISOString().slice(0,7);
     }
-    const drillSnapKey='drill:'+url.searchParams.toString();
-    const cachedDrill=drillSnapKey.length<=220?await readReportSnapshot(cfg,drillSnapKey,null):null;
+    const drillSnapKey=snapKey('drill',url.searchParams.toString());
+    const cachedDrill=await readReportSnapshot(cfg,drillSnapKey,null);
     if(cachedDrill){
      body={text:JSON.stringify(cachedDrill),gz:null};
     }else{
      const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
      const drill=localAskDrilldown(source.ask,url.searchParams);
-     if(drill&&drillSnapKey.length<=220)await writeReportSnapshot(cfg,drillSnapKey,drill,source.version||'');
+     if(drill)await writeReportSnapshot(cfg,drillSnapKey,drill,source.version||'');
      body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>drill);
     }
    } else if(cfg && path==='/api/local-ask-four-month-ranking' && url.searchParams.has('from') && url.searchParams.has('to') && !url.searchParams.has('months')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
-    const rankSnapKey='rank:'+url.searchParams.toString();
-    const cachedRank=rankSnapKey.length<=220?await readReportSnapshot(cfg,rankSnapKey,null):null;
+    const rankSnapKey=snapKey('rank',url.searchParams.toString());
+    const cachedRank=await readReportSnapshot(cfg,rankSnapKey,null);
     if(cachedRank){
      body={text:JSON.stringify(cachedRank),gz:null};
     }else{
@@ -117,7 +119,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      ]);
      const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
      if(ranked)ranked.availableMonths=source.availableMonths;
-     if(ranked&&rankSnapKey.length<=220)await writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
+     if(ranked)await writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
      body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>ranked);
     }
    } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
