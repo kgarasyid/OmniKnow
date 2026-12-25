@@ -184,7 +184,7 @@ async function fetchAllRows(cfg, table, selectCols, fetcher = fetch, filters = '
     Prefer: 'count=exact'
   };
   const pageSize = 1000;
-  const base = `${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}${filters ? '&' + filters : ''}`;
+  const base = `${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}${filters ? '&' + filters : ''}&order=id.asc`;
   const firstRes = await fetcher(`${base}&limit=${pageSize}&offset=0`, {
     headers,
     signal: AbortSignal.timeout(20000)

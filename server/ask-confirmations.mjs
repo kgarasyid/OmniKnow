@@ -53,7 +53,7 @@ async function monthlyReportSource(cfg,fetcher){
   const niks=[...new Set(Object.values(records).map(record=>record.nik))];
   const groups=[];
   for(let i=0;i<niks.length;i+=80)groups.push(niks.slice(i,i+80).map(value=>`"${value.replaceAll('"','')}"`).join(','));
-  const pages=await Promise.all(groups.map(group=>getRows(cfg,'ask_employees','nik_siad,periode_date,employee_name,job,job_name,ctp,area,regional,unit_name,mitra_pengelola,skor_akhir',`&nik_siad=in.(${encodeURIComponent(group)})`,fetcher)));
+  const pages=await Promise.all(groups.map(group=>getRows(cfg,'ask_employees','nik_siad,periode_date,employee_name,job,job_name,ctp,area,regional,unit_name,mitra_pengelola,skor_akhir',`&nik_siad=in.(${encodeURIComponent(group)})&order=id.asc`,fetcher)));
   return {records,rows:pages.flat()};
  })().catch(error=>{if(reportSourceCache.get(cfg.url)?.pending===pending)reportSourceCache.delete(cfg.url);throw error});
  reportSourceCache.set(cfg.url,{ts:Date.now(),pending});
