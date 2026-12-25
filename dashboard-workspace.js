@@ -1388,7 +1388,8 @@ function loadLocalAskReport() {
  const params=new URLSearchParams({activeAt});
  params.set('from',from);params.set('to',end);
  const query=params.toString();
- if (!dashboardHasLocalMap() || (localAskRequested&&localAskActiveAt===query)) return;
+ const hasRange=localAskRequested&&localAskReport&&localAskReport[end]&&(!localAskAvailableMonths.length||localAskAvailableMonths.every(m=>m<from||m>end||Boolean(localAskReport[m])));
+ if (!dashboardHasLocalMap() || (localAskRequested&&localAskActiveAt===query) || hasRange) return;
  localAskRequested = true;
  localAskActiveAt = query;
  const refresh = ()=>{

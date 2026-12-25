@@ -642,6 +642,10 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   if (!valid(from) || !valid(to) || from > to) {
     throw new Error('Invalid ASK dashboard month range');
   }
+  if (snapshotsEnabled(cfg, fetcher)) {
+    const summary = await getSupabaseAskSummary(cfg, { fallbackAsk, fetcher });
+    return { summary, months: Object.keys(summary || {}).sort() };
+  }
   const now = Date.now();
   if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
     const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
