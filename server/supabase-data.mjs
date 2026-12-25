@@ -17,6 +17,31 @@ const ASK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,busines
 const ASK_RANK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,skor_akhir,talent_pool,kpi_included,employee_status_siad,catatan_validasi';
 const ASK_TAPPING_SELECT = ASK_RANK_SELECT + ',tapping_attitude,tapping_skill,tapping_knowledge';
 const ASK_MAP_SELECT = 'periode_date,nik_siad,job,ctp,business_model,area,regional,unit_id,unit_name,kpi_included';
+const ASK_ROSTER_SELECT = 'nik_siad,employee_name,ctp,business_model,area,regional,unit_id,unit_name';
+
+function buildRosterFromRows(rows) {
+  const roster = new Map();
+  for (const r of rows) {
+    const agent = String(r.nik_siad || '').trim();
+    if (!agent) continue;
+    const { channel, mappedCtp } = mapSegmentAndChannel(r);
+    if (!mappedCtp) continue;
+    const area = channel === 'GraPARI' ? (String(r.area || '').trim() || 'Area belum tersedia') : '';
+    const region = String(r.regional || '').trim() || 'Region belum tersedia';
+    const unitId = r.unit_id != null ? String(r.unit_id).trim() : '';
+    const unitName = String(r.unit_name || '').trim() || 'Unit belum tersedia';
+    roster.set(agent, {
+      name: String(r.employee_name || '').trim(),
+      channel,
+      area,
+      region,
+      unit: unitName,
+      unitId,
+      model: String(r.business_model || '').trim()
+    });
+  }
+  return roster;
+}
 
 function askKpiIncluded(row) {
   if (typeof row.ask_transfer_kpi_override === 'boolean') return row.ask_transfer_kpi_override;
@@ -545,15 +570,19 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   if (!valid(from) || !valid(to) || from > to) {
     throw new Error('Invalid ASK dashboard month range');
   }
-  const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
-    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
-  const version = (await versionResponse.json())[0]?.confirmed_at || '';
-  if (CACHE.askDecisionVersion !== version) {
-    invalidateReportCache();
-    CACHE.askDecisionVersion = version;
+  const now = Date.now();
+  if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
+    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+    const version = (await versionResponse.json())[0]?.confirmed_at || '';
+    CACHE.askVersionCheckedAt = Date.now();
+    if (CACHE.askDecisionVersion !== version) {
+      invalidateAskCache();
+      CACHE.askDecisionVersion = version;
+    }
   }
   const key = `${cfg.url}|${from}|${to}`;
   const cached = ASK_RANGE_CACHE.get(key);
@@ -685,19 +714,30 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
     return CACHE.askPending;
   };
 
-  const askResult = loadAsk();
-  if (kind === 'ask') return { ask: (await askResult).ask, learning: null };
+  if (kind === 'ask') {
+    const { ask } = await loadAsk();
+    return { ask, learning: null };
+  }
+
+  const loadRoster = async () => {
+    if (CACHE.roster && Date.now() - CACHE.askTs < CACHE_TTL_MS) return CACHE.roster;
+    if (CACHE.askPending) return (await CACHE.askPending).roster;
+    const rows = await fetchAllRows(cfg, 'ask_employees', ASK_ROSTER_SELECT, fetcher);
+    const roster = buildRosterFromRows(rows);
+    CACHE.roster = roster;
+    return roster;
+  };
 
   if (!CACHE.learning || Date.now() - CACHE.learningTs >= CACHE_TTL_MS) {
     if (!CACHE.learningPending) {
       CACHE.learningPending = Promise.all([
-        askResult,
+        kind === 'learning' ? loadRoster() : loadAsk().then(res => res.roster),
         fetchAllRows(cfg, 'training_online', trSelect, fetcher),
         fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
         fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
         fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
         fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
-      ]).then(([{ roster }, trOnline, trOffline, btGrapari, btNonGrapari, btMobile]) => {
+      ]).then(([roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile]) => {
         CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
         CACHE.learningTs = Date.now();
         return CACHE.learning;
@@ -705,5 +745,5 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
     }
     await CACHE.learningPending;
   }
-  return { ask: (await askResult).ask, learning: CACHE.learning };
+  return { ask: kind === 'learning' ? null : (await loadAsk()).ask, learning: CACHE.learning };
 }

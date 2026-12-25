@@ -114,7 +114,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
    }
   } else {
    const cfg=reportSupabaseConfig('learning');
-   const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null)})).learning:await read('learning');
+   const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null),kind:'learning'})).learning:await read('learning');
    body=renderedReport(learning,path+'?'+url.searchParams.toString(),()=>path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams));
   }
   if(data==null&&body==null)return Response.json({error:'Invalid report scope'},{status:400,headers});
