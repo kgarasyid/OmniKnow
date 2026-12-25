@@ -712,10 +712,11 @@ export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = nul
   });
   const pending = Promise.all([
     fetchAllRows(cfg, 'ask_employees', ASK_SELECT, fetcher, filters.toString()),
-    monthsRequest
-  ]).then(async ([rows, monthsResponse]) => {
-    const ask = buildAskSummaryAndPlacements(rows, fallbackAsk).ask;
-    const reportedMonths = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fallbackAsk?.summary || {});
+    monthsRequest,
+    typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+  ]).then(async ([rows, monthsResponse, fbAsk]) => {
+    const ask = buildAskSummaryAndPlacements(rows, fbAsk).ask;
+    const reportedMonths = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fbAsk?.summary || {});
     const result = {summary:slimAskSummaryPayload(ask.summary), months:[...new Set([...reportedMonths,...Object.keys(ask.summary)])].sort()};
     await writeReportSnapshot(cfg, dashSnapKey, result, CACHE.askDecisionVersion || '', fetcher);
     return result;
@@ -768,10 +769,11 @@ async function getSupabaseAskPeriodSource(cfg, { from, to, fallbackAsk = null, f
     body: JSON.stringify({p_table:'ask_employees'}), signal: AbortSignal.timeout(10000)
   });
   const pending = Promise.all([
-    fetchAllRows(cfg, 'ask_employees', select, fetcher, filters.toString()), monthsRequest
-  ]).then(async ([rows, monthsResponse]) => {
-    const ask = buildAskSummaryAndPlacements(rows, fallbackAsk).ask;
-    const months = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fallbackAsk?.placements || {});
+    fetchAllRows(cfg, 'ask_employees', select, fetcher, filters.toString()), monthsRequest,
+    typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+  ]).then(async ([rows, monthsResponse, fbAsk]) => {
+    const ask = buildAskSummaryAndPlacements(rows, fbAsk).ask;
+    const months = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fbAsk?.placements || {});
     return {ask, availableMonths:[...new Set([...months,...Object.keys(ask.placements)])].sort(), version: CACHE.askDecisionVersion || ''};
   }).catch(error => {
     if (cache.get(key)?.pending === pending) cache.delete(key);
@@ -818,8 +820,11 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
     }
     if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
     if (!CACHE.askPending) {
-      CACHE.askPending = fetchAllRows(cfg, 'ask_employees', ASK_SELECT, fetcher)
-        .then(rows => buildAskSummaryAndPlacements(rows, fallbackAsk))
+      CACHE.askPending = Promise.all([
+        fetchAllRows(cfg, 'ask_employees', ASK_SELECT, fetcher),
+        typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+      ])
+        .then(([rows, fbAsk]) => buildAskSummaryAndPlacements(rows, fbAsk))
         .then(result => {
           CACHE.ask = result.ask;
           CACHE.roster = result.roster;
@@ -856,15 +861,16 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
             return CACHE.learning;
           }
         }
-        const [roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile] = await Promise.all([
+        const [roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile, fbLearning] = await Promise.all([
           kind === 'learning' ? loadRoster() : loadAsk().then(res => res.roster),
           fetchAllRows(cfg, 'training_online', trSelect, fetcher),
           fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
           fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
           fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
-          fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
+          fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher),
+          typeof fallbackLearning === 'function' ? fallbackLearning() : fallbackLearning
         ]);
-        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
+        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fbLearning);
         CACHE.learningTs = Date.now();
         void writeReportSnapshot(cfg, 'learning', CACHE.learning, '', fetcher);
         return CACHE.learning;

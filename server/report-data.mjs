@@ -84,7 +84,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
     data=summary?{[month]:{csrLocations:summary.csrLocations||{},passLocations:summary.passLocations||{}}}:{};
    } else if(cfg && path==='/api/local-ask-summary' && url.searchParams.has('from') && url.searchParams.has('to')) {
     const result=await getSupabaseAskDashboard(cfg,{
-     from:url.searchParams.get('from'),to:url.searchParams.get('to'),fallbackAsk:await read('ask').catch(()=>null)
+     from:url.searchParams.get('from'),to:url.searchParams.get('to'),fallbackAsk:()=>read('ask').catch(()=>null)
     });
     headers['X-Ask-Months']=result.months.join(',');
     body={text:JSON.stringify(slimAskSummary(result.summary)),gz:null};
@@ -100,7 +100,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
     if(cachedDrill){
      body={text:JSON.stringify(cachedDrill),gz:null};
     }else{
-     const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
+     const source=await getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:()=>read('ask').catch(()=>null)});
      const drill=localAskDrilldown(source.ask,url.searchParams);
      if(drill)await writeReportSnapshot(cfg,drillSnapKey,drill,source.version||'');
      body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>drill);
@@ -114,7 +114,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      body={text:JSON.stringify(cachedRank),gz:null};
     }else{
      const [source,statuses,decisions]=await Promise.all([
-      getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)}),
+      getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:()=>read('ask').catch(()=>null)}),
       askSiadStatuses(cfg),askDecisionRecords(cfg)
      ]);
      const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
@@ -125,19 +125,19 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
    } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
-    const source=await getSupabaseAskTappingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
+    const source=await getSupabaseAskTappingSource(cfg,{from,to,fallbackAsk:()=>read('ask').catch(()=>null)});
     body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>{
      const missing=askTappingMissing(source.ask,url.searchParams);
      if(missing)missing.availableMonths=source.availableMonths;
      return missing;
     });
    } else if(cfg && path==='/api/local-ask-summary') {
-    const summary=await getSupabaseAskSummary(cfg,{fallbackAsk:await read('ask').catch(()=>null)});
+    const summary=await getSupabaseAskSummary(cfg,{fallbackAsk:()=>read('ask').catch(()=>null)});
     body=renderedReport(summary,'summary',()=>slimAskSummary(summary));
    } else {
     const isRanking=path.endsWith('four-month-ranking');
     const [datasets,siadStatuses,decisions]=await Promise.all([
-     cfg?getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),kind:'ask'}):read('ask').then(ask=>({ask})),
+     cfg?getSupabaseDatasets(cfg,{fallbackAsk:()=>read('ask').catch(()=>null),kind:'ask'}):read('ask').then(ask=>({ask})),
      isRanking&&cfg?askSiadStatuses(cfg):Promise.resolve(null),
      isRanking&&cfg?askDecisionRecords(cfg):Promise.resolve({})
     ]);
@@ -148,7 +148,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
    }
   } else {
    const cfg=reportSupabaseConfig('learning');
-   const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:await read('ask').catch(()=>null),fallbackLearning:await read('learning').catch(()=>null),kind:'learning'})).learning:await read('learning');
+   const learning=cfg?(await getSupabaseDatasets(cfg,{fallbackAsk:()=>read('ask').catch(()=>null),fallbackLearning:()=>read('learning').catch(()=>null),kind:'learning'})).learning:await read('learning');
    body=renderedReport(learning,path+'?'+url.searchParams.toString(),()=>path.endsWith('hard-skill')?hardSkillReport(learning,url.searchParams):localLearningReport(learning,url.searchParams));
   }
   if(data==null&&body==null)return Response.json({error:'Invalid report scope'},{status:400,headers});
