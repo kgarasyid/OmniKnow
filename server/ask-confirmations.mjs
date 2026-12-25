@@ -1,12 +1,15 @@
 import {monthlyDecisionReport} from '../scripts/ask-monthly-decisions.mjs';
-import {getSupabaseConfig,invalidateReportCache} from './supabase-data.mjs';
+import {getSupabaseConfig,invalidateReportCache,onReportCacheInvalidate} from './supabase-data.mjs';
 
 const headers={'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff'};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 const sbHeaders=cfg=>({apikey:cfg.key,Authorization:`Bearer ${cfg.key}`,'Content-Type':'application/json'});
 const enabled=env=>env.SUPABASE_ASK_REPORTS_ENABLED==='true'||env.SUPABASE_REPORTS_ENABLED==='true';
 const reportSourceCache=new Map();
-const REPORT_SOURCE_TTL_MS=60_000;
+const REPORT_SOURCE_TTL_MS=5*60_000;
+const DECISION_CACHE_TTL_MS=5*60_000;
+let decisionCache={key:'',ts:0,data:null,pending:null};
+onReportCacheInvalidate(()=>{decisionCache={key:'',ts:0,data:null,pending:null};reportSourceCache.clear();});
 
 async function getRows(cfg,table,select,filter='',fetcher=fetch){
  const rows=[];
@@ -20,12 +23,26 @@ async function getRows(cfg,table,select,filter='',fetcher=fetch){
 }
 
 export async function askDecisionRecords(cfg,fetcher=fetch){
- const rows=await getRows(cfg,'ask_monthly_confirmations','nik,month,from_month,to_month,decision,reason,confirmed_by,confirmed_at,history','&order=month.asc,nik.asc',fetcher);
- return Object.fromEntries(rows.map(row=>[`${row.nik}|${row.month}`,{
-  nik:row.nik,month:row.month,fromMonth:row.from_month,toMonth:row.to_month,
-  decision:row.decision,reason:row.reason,confirmedBy:row.confirmed_by,
-  confirmedAt:row.confirmed_at,history:row.history||[]
- }]));
+ const canCache=fetcher===globalThis.fetch;
+ const key=`${cfg.url}|${cfg.key}`;
+ if(canCache&&decisionCache.key===key&&decisionCache.data&&Date.now()-decisionCache.ts<DECISION_CACHE_TTL_MS){
+  return decisionCache.data;
+ }
+ if(canCache&&decisionCache.key===key&&decisionCache.pending)return decisionCache.pending;
+ const load=async()=>{
+  const rows=await getRows(cfg,'ask_monthly_confirmations','nik,month,from_month,to_month,decision,reason,confirmed_by,confirmed_at,history','&order=month.asc,nik.asc',fetcher);
+  const records=Object.fromEntries(rows.map(row=>[`${row.nik}|${row.month}`,{
+   nik:row.nik,month:row.month,fromMonth:row.from_month,toMonth:row.to_month,
+   decision:row.decision,reason:row.reason,confirmedBy:row.confirmed_by,
+   confirmedAt:row.confirmed_at,history:row.history||[]
+  }]));
+  if(canCache)decisionCache={key,ts:Date.now(),data:records,pending:null};
+  return records;
+ };
+ if(!canCache)return load();
+ const pending=load().catch(err=>{if(decisionCache.pending===pending)decisionCache.pending=null;throw err});
+ decisionCache={key,ts:0,data:null,pending};
+ return pending;
 }
 
 async function monthlyReportSource(cfg,fetcher){

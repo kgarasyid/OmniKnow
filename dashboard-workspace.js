@@ -830,7 +830,7 @@ function bindDashboardAskDrilldown(report) {
       previous.disabled = next.disabled = true;
       status.textContent = '';
       rows.setAttribute('aria-busy','true');
-      rows.innerHTML = '<p>Memuat daftar CSR…</p>';
+      rows.innerHTML = '<p class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat daftar CSR…</span></p>';
       try {
         const result = await request(view || (isDimension?'dimension':'quadrant'),{...(filters || (view==='talent'?{band}:view==='roster'?{}:{quadrant:code})),channel,listArea,listUnit,listJob,offset,q:query,sort});
         if (id!==requestId || !panel.isConnected) return;
@@ -1858,7 +1858,7 @@ function formatAskRangeTitle(months){
 }
 function askFourMonthPanel(){
  const monthOpts=selected=>ASK_ALL_MONTHS_2026.map(([v,lbl])=>`<option value="${v}"${v===selected?' selected':''}>${lbl} 2026</option>`).join('');
- return `<section class="ak-dashboard ak-panel ask-four-month" aria-labelledby="ask-four-month-title"><div class="ak-section-head"><div><span class="ak-eyebrow">PERINGKAT AGENT</span><h3 id="ask-four-month-title">Performance ASK Januari - Oktober 2026</h3><p id="ask-four-month-desc">ASK bulanan diambil dari kolom Skor Akhir. AVG adalah rata-rata nilai Skor Akhir pada rentang bulan terpilih; jika hanya 1 bulan yang dipilih, kolom AVG diganti menjadi perbandingan MoM terhadap bulan sebelumnya.</p></div><button class="btn" type="button" id="askFourMonthExcel">↓ Download Excel</button></div><div class="ask-four-month-tabs" role="tablist" aria-label="CTP ranking ASK">${[['','All CTP'],['GraPARI','GraPARI'],['Call Center','Call Center'],['E-Care','E-Care']].map(([value,label])=>`<button type="button" role="tab" data-ask-four-channel="${value}" aria-selected="${askFourMonthState.channel===value}" aria-controls="askFourMonthResult" class="${askFourMonthState.channel===value?'active':''}">${label}</button>`).join('')}</div><form id="askFourMonthFilters" class="ask-four-month-filters"><label>Periode Bulan<button type="button" id="askPeriodTrigger" class="ask-period-trigger"><span id="askPeriodLabel">${el(formatAskTriggerLabel(askFourMonthState.from,askFourMonthState.to))}</span><span aria-hidden="true">📅</span></button></label><label>Search nama / NIK<input name="q" type="search" value="${el(askFourMonthState.q)}" placeholder="Cari nama atau NIK"></label><label>JOB<select name="job"><option value="">Semua JOB</option></select></label><label>Area / Site<select name="areaSite"><option value="">Semua area / site</option></select></label><label>Region<select name="region"><option value="">Semua region</option></select></label><label>Unit<select name="unit"><option value="">Semua unit</option></select></label><label>Urutkan<select name="sort"><option value="desc">Terbesar ke terkecil</option><option value="asc">Terkecil ke terbesar</option></select></label><button class="btn" type="button" id="askFourMonthClear">Clear</button></form><div id="askFourMonthResult" aria-live="polite"><p class="ak-empty">Memuat ranking…</p></div>
+ return `<section class="ak-dashboard ak-panel ask-four-month" aria-labelledby="ask-four-month-title"><div class="ak-section-head"><div><span class="ak-eyebrow">PERINGKAT AGENT</span><h3 id="ask-four-month-title">Performance ASK Januari - Oktober 2026</h3><p id="ask-four-month-desc">ASK bulanan diambil dari kolom Skor Akhir. AVG adalah rata-rata nilai Skor Akhir pada rentang bulan terpilih; jika hanya 1 bulan yang dipilih, kolom AVG diganti menjadi perbandingan MoM terhadap bulan sebelumnya.</p></div><button class="btn" type="button" id="askFourMonthExcel">↓ Download Excel</button></div><div class="ask-four-month-tabs" role="tablist" aria-label="CTP ranking ASK">${[['','All CTP'],['GraPARI','GraPARI'],['Call Center','Call Center'],['E-Care','E-Care']].map(([value,label])=>`<button type="button" role="tab" data-ask-four-channel="${value}" aria-selected="${askFourMonthState.channel===value}" aria-controls="askFourMonthResult" class="${askFourMonthState.channel===value?'active':''}">${label}</button>`).join('')}</div><form id="askFourMonthFilters" class="ask-four-month-filters"><label>Periode Bulan<button type="button" id="askPeriodTrigger" class="ask-period-trigger"><span id="askPeriodLabel">${el(formatAskTriggerLabel(askFourMonthState.from,askFourMonthState.to))}</span><span aria-hidden="true">📅</span></button></label><label>Search nama / NIK<input name="q" type="search" value="${el(askFourMonthState.q)}" placeholder="Cari nama atau NIK"></label><label>JOB<select name="job"><option value="">Semua JOB</option></select></label><label>Area / Site<select name="areaSite"><option value="">Semua area / site</option></select></label><label>Region<select name="region"><option value="">Semua region</option></select></label><label>Unit<select name="unit"><option value="">Semua unit</option></select></label><label>Urutkan<select name="sort"><option value="desc">Terbesar ke terkecil</option><option value="asc">Terkecil ke terbesar</option></select></label><button class="btn" type="button" id="askFourMonthClear">Clear</button></form><div id="askFourMonthResult" aria-live="polite"><p class="ak-empty luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat ranking…</span></p></div>
 <dialog id="askPeriodDialog" class="ask-period-dialog" aria-labelledby="askPeriodDialogTitle">
  <div class="ask-period-head"><h4 id="askPeriodDialogTitle">Pilih Rentang Bulan ASK</h4><button type="button" class="ask-period-close" id="askPeriodClose" aria-label="Tutup">✕</button></div>
  <div class="ask-period-body">
@@ -1876,6 +1876,7 @@ function askFourMonthPanel(){
  <div class="ask-period-foot"><button type="button" class="btn" id="askPeriodCancel">Batal</button><button type="button" class="ask-period-apply" id="askPeriodApply">Terapkan</button></div>
 </dialog>
 </section>`}
+let cachedZeroScoreReview=null;
 function bindAskFourMonthRanking(){
  const form=document.getElementById('askFourMonthFilters'),mount=document.getElementById('askFourMonthResult'),tabs=[...document.querySelectorAll('[data-ask-four-channel]')],clearButton=document.getElementById('askFourMonthClear'),excelButton=document.getElementById('askFourMonthExcel');
  if(!form||!mount)return;
@@ -1884,7 +1885,7 @@ function bindAskFourMonthRanking(){
  const load=async()=>{
   const ticket=++request;
   tabs.forEach(tab=>{const active=tab.dataset.askFourChannel===askFourMonthState.channel;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active))});
-  mount.innerHTML='<p class="ak-empty">Memuat ranking…</p>';
+  mount.innerHTML='<p class="ak-empty luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat ranking…</span></p>';
   const jobReviewMode=askFourMonthState.status==='review'&&askFourMonthState.reviewCase==='job';
   const caseMode=askFourMonthState.status==='review'&&askFourMonthState.reviewCase==='location';
   const quadrantMode=askFourMonthState.status==='quadrantReview';
@@ -1899,7 +1900,14 @@ function bindAskFourMonthRanking(){
    if(confirmedAuditMode){auditParams.set('history','1');auditParams.set('historyType',askFourMonthState.historyType)}
    if(askFourMonthState.status==='quadrantReview'){auditParams.set('export','all');auditParams.set('limit','100')}
    const caseParams=new URLSearchParams({from:askFourMonthState.from,to:askFourMonthState.to,q:askFourMonthState.q,channel:askFourMonthState.channel,areaSite:askFourMonthState.areaSite,region:askFourMonthState.region,unit:askFourMonthState.unit,type:askFourMonthState.reviewCase,mappingDirection:askFourMonthState.mappingDirection||'',kpiImpact:askFourMonthState.mappingKpiImpact,view:askFourMonthState.mappingView,detail:askFourMonthState.caseDetail,confirmation:askFourMonthState.caseConfirmation,employeeStatus:askFourMonthState.employeeStatus,inKpi:askFourMonthState.inKpi,page:String(askFourMonthState.page),limit:String(askFourMonthState.limit)});
-   const [response,auditResponse,caseResponse,zeroResponse,monthlyResponse]=await Promise.all([fetch('/api/local-ask-four-month-ranking?'+params),fetch('/api/local-ask-job-audit?'+auditParams),caseMode?fetch('/api/local-ask-review-cases?'+caseParams):Promise.resolve(null),fetch('/api/local-ask-zero-score-review'),fetch('/api/local-ask-monthly-decisions?'+params)]);
+   const [response,auditResponse,caseResponse,zeroData,monthlyResponse,reviewRecords]=await Promise.all([
+    fetch('/api/local-ask-four-month-ranking?'+params),
+    fetch('/api/local-ask-job-audit?'+auditParams),
+    caseMode?fetch('/api/local-ask-review-cases?'+caseParams):Promise.resolve(null),
+    cachedZeroScoreReview?Promise.resolve(cachedZeroScoreReview):fetch('/api/local-ask-zero-score-review').then(async r=>r.ok?(cachedZeroScoreReview=await r.json()):null).catch(()=>null),
+    fetch('/api/local-ask-monthly-decisions?'+params),
+    readAskTransferConfirmations().catch(()=>({}))
+   ]);
    if(!response.ok)throw new Error('Ranking tidak tersedia');
    const data=await response.json();
    const monthlyData=monthlyResponse.ok?await monthlyResponse.json():{available:false,rows:[]};
@@ -1921,9 +1929,7 @@ function bindAskFourMonthRanking(){
     mount.querySelectorAll('[data-monthly-export]').forEach(button=>button.onclick=()=>csvDownload('ask-keputusan-bulanan',monthlyRows.filter(row=>button.dataset.monthlyExport==='review'?row.needsReview:row.decision==='excluded').map(row=>({NIK:row.nik,Nama:row.name,Bulan:row.month,Mulai:row.fromMonth,Sampai:row.toMonth,Nilai_ASK:row.score,Status:row.label,Masuk_KPI:row.inKpi?1:0,Keterangan:row.reason,Pemeriksa:row.confirmedBy,Waktu:row.confirmedAt}))));
    };
    const auditData=(auditResponse.ok?await auditResponse.json():null)||(monthlyData.available?{available:true,rows:[],months:data.months,options:{areas:[],units:[],transitions:[]},counts:{job:0,location:0},confirmationCounts:{confirmed:0},uniquePeople:0,total:0,start:0,end:0,page:1,pages:1}:null);
-   const reviewRecords=await readAskTransferConfirmations().catch(()=>({}));
    const caseData=caseResponse?.ok?await caseResponse.json():null;
-   const zeroData=zeroResponse?.ok?await zeroResponse.json():null;
    if(ticket!==request||!mount.isConnected)return;
    if(quadrantMode&&!zeroData?.available&&!monthlyData.available)throw new Error('Review skor ASK 0 belum tersedia');
    if(!data.available){mount.innerHTML=`<p class="ak-empty">Ranking ASK belum tersedia. Bulan yang ada: ${el((data.availableMonths||[]).join(', ')||'belum ada')}.</p>`;return}
@@ -2486,7 +2492,7 @@ function bindLocalAskDetails(){
   drill.addEventListener('toggle',async ()=>{
    if (!drill.open || target.dataset.loaded) return;
    target.dataset.loaded = 'true';
-   target.textContent = 'Memuat detail CSR…';
+   target.innerHTML = '<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat detail CSR…</span></span>';
    try {
     const response = await fetch('/api/local-ask-unit-details?'+target.dataset.askUnitQuery+'&activeAt='+encodeURIComponent(reportTo.slice(0,7)));
     if (response.status===404) {
@@ -2614,7 +2620,7 @@ function reportsTappingMissingPanel(){
    <label>Unit<select name="unit"><option value="">Semua unit</option></select></label>
    <button class="btn" type="button" id="tappingMissingClear">Clear</button>
   </form>
-  <div id="tappingMissingResult" aria-live="polite"><p class="ak-empty">Memuat data tapping kosong…</p></div>
+  <div id="tappingMissingResult" aria-live="polite"><p class="ak-empty luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat data tapping kosong…</span></p></div>
   <dialog id="tappingPeriodDialog" class="ask-period-dialog" aria-labelledby="tappingPeriodDialogTitle">
    <div class="ask-period-head"><h4 id="tappingPeriodDialogTitle">Pilih Rentang Bulan Tapping</h4><button type="button" class="ask-period-close" id="tappingPeriodClose" aria-label="Tutup">✕</button></div>
    <div class="ask-period-body">
@@ -2649,7 +2655,7 @@ function bindReportsTappingMissing(){
  const load=async()=>{
   const ticket=++request;
   tabs.forEach(t=>{const active=t.dataset.tappingChannel===tappingMissingState.channel;t.classList.toggle('active',active);t.setAttribute('aria-selected',String(active))});
-  mount.innerHTML='<p class="ak-empty">Memuat data tapping kosong…</p>';
+  mount.innerHTML='<p class="ak-empty luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat data tapping kosong…</span></p>';
   try{
    const res=await fetch('/api/local-ask-tapping-missing?'+buildParams());
    if(!res.ok)throw new Error('Gagal memuat data');

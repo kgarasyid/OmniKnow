@@ -4,12 +4,13 @@ const MONTHS_ID = {
   sep: '09', okt: '10', oct: '10', nov: '11', des: '12', dec: '12'
 };
 
-const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null };
+const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null, askVersionCheckedAt: 0, cfgKey: '' };
 const ASK_RANGE_CACHE = new Map();
 const ASK_RANK_CACHE = new Map();
 const ASK_TAPPING_CACHE = new Map();
 const ASK_MAP_CACHE = new Map();
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 5 * 60_000;
+const VERSION_CHECK_TTL_MS = 5_000;
 const PAGE_FETCH_CONCURRENCY = 12;
 const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
 const ASK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
@@ -25,6 +26,25 @@ function askKpiIncluded(row) {
   return !EXCLUDED_ASK_JOBS.has(String(row.job || '').trim().toLowerCase());
 }
 
+const cacheInvalidationListeners = new Set();
+export function onReportCacheInvalidate(fn) {
+  cacheInvalidationListeners.add(fn);
+}
+
+export function invalidateAskCache() {
+  ASK_RANGE_CACHE.clear();
+  ASK_RANK_CACHE.clear();
+  ASK_TAPPING_CACHE.clear();
+  ASK_MAP_CACHE.clear();
+  CACHE.ask = null;
+  CACHE.roster = null;
+  CACHE.askTs = 0;
+  CACHE.askPending = null;
+  CACHE.askDecisionVersion = null;
+  CACHE.askVersionCheckedAt = 0;
+  for (const fn of cacheInvalidationListeners) fn('ask');
+}
+
 export function invalidateReportCache() {
   ASK_RANGE_CACHE.clear();
   ASK_RANK_CACHE.clear();
@@ -38,6 +58,8 @@ export function invalidateReportCache() {
   CACHE.askPending = null;
   CACHE.learningPending = null;
   CACHE.askDecisionVersion = null;
+  CACHE.askVersionCheckedAt = 0;
+  for (const fn of cacheInvalidationListeners) fn('all');
 }
 
 export function getSupabaseConfig(env = process.env) {
@@ -625,17 +647,28 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
   const btMobileSelect = 'case_type_3,tgl_tiket,created_date,bad_ticket,creator,unit_name,regional,ctp,bulan,site,area';
 
+  const cfgKey = `${cfg.url}|${cfg.key}`;
+  if (CACHE.cfgKey !== cfgKey) {
+    invalidateReportCache();
+    CACHE.cfgKey = cfgKey;
+  }
+
   const loadAsk = async () => {
-    // A small version lookup makes a confirmation visible across serverless instances.
-    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
-      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
-    const version = (await versionResponse.json())[0]?.confirmed_at || '';
-    if (CACHE.askDecisionVersion !== version) {
-      invalidateReportCache();
-      CACHE.askDecisionVersion = version;
+    const now = Date.now();
+    const askWarm = Boolean(CACHE.ask && now - CACHE.askTs < CACHE_TTL_MS);
+    if (!askWarm || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
+      // A small version lookup makes a confirmation visible across serverless instances.
+      const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+      const version = (await versionResponse.json())[0]?.confirmed_at || '';
+      CACHE.askVersionCheckedAt = Date.now();
+      if (CACHE.askDecisionVersion !== version) {
+        invalidateAskCache();
+        CACHE.askDecisionVersion = version;
+      }
     }
     if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
     if (!CACHE.askPending) {

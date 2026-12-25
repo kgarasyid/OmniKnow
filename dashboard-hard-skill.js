@@ -1322,7 +1322,7 @@ function dashboardHardSkillBody() {
  const analytics = !report ? '' : national ? hardSkillNationalAnalytics(report,period,comparison) : '';
  let body;
  if (!report?.totals.attendance) {
-  const message = result?.status==='error'?'Rekap Hard Skill belum dapat dimuat.':!report?'Memuat rekap Hard Skill…':
+  const message = result?.status==='error'?'Rekap Hard Skill belum dapat dimuat.':!report?'<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat rekap Hard Skill…</span></span>':
    dashboardTrialWindow==='current'&&!report.periodDates?'Data bulan ini belum tersedia':'Data Hard Skill belum tersedia untuk filter ini.';
   body = `<p class="hard-skill-empty" role="status">${message}</p>`+hardSkillChannelOverview(report)+`<div data-training-section="bad-tickets">${tickets}${analytics}</div>`;
  } else {

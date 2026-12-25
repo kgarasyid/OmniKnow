@@ -1,28 +1,74 @@
-import {getSupabaseConfig} from './supabase-data.mjs';
+import {getSupabaseConfig,onReportCacheInvalidate} from './supabase-data.mjs';
 
 const headers={'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff'};
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers});
 const sbHeaders=cfg=>({apikey:cfg.key,Authorization:`Bearer ${cfg.key}`});
 const reportsEnabled=env=>env.SUPABASE_REPORTS_ENABLED==='true'||env.SUPABASE_ASK_REPORTS_ENABLED==='true';
+const SIAD_CACHE_TTL_MS=5*60_000;
+const AUDIT_CACHE_TTL_MS=60_000;
+let siadCache={key:'',ts:0,data:null,pending:null};
+let auditCache={key:'',ts:0,data:null,pending:null};
+onReportCacheInvalidate(()=>{
+ siadCache={key:'',ts:0,data:null,pending:null};
+ auditCache={key:'',ts:0,data:null,pending:null};
+});
 
-async function getRows(cfg,table,select,fetcher=fetch){
- const rows=[];
- for(let offset=0;;offset+=1000){
-  const response=await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(select)}&limit=1000&offset=${offset}`,{
-   headers:sbHeaders(cfg),signal:AbortSignal.timeout(20000)
-  });
-  if(!response.ok)throw new Error(`Supabase ${table}: ${response.status}`);
-  const page=await response.json();rows.push(...page);
-  if(page.length<1000)break;
+export async function askContextRows(cfg,table,select,fetcher=fetch){
+ const pageSize=1000;
+ const firstRes=await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(select)}&limit=${pageSize}&offset=0`,{
+  headers:{...sbHeaders(cfg),Prefer:'count=exact'},signal:AbortSignal.timeout(20000)
+ });
+ if(!firstRes.ok)throw new Error(`Supabase ${table}: ${firstRes.status}`);
+ const firstRows=await firstRes.json();
+ const total=Number((firstRes.headers.get('content-range')||'').split('/')[1]);
+ if(!Number.isFinite(total)||total<=pageSize){
+  if(firstRows.length<pageSize)return firstRows;
+  const rows=[...firstRows];
+  for(let offset=pageSize;;offset+=pageSize){
+   const response=await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(select)}&limit=${pageSize}&offset=${offset}`,{
+    headers:sbHeaders(cfg),signal:AbortSignal.timeout(20000)
+   });
+   if(!response.ok)throw new Error(`Supabase ${table}: ${response.status}`);
+   const page=await response.json();rows.push(...page);
+   if(page.length<pageSize)break;
+  }
+  return rows;
+ }
+ const offsets=[];
+ for(let offset=pageSize;offset<total;offset+=pageSize)offsets.push(offset);
+ const rows=[...firstRows];
+ for(let i=0;i<offsets.length;i+=8){
+  const pages=await Promise.all(offsets.slice(i,i+8).map(async offset=>{
+   const response=await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(select)}&limit=${pageSize}&offset=${offset}`,{
+    headers:sbHeaders(cfg),signal:AbortSignal.timeout(20000)
+   });
+   if(!response.ok)throw new Error(`Supabase ${table}: ${response.status}`);
+   return response.json();
+  }));
+  for(const page of pages)rows.push(...page);
  }
  return rows;
 }
 
 export async function askSiadStatuses(cfg,fetcher=fetch){
- const snapshots=await getRows(cfg,'ask_siad_status_snapshots','snapshot_month,statuses',fetcher);
- return new Map(snapshots.map(({snapshot_month,statuses})=>[
-  snapshot_month,new Map(Object.entries(statuses||{}).map(([nik,status])=>[nik,String(status)]))
- ]));
+ const canCache=fetcher===globalThis.fetch;
+ const key=`${cfg.url}|${cfg.key}`;
+ if(canCache&&siadCache.key===key&&siadCache.data&&Date.now()-siadCache.ts<SIAD_CACHE_TTL_MS){
+  return siadCache.data;
+ }
+ if(canCache&&siadCache.key===key&&siadCache.pending)return siadCache.pending;
+ const load=async()=>{
+  const snapshots=await askContextRows(cfg,'ask_siad_status_snapshots','snapshot_month,statuses',fetcher);
+  const map=new Map(snapshots.map(({snapshot_month,statuses})=>[
+   snapshot_month,new Map(Object.entries(statuses||{}).map(([nik,status])=>[nik,String(status)]))
+  ]));
+  if(canCache)siadCache={key,ts:Date.now(),data:map,pending:null};
+  return map;
+ };
+ if(!canCache)return load();
+ const pending=load().catch(err=>{if(siadCache.pending===pending)siadCache.pending=null;throw err});
+ siadCache={key,ts:0,data:null,pending};
+ return pending;
 }
 
 export function storedAskAuditHistory(records,query){
@@ -58,8 +104,27 @@ export async function askAuditHistoryRoute(request,{session,fetcher=fetch,env=pr
  const cfg=getSupabaseConfig(env);
  if(!cfg)return json({error:'Sumber ASK Supabase belum tersedia.'},503);
  try{
-  const records=await getRows(cfg,'ask_audit_confirmation_history','payload',fetcher);
-  const report=storedAskAuditHistory(records.map(row=>row.payload),new URL(request.url).searchParams);
+  const canCache=fetcher===globalThis.fetch;
+  const key=`${cfg.url}|${cfg.key}`;
+  let payload;
+  if(canCache&&auditCache.key===key&&auditCache.data&&Date.now()-auditCache.ts<AUDIT_CACHE_TTL_MS){
+   payload=auditCache.data;
+  }else if(canCache&&auditCache.key===key&&auditCache.pending){
+   payload=await auditCache.pending;
+  }else{
+   const load=async()=>{
+    const records=await askContextRows(cfg,'ask_audit_confirmation_history','payload',fetcher);
+    const list=records.map(row=>row.payload);
+    if(canCache)auditCache={key,ts:Date.now(),data:list,pending:null};
+    return list;
+   };
+   if(canCache){
+    const pending=load().catch(err=>{if(auditCache.pending===pending)auditCache.pending=null;throw err});
+    auditCache={key,ts:0,data:null,pending};
+    payload=await pending;
+   }else payload=await load();
+  }
+  const report=storedAskAuditHistory(payload,new URL(request.url).searchParams);
   return request.method==='HEAD'?new Response(null,{headers}):json(report);
  }catch(error){console.error('ASK audit history:',error);return json({error:'Riwayat ASK web belum tersedia.'},503)}
 }
