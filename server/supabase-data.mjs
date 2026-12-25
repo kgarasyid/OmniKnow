@@ -117,7 +117,7 @@ async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
 async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetcher = fetch) {
   if (!snapshotsEnabled(cfg, fetcher) || payload == null) return;
   try {
-    await fetcher(`${cfg.url}/rest/v1/report_snapshots?on_conflict=kind`, {
+    const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?on_conflict=kind`, {
       method: 'POST',
       headers: {
         apikey: cfg.key,
@@ -126,11 +126,23 @@ async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetch
         Prefer: 'resolution=merge-duplicates,return=minimal'
       },
       body: JSON.stringify({ kind, payload, source_version: sourceVersion, updated_at: new Date().toISOString() }),
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(25000)
     });
-  } catch {
-    // Best-effort cache write; ignore failures.
+    if (!res.ok) console.warn(`writeReportSnapshot(${kind}) failed:`, res.status);
+  } catch (err) {
+    console.warn(`writeReportSnapshot(${kind}) error:`, err?.message || err);
   }
+}
+
+function slimAskSummaryPayload(summary) {
+  if (!summary || typeof summary !== 'object') return summary;
+  const out = {};
+  for (const [month, entry] of Object.entries(summary)) {
+    if (!entry || typeof entry !== 'object') { out[month] = entry; continue; }
+    const { rankingExtras, excludedPlacements, activeRoster, ...rest } = entry;
+    out[month] = rest;
+  }
+  return out;
 }
 
 export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', 'learning'], fetcher = fetch) {
@@ -678,20 +690,23 @@ async function getSupabaseAskPeriodSource(cfg, { from, to, fallbackAsk = null, f
   if (!valid(from) || !valid(to) || from > to) throw new Error('Invalid ASK report month range');
   const cache = kind === 'tapping' ? ASK_TAPPING_CACHE : ASK_RANK_CACHE;
   const select = kind === 'tapping' ? ASK_TAPPING_SELECT : ASK_RANK_SELECT;
-  const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
-    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }, signal: AbortSignal.timeout(10000)
-  });
-  if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
-  const version = (await versionResponse.json())[0]?.confirmed_at || '';
-  if (CACHE.askDecisionVersion !== version) {
-    invalidateReportCache();
-    CACHE.askDecisionVersion = version;
+  const now = Date.now();
+  if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
+    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }, signal: AbortSignal.timeout(10000)
+    });
+    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+    const version = (await versionResponse.json())[0]?.confirmed_at || '';
+    CACHE.askVersionCheckedAt = Date.now();
+    if (CACHE.askDecisionVersion !== version) {
+      invalidateAskCache();
+      CACHE.askDecisionVersion = version;
+    }
   }
   const first = new Date(`${from}-01T00:00:00Z`);
   if (kind === 'ranking' && from === to) first.setUTCMonth(first.getUTCMonth() - 1);
   const fetchedFrom = first.toISOString().slice(0,7);
   const key = `${cfg.url}|${fetchedFrom}|${to}`;
-  const now = Date.now();
   for (const [cacheKey, entry] of cache) if (now - entry.ts >= CACHE_TTL_MS) cache.delete(cacheKey);
   const cached = cache.get(key);
   if (cached) return cached.pending;
@@ -862,11 +877,12 @@ export async function getSupabaseAskSummary(cfg, { fallbackAsk = null, fetcher =
         return snap;
       }
       const { ask } = await getSupabaseDatasets(cfg, { fallbackAsk, kind: 'ask', fetcher });
-      await writeReportSnapshot(cfg, 'ask_summary', ask.summary, version, fetcher);
-      ASK_SUMMARY_SNAP_CACHE.summary = ask.summary;
+      const slim = slimAskSummaryPayload(ask.summary);
+      await writeReportSnapshot(cfg, 'ask_summary', slim, version, fetcher);
+      ASK_SUMMARY_SNAP_CACHE.summary = slim;
       ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
       ASK_SUMMARY_SNAP_CACHE.version = version;
-      return ask.summary;
+      return slim;
     })().finally(() => { ASK_SUMMARY_SNAP_CACHE.pending = null; });
   }
   return ASK_SUMMARY_SNAP_CACHE.pending;

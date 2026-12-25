@@ -55,6 +55,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
  if(!reportPaths.has(path)&&path!=='/local-hard-skill-documentation.png')return null;
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
  if(path==='/api/local-ask-map'||path==='/api/local-grapari')headers['Cache-Control']='private, max-age=60';
+ if(path==='/api/local-learning'||path==='/api/local-hard-skill')headers['Cache-Control']='private, max-age=300';
  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405,headers});
  const read=async name=>{
   const key=new URL(name+'.json.gz',root).href;
@@ -92,14 +93,20 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
      getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)}),
      askSiadStatuses(cfg),askDecisionRecords(cfg)
     ]);
-    data=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
-    if(data)data.availableMonths=source.availableMonths;
+    body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>{
+     const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
+     if(ranked)ranked.availableMonths=source.availableMonths;
+     return ranked;
+    });
    } else if(cfg && path==='/api/local-ask-tapping-missing' && url.searchParams.has('from') && url.searchParams.has('to')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
     const source=await getSupabaseAskTappingSource(cfg,{from,to,fallbackAsk:await read('ask').catch(()=>null)});
-    data=askTappingMissing(source.ask,url.searchParams);
-    if(data)data.availableMonths=source.availableMonths;
+    body=renderedReport(source.ask,path+'?'+url.searchParams.toString(),()=>{
+     const missing=askTappingMissing(source.ask,url.searchParams);
+     if(missing)missing.availableMonths=source.availableMonths;
+     return missing;
+    });
    } else if(cfg && path==='/api/local-ask-summary') {
     const summary=await getSupabaseAskSummary(cfg,{fallbackAsk:await read('ask').catch(()=>null)});
     body=renderedReport(summary,'summary',()=>slimAskSummary(summary));
