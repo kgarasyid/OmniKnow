@@ -17,6 +17,17 @@ const grapariMappingCache=new Map();
 const renderedReports=new WeakMap();
 const MAX_RENDERED_QUERIES=32;
 const snapKey=(prefix,query)=>`${prefix}:${createHash('sha256').update(query).digest('hex').slice(0,32)}`;
+function attachSiadPeriodStatus(ranked,statuses){
+ if(!ranked?.rows||!statuses)return ranked;
+ const periodEnd=ranked.months?.at(-1);
+ const lookupMonth=periodEnd==='2026-02'?'2026-03':periodEnd;
+ const map=statuses.get(lookupMonth)||statuses.get(periodEnd);
+ if(!map)return ranked;
+ for(const row of ranked.rows){
+  if(row.employeeStatusForPeriod==null)row.employeeStatusForPeriod=map.get(String(row.id))??row.employeeStatus??'';
+ }
+ return ranked;
+}
 function renderedReport(source,key,render){
  let reports=renderedReports.get(source);
  if(!reports){reports=new Map();renderedReports.set(source,reports)}
@@ -108,7 +119,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
    } else if(cfg && path==='/api/local-ask-four-month-ranking' && url.searchParams.has('from') && url.searchParams.has('to') && !url.searchParams.has('months')) {
     let from=url.searchParams.get('from'),to=url.searchParams.get('to');
     if(from>to)[from,to]=[to,from];
-    const rankSnapKey=snapKey('rank',url.searchParams.toString());
+    const rankSnapKey=snapKey('rank:v2',url.searchParams.toString());
     const cachedRank=await readReportSnapshot(cfg,rankSnapKey,null);
     if(cachedRank){
      body={text:JSON.stringify(cachedRank),gz:null};
@@ -117,7 +128,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
       getSupabaseAskRankingSource(cfg,{from,to,fallbackAsk:()=>read('ask').catch(()=>null)}),
       askSiadStatuses(cfg),askDecisionRecords(cfg)
      ]);
-     const ranked=askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions);
+     const ranked=attachSiadPeriodStatus(askFourMonthRanking(source.ask,url.searchParams,null,[],false,statuses,null,decisions),statuses);
      if(ranked)ranked.availableMonths=source.availableMonths;
      if(ranked)await writeReportSnapshot(cfg,rankSnapKey,ranked,source.version||'');
      body=renderedReport(source.ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>ranked);
@@ -143,7 +154,7 @@ export async function reportData(request,{root=new URL('../deployment-data/',imp
     ]);
     const ask=datasets.ask;
     if(path.endsWith('summary'))body=renderedReport(ask,'summary',()=>slimAskSummary(ask.summary));
-    else if(isRanking)body=renderedReport(ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>askFourMonthRanking(ask,url.searchParams,null,[],false,siadStatuses,null,decisions));
+    else if(isRanking)body=renderedReport(ask,path+'?'+url.searchParams.toString()+'#d='+Object.keys(decisions).length,()=>attachSiadPeriodStatus(askFourMonthRanking(ask,url.searchParams,null,[],false,siadStatuses,null,decisions),siadStatuses));
     else body=renderedReport(ask,path+'?'+url.searchParams.toString(),()=>path.endsWith('unit-details')?askUnitDetails(ask,url.searchParams):path.endsWith('tapping-missing')?askTappingMissing(ask,url.searchParams):localAskDrilldown(ask,url.searchParams));
    }
   } else {
