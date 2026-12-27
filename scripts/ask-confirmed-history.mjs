@@ -1,4 +1,4 @@
-export function confirmedHistory(jobs,locations,records,query,mapping={},askRows=[]){
+export function confirmedHistory(jobs,locations,records,query,mapping={},askRows=[],corrections=[]){
  const scoresByNik=new Map();
  const regionsByNik=new Map();
  for(const row of askRows){
@@ -19,6 +19,7 @@ export function confirmedHistory(jobs,locations,records,query,mapping={},askRows
   if(event)rows.push({...event,type:'job',confirmation:item});
  }
  for(const event of locations)if(event.confirmation)rows.push({...event,type:'location'});
+ for(const event of corrections)rows.push({...event,type:'job',correction:true});
  const from=query.get('from')||'2026-01',to=query.get('to')||'2026-12';
  for(const row of rows)row.region=regionsByNik.get(row.nik)?.[row.month]||row.region||Object.values(regionsByNik.get(row.nik)||{}).filter(Boolean).at(-1)||'';
  const channel=query.get('channel'),area=query.get('areaSite'),region=query.get('region'),unit=query.get('unit');

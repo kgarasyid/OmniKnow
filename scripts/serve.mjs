@@ -100,6 +100,7 @@ const askLocationSiadData = !isPreview
       .then(source => JSON.parse(source), () => null)
   : null;
 const otherJobConfirmationPath=new URL('../private-data/ask-other-job-confirmations-2026.json',import.meta.url);
+const askCorrectionHistoryPath=new URL('../private-data/ask-job-correction-history-2026.json',import.meta.url);
 const hiddenJobAuditIds=new Set(await readFile(new URL('../private-data/ask-hidden-job-audit-2026.json',import.meta.url),'utf8')
  .then(source=>JSON.parse(source).ids||[],error=>error.code==='ENOENT'?[]:Promise.reject(error)));
 const hiddenLocationAuditNiks=new Set(await readFile(new URL('../private-data/ask-hidden-location-audit-2026.json',import.meta.url),'utf8')
@@ -740,15 +741,16 @@ const server = createServer(async (request, response) => {
     for(const row of otherRows)row.confirmation=confirmations[`${row.nik}|${row.month}`]||null;
     const combinedRows=markAlreadyAlignedJobEvents(fillMissingSiadStartDates([...askRoleAuditData.rows,...otherRows].filter(row=>!hiddenJobAuditIds.has(row.id)),askLocationSiadData).sort((a,b)=>a.month.localeCompare(b.month)||String(a.name).localeCompare(String(b.name),'id')||String(a.nik).localeCompare(String(b.nik))),applyDecisions(cleanAskRows,confirmations,askRoleAuditData.rows).rows);
     const locations=await readLocationConfirmations();
+    const corrections=await readFile(askCorrectionHistoryPath,'utf8').then(JSON.parse,error=>error.code==='ENOENT'?[]:Promise.reject(error));
     const report=url.searchParams.get('history')==='1'
-      ? confirmedHistory(combinedRows,visibleLocationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,{},cleanAskRows)
+      ? confirmedHistory(combinedRows,visibleLocationEvents(cleanAskRows,askLocationSiadData,locations),confirmations,url.searchParams,{},cleanAskRows,corrections)
       : askAgentRoleAudit({...askRoleAuditData,rows:combinedRows},url.searchParams,confirmations);
     if(report?.rows)for(const row of report.rows)row.employeeStatusForCase=employeeStatusForMonth(row.nik,row.month);
     if(report&&!url.searchParams.has('history')){
       const scope=new URLSearchParams(url.searchParams);
       scope.delete('transition');
       scope.delete('janMatch');
-      const all=confirmedHistory(combinedRows,Object.keys(locations).length?visibleLocationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,{},cleanAskRows);
+      const all=confirmedHistory(combinedRows,Object.keys(locations).length?visibleLocationEvents(cleanAskRows,askLocationSiadData,locations):[],confirmations,scope,{},cleanAskRows,corrections);
       report.confirmationCounts=all.confirmationCounts;
     }
     return jsonResponse(request,response,report ? 200 : 400,report ?? {error:'Invalid ASK scope'});

@@ -1683,9 +1683,9 @@ async function reviewAskTransfer(kind,input){
 function historyRecord(row,no){
  const job=row.type!=='location',item=row.confirmation;
  const month=m=>m?ASK_FULL_MONTHS[m]+' 2026':'—';
- return {NO:no,NIK:row.nik,Nama:row.name,'Area / Site':row.areaSite||'—',Region:row.region||'—','Status Employee SIAD':row.employeeStatusForCase||'—','Kategori Review':row.type==='mapping'?'Ketidaksesuaian JOB dengan Mapping':job?'Perpindahan JOB':'Perpindahan CTP/Unit Name',
+ return {NO:no,NIK:row.nik,Nama:row.name,'Area / Site':row.areaSite||'—',Region:row.region||'—','Status Employee SIAD':row.correction?'—':row.employeeStatusForCase||'—','Kategori Review':row.correction?'Koreksi JOB/KPI ASK':row.type==='mapping'?'Ketidaksesuaian JOB dengan Mapping':job?'Perpindahan JOB':'Perpindahan CTP/Unit Name',
   Perpindahan:row.type==='mapping'?`${row.job} → ${row.expectedJob}`:job?`${row.previousJob} → ${row.currentJob}`:`${row.previousCtp} · ${row.previousUnit} → ${row.channel} · ${row.unit}`,
-  'Bulan SIAD':job?month(row.month):[month(row.month),...locationMovementDateLines(row)].join(' | '),
+  'Bulan SIAD':row.correction?'—':job?month(row.month):[month(row.month),...locationMovementDateLines(row)].join(' | '),
   ...Object.fromEntries(ASK_TRANSFER_DECISION_MONTHS.map(period=>{
    const value=row.scores?.[period];
    return [`ASK ${ASK_SHORT_MONTHS[period]}`,value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?ASK_HISTORY_SCORE_FORMAT.format(Number(value)):'—'];
@@ -2006,12 +2006,12 @@ function bindAskFourMonthRanking(){
     if(!auditData?.available)throw new Error('Audit JOB belum tersedia');
     if(confirmedAuditMode){
      const {counts,rows,total,start,end,page,pages}=auditData;
-     const filters=[['','Semua',counts.job+counts.location],['job','Perpindahan JOB',counts.job],['location','Perpindahan CTP/Unit Name',counts.location]];
+     const filters=[['','Semua',counts.job+counts.location],['job','Perpindahan/Koreksi JOB',counts.job],['location','Perpindahan CTP/Unit Name',counts.location]];
      const selectType=`<label class="ask-limit-select">Kategori Review <select id="askHistoryType">${filters.map(([v,label,n])=>`<option value="${v}" ${askFourMonthState.historyType===v?'selected':''}>${label} (${n})</option>`).join('')}</select></label>`;
      const columns=Object.keys(historyRecord({confirmation:{}},0));
      const body=rows.map((row,i)=>{
       const record=historyRecord(row,start+i);
-      return `<tr>${Object.entries(record).map(([key,v],k)=>k===2?`<th scope="row">${el(v)}</th>`:key==='Bulan SIAD'?`<td class="ask-transfer-date"><strong>${el(row.month?ASK_FULL_MONTHS[row.month]+' 2026':'—')}</strong>${row.type==='location'?locationMovementDateLines(row).map(line=>`<br><small>${el(line)}</small>`).join(''):`<br><small>Start Date Kontrak: ${row.siadStartDate?el(askSiadStartDate(row.siadStartDate)):'<span class="ask-date-missing">tidak tersedia</span>'}</small>`}</td>`:`<td>${el(v||'—')}</td>`).join('')}${auditData.readOnly?'':`<td><button type="button" class="btn" data-undo="${i}">Batalkan Konfirmasi</button></td>`}</tr>`;
+      return `<tr>${Object.entries(record).map(([key,v],k)=>k===2?`<th scope="row">${el(v)}</th>`:key==='Bulan SIAD'?row.correction?'<td>—</td>':`<td class="ask-transfer-date"><strong>${el(row.month?ASK_FULL_MONTHS[row.month]+' 2026':'—')}</strong>${row.type==='location'?locationMovementDateLines(row).map(line=>`<br><small>${el(line)}</small>`).join(''):`<br><small>Start Date Kontrak: ${row.siadStartDate?el(askSiadStartDate(row.siadStartDate)):'<span class="ask-date-missing">tidak tersedia</span>'}</small>`}</td>`:`<td>${el(v||'—')}</td>`).join('')}${auditData.readOnly?'':row.correction?'<td>—</td>':`<td><button type="button" class="btn" data-undo="${i}">Batalkan Konfirmasi</button></td>`}</tr>`;
      }).join('');
      mount.innerHTML=`<div class="ask-four-month-toolbar">${statusPills}<div class="ask-four-month-meta">${selectType}<span>${start}–${end} dari ${total} keputusan · ${fmt.format(auditData.uniquePeople)} orang unik</span>${limitSelect}</div></div><p class="ask-table-hint">Start Date perpindahan CTP/Unit Name menunjukkan kapan unit baru pertama terlihat pada snapshot SIAD, bukan tanggal efektif mutasi. Start Date Kontrak pada perpindahan JOB ditampilkan terpisah.</p>
       ${askMonthlyDecisionPanel(monthlyRows,false)}<div class="tablewrap ask-four-month-table is-many-months is-history"><table><thead><tr>${[...columns,...(auditData.readOnly?[]:['Aksi'])].map(k=>`<th scope="col">${el(k)}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${columns.length+(auditData.readOnly?0:1)}">Belum ada konfirmasi pada filter ini.</td></tr>`}</tbody></table></div>
