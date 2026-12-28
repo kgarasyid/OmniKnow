@@ -67,10 +67,37 @@ try {
   assert.equal(mapped['Area 1']['Fictional Region'][0].unit,'GraPARI New Fictional');
   assert.equal(mapped['Area 1']['Fictional Region'][0].count,9);
   assert.equal(mapped['Area 2']['Another Region'][0].count,null);
+
+  const controlsStart=html.indexOf('const areas = Object.values(directory);',html.indexOf('Promise.all([directoryRequest'));
+  const controlsEnd=html.indexOf('const regional =',controlsStart);
+  assert.ok(controlsStart>0&&controlsEnd>controlsStart);
+  const buttons=['','Area 1','Area 2','Area 3','Area 4'].map(area=>({
+    dataset:{area},disabled:true,textContent:area||'All Area',
+    setAttribute(name,value){this[name]=value},
+    addEventListener(name,listener){this[name]=listener},
+  }));
+  const shown=[];
+  const selected=[];
+  const mapContext={
+    directory:{'Area 1':{'Fictional Region':[{}]}},areaButtons:buttons,
+    countUnits:regions=>Object.values(regions).flat().length,
+    mapNumber:{format:String},resetNationalSearch:()=>{},
+    showMap:area=>shown.push(area),sendMapScope:area=>selected.push(area),
+  };
+  runInNewContext(html.slice(controlsStart,controlsEnd),mapContext);
+  assert.ok(buttons.every(button=>!button.disabled),'Other area buttons must remain available after selecting Area 1');
+  const clickStart=html.indexOf("for (const button of areaButtons) button.addEventListener('click',");
+  const clickEnd=html.indexOf("document.querySelector('.controls')",clickStart);
+  assert.ok(clickStart>0&&clickEnd>clickStart);
+  runInNewContext(html.slice(clickStart,clickEnd),mapContext);
+  buttons[2].click();
+  assert.deepEqual(selected,['Area 2']);
+  assert.deepEqual(shown,[],'An excluded area should switch scope before drawing the refreshed map');
+  assert.equal(buttons[2]['aria-pressed'],'true');
 } finally {
   globalThis.fetch=originalFetch;
   await rm(directory,{recursive:true,force:true});
   for(const key of Object.keys(process.env))if(!(key in prior))delete process.env[key];
   Object.assign(process.env,prior);
 }
-console.log('PASS: map directory reads the latest fictional GraPARI snapshot, joins ASK by Unit ID, and excludes ASK-only units.');
+console.log('PASS: fictional GraPARI mapping joins ASK by Unit ID; Area 2 stays selectable after Area 1.');

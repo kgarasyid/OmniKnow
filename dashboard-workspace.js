@@ -230,6 +230,9 @@ function dashboardWorkbookUnits() {
 
 function applyDashboardMapScope({mapArea='',mapRegion='',unit='',unitId=''}) {
   const channel = dashboardChannelLabel();
+  if (channel==='GraPARI') {
+    dashboardReportAreas = DASHBOARD_AREAS.slice(0,4).includes(mapArea) ? [mapArea] : null;
+  }
   const normalized = name=>String(name || '').toLowerCase().replace(/[^a-z0-9]/g,'');
   const matched = unit && dashboardWorkbookUnits().find(([,parts])=>
     parts[0]===channel && (unitId ? parts[3]===unitId : normalized(parts[4])===normalized(unit)) &&
@@ -614,9 +617,9 @@ globalThis.window?.addEventListener('message',event=>{
   }
   if (data?.type!=='omniknow-map-scope' || data.channel!==dashboardChannelLabel() ||
       !['mapArea','mapRegion','unit','unitId'].every(key=>typeof data[key]==='string')) return;
-  const before = JSON.stringify([ctpScope,region,dashboardUnit]);
+  const before = JSON.stringify([dashboardReportAreas,ctpScope,region,dashboardUnit]);
   applyDashboardMapScope(data);
-  if (before!==JSON.stringify([ctpScope,region,dashboardUnit])) render();
+  if (before!==JSON.stringify([dashboardReportAreas,ctpScope,region,dashboardUnit])) render();
   if (data.activate===true && data.unit) {
     const heading = document.getElementById('canvas-ask-report-title') || document.getElementById('dashboard-map-distribution-title');
     heading?.focus({preventScroll:true});

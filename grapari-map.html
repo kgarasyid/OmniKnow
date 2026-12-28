@@ -800,7 +800,8 @@ function showMap(area = '') {
 
 for (const button of areaButtons) button.addEventListener('click', () => {
   resetNationalSearch();
-  showMap(button.dataset.area);
+  if (directory && (!button.dataset.area || directory[button.dataset.area])) showMap(button.dataset.area);
+  else for (const option of areaButtons) option.setAttribute('aria-pressed',String(option===button));
   sendMapScope(button.dataset.area);
 });
 document.querySelector('.controls')?.addEventListener('click', ({target}) => {
@@ -1131,8 +1132,8 @@ if (isNationalMap) {
     for (const button of areaButtons) {
       const area = button.dataset.area;
       const count = area ? (directory[area] ? countUnits(directory[area]) : 0) : total;
-      button.disabled = area ? !directory[area] : !areas.length;
-      if (!button.disabled) button.textContent += ' · ' + mapNumber.format(count);
+      button.disabled = false;
+      if (count) button.textContent += ' · ' + mapNumber.format(count);
     }
     const regional = areas.reduce((sum, regions) => sum + Object.keys(regions).length, 0);
     document.getElementById('map-summary').textContent = total + ' unit · ' + areas.length + ' area · ' + regional + ' regional';
@@ -1151,7 +1152,11 @@ if (isNationalMap) {
       } else openMapDetails(group,regionPins.find(pin=>pin.dataset.region===region));
     }
   }).catch(() => {
-    document.getElementById('map-summary').textContent = 'Daftar unit GraPARI lokal tidak tersedia.';
+    document.getElementById('map-summary').textContent = 'Daftar unit GraPARI lokal tidak tersedia. Filter area tetap dapat digunakan.';
+    for (const button of areaButtons) {
+      button.disabled = false;
+      button.setAttribute('aria-pressed',String(button.dataset.area===(mapQuery.get('area') || '')));
+    }
   });
 }
 </script>

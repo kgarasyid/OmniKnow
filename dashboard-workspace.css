@@ -1801,19 +1801,22 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
   --channel-tint:#fff3f6;
   --canvas-table-head:#f7e0e9;
 }
-.dw-wall .dw-tabs button[data-dash-channel="Contact Center"] {
+.dw-wall[data-report-channel="Call Center"],.dw-wall .dw-tabs button[data-dash-channel="Contact Center"] {
   --channel-accent:var(--canvas-contact-center-green);
   --channel-dark:var(--canvas-contact-center-dark);
   --channel-gradient:var(--canvas-contact-center-gradient);
   --channel-tint:var(--canvas-contact-center-tint);
   --canvas-table-head:#daeee3;
 }
-.dw-wall .dw-tabs button[data-dash-channel="E-Care"] {
+.dw-wall[data-report-channel="E-Care"],.dw-wall .dw-tabs button[data-dash-channel="E-Care"] {
   --channel-accent:var(--canvas-ecare-blue);
   --channel-dark:var(--canvas-text);
   --channel-gradient:var(--canvas-ecare-gradient);
   --channel-tint:var(--canvas-ecare-tint);
   --canvas-table-head:#d9eaf8;
+}
+.dw-wall:is([data-report-channel="Call Center"],[data-report-channel="E-Care"]) {
+  --canvas-panel-line:color-mix(in srgb,var(--channel-accent) 30%,white);
 }
 .hard-skill-report[data-report-channel="Call Center"] .hard-skill-icon {background:var(--canvas-contact-center-tint);color:var(--canvas-contact-center-green)}
 .hard-skill-report[data-report-channel="E-Care"] .hard-skill-icon {background:var(--canvas-ecare-tint);color:var(--canvas-ecare-blue)}
@@ -3204,6 +3207,16 @@ button.canvas-quadrant-select::after {
   --ask-cohort-header:linear-gradient(108deg,var(--canvas-contact-center-green),var(--canvas-ecare-blue) 73%,var(--canvas-text));
   --ask-cohort-surface:linear-gradient(120deg,var(--canvas-contact-center-tint),var(--canvas-ecare-tint));
 }
+.dw-wall[data-report-channel="Call Center"] .canvas-ask-cohort-set[data-cohort-family="contact"] {
+  --ask-cohort-edge:#c3e3d0;
+  --ask-cohort-header:var(--canvas-contact-center-gradient);
+  --ask-cohort-surface:var(--canvas-contact-center-tint);
+}
+.dw-wall[data-report-channel="E-Care"] .canvas-ask-cohort-set[data-cohort-family="contact"] {
+  --ask-cohort-edge:#c3dcef;
+  --ask-cohort-header:var(--canvas-ecare-gradient);
+  --ask-cohort-surface:var(--canvas-ecare-tint);
+}
 .canvas-ask-cohort-set > header {padding:9px 12px;background:var(--ask-cohort-header)}
 .canvas-ask-overview .canvas-ask-cohort-set > header > h4 {
   display:flex;align-items:center;gap:7px;color:#fff;font-size:14px;font-weight:800;
@@ -4350,3 +4363,130 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 @keyframes luna-spin{to{transform:rotate(360deg)}}
 .luna-loading{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:#416380;font-weight:600}
 .luna-spinner{display:inline-block;width:15px;height:15px;flex:0 0 15px;border:2px solid #cbd9e8;border-top-color:#1565a8;border-radius:50%;animation:luna-spin .75s linear infinite}
+
+/* ASK report cards: one outer card with a colored header and a clear content area. */
+.canvas-ask-area-top > :is(.canvas-ask-area-csr,.canvas-ask-area-score),
+.canvas-ask-analysis .canvas-ask-overview-panels > :is(.canvas-ask,.canvas-distribution),
+.canvas-ask-analysis-left > .canvas-ctp {
+  min-width:0;
+  padding:0;
+  border:1.5px solid var(--canvas-panel-line);
+  border-radius:14px;
+  background:#fff;
+  box-shadow:none;
+  gap:0;
+  overflow:hidden;
+}
+.canvas-ask-area-csr,
+.canvas-ask-area-score {display:grid;grid-template-rows:38px minmax(0,1fr)}
+.canvas-ask-area-score {grid-template-columns:minmax(0,1fr)}
+.canvas-ask-area-csr > header,
+.canvas-ask-area-score::before,
+.canvas-ask-analysis .canvas-ask > header,
+.canvas-ask-analysis .canvas-distribution > h4,
+.canvas-ask-analysis-left .canvas-ctp > header {
+  min-height:38px;
+  margin:0;
+  padding:7px 12px;
+  border:0;
+  border-bottom:1px solid color-mix(in srgb,var(--channel-accent,#ad1639) 22%,white);
+  border-radius:0;
+  background:color-mix(in srgb,var(--channel-accent,#ad1639) 10%,white);
+  color:var(--channel-accent,#ad1639);
+}
+.canvas-ask-area-csr > header h3,
+.canvas-ask-analysis .canvas-ask > header h3,
+.canvas-ask-analysis .canvas-distribution > h4,
+.canvas-ask-analysis-left .canvas-ctp > header h3 {color:var(--channel-accent,#ad1639)}
+.canvas-ask-analysis :is(.canvas-ask > header h3,.canvas-distribution > h4)::before,
+.canvas-ask-analysis-left .canvas-ctp > header h3::before {display:none}
+.canvas-ask-area-csr > header .canvas-link,
+.canvas-ask-analysis .canvas-ask > header .canvas-link,
+.canvas-ask-analysis-left .canvas-ctp > header .canvas-link {color:var(--channel-accent,#ad1639);background:#fff}
+.canvas-ask-area-score .canvas-kpi-title,
+.canvas-ask-area-score .canvas-kpi-chevron {color:var(--channel-accent,#ad1639)}
+.canvas-ask-area-score .canvas-kpi-icon {color:var(--channel-accent,#ad1639);background:#fff}
+.canvas-ask-area-csr-content,
+.canvas-ask-area-score-body,
+.canvas-ask-analysis .canvas-ask-panel-body,
+.canvas-ask-analysis-left .canvas-ask-panel-body {
+  min-width:0;
+  padding:12px;
+  border:0;
+  border-radius:0;
+  background:#fff;
+}
+.canvas-ask-area-csr-content {margin-top:0}
+.canvas-ask-area-score {position:relative}
+.canvas-ask-area-score::before {inset:0 0 auto;height:38px;box-sizing:border-box}
+.canvas-ask-area-score-body {
+  grid-column:1/-1;
+  grid-row:2;
+  display:grid;
+  grid-template-columns:minmax(180px,.52fr) minmax(0,1.48fr);
+  align-items:center;
+  gap:12px;
+}
+.canvas-ask-area-score .canvas-kpi-head {inset:0 0 auto;min-height:38px}
+.canvas-ask-area-score-body > .canvas-kpi {border:0;border-radius:0;background:transparent}
+.canvas-ask-side-kpis > .canvas-kpi {overflow:hidden}
+.canvas-ask-side-kpis .canvas-kpi-summary {gap:0;padding:0}
+.canvas-ask-side-kpis .canvas-kpi-head {
+  align-items:center;
+  min-height:38px;
+  padding:7px 11px;
+  border-bottom:1px solid color-mix(in srgb,var(--channel-accent,#ad1639) 22%,white);
+  background:color-mix(in srgb,var(--channel-accent,#ad1639) 10%,white);
+}
+.canvas-ask-side-kpis .canvas-kpi-title,
+.canvas-ask-side-kpis .canvas-kpi-chevron {color:var(--channel-accent,#ad1639)}
+.canvas-ask-side-kpis .canvas-kpi-title {font-size:clamp(13px,1.12vw,17px);font-weight:800}
+.canvas-ask-side-kpis .canvas-kpi-icon {background:#fff;color:var(--channel-accent,#ad1639)}
+.canvas-ask-side-kpis .canvas-kpi-chevron {margin-top:0}
+.canvas-ask-side-kpis .canvas-kpi-body {padding:10px 11px 6px}
+.canvas-ask-side-kpis .canvas-kpi-note {padding:0 11px 10px}
+.canvas-ask-analysis .canvas-ask-overview-panels > :is(.canvas-ask,.canvas-distribution) {display:flex;flex-direction:column}
+.canvas-ask-analysis .canvas-ask-panel-body,
+.canvas-ask-analysis-left .canvas-ask-panel-body {display:flex;flex:1;flex-direction:column;gap:6px}
+.canvas-ask-analysis .canvas-distribution > h4 {display:flex;align-items:center}
+@media (max-width:900px) {
+  .canvas-ask-area-score-body {grid-template-columns:minmax(0,1fr)}
+}
+.canvas-ask-area-top.is-contact {grid-template-columns:clamp(270px,19%,310px) minmax(0,1fr)}
+.canvas-ask-contact-csr > header h3 {display:flex;align-items:center;gap:7px;white-space:nowrap}
+.canvas-ask-contact-csr > header h3 .dw-channel-icon {width:17px;height:17px}
+.canvas-ask-contact-csr .canvas-ask-area-csr-content {grid-template-columns:minmax(0,1fr);align-items:center;padding:12px}
+.canvas-ask-area-top.is-contact .canvas-ask-area-score-body {grid-template-columns:minmax(180px,210px) minmax(0,1fr);gap:8px;padding:10px}
+.canvas-ask-area-top.is-contact .canvas-ask-area-score .canvas-ask-component {padding:8px}
+.canvas-ask-contact-sites .canvas-ask-cohort-set[data-cohort-family="contact"] {
+  --ask-cohort-header:linear-gradient(100deg,var(--channel-accent,#1a6f54),color-mix(in srgb,var(--channel-accent,#1a6f54) 75%,#142b49));
+  --ask-cohort-surface:color-mix(in srgb,var(--channel-accent,#1a6f54) 7%,white);
+}
+.canvas-ask-analysis.is-contact-summary .canvas-ask-overview-panels {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-areas:"focus distribution";
+  align-items:stretch;
+}
+@container ask-overview (max-width:790px) {
+  .canvas-ask-analysis.is-contact-summary .canvas-ask-overview-panels {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"focus" "distribution";
+  }
+}
+@media (max-width:1180px) {
+  .canvas-ask-area-top.is-contact {grid-template-columns:minmax(0,1fr)}
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px}
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total > .canvas-kpi-mom {justify-self:center}
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total > p {margin:0}
+}
+@media (max-width:900px) {
+  .canvas-ask-area-top.is-contact .canvas-ask-area-score-body {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:700px) {
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total {grid-template-columns:auto minmax(0,1fr);row-gap:6px}
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total > p {grid-column:1/-1}
+}
+@media (max-width:480px) {
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total {display:block}
+  .canvas-ask-contact-csr .canvas-ask-area-csr-total > p {margin:8px 0 0}
+}
