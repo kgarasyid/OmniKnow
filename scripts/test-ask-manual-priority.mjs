@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {applyAskTransferKpiOverrides} from './ask-transfer-kpi-overrides.mjs';
+import {applyMapping,planMapping} from './ask-mapping-sync.mjs';
+import {applyMonthlyDecisions} from './ask-monthly-decisions.mjs';
+const row={nik_siad:'SYN-001',periode_date:'2026-02-01',job:'Agent',kpi_included:true,attitude:90,skill:90,knowledge:90,skor_akhir:90};
+const records={a:{nik:'SYN-001',month:'2026-02',decision:'exclude',eventId:'event',targetJob:'Non Agent'}};
+const mapping={'SYN-001|2026-02':{after:{job:'Agent',kpi_included:true}}};
+const manual=applyAskTransferKpiOverrides([row],records,[]).rows;
+assert.equal(applyMapping(manual,mapping)[0].job,'Non Agent');
+assert.equal(applyMapping(manual,mapping)[0].kpi_included,false);
+assert.equal(applyMapping([row],mapping)[0].job,'Agent');
+const prior={...row,periode_date:'2026-01-01'};
+assert.equal(applyAskTransferKpiOverrides([prior],records,[]).rows[0].ask_manual_job_decision,undefined);
+assert.equal(applyAskTransferKpiOverrides([row],{a:{...records.a,decision:'reopened'}},[]).rows[0].ask_manual_job_decision,undefined);
+assert.throws(()=>planMapping({decision:'mapping',note:'test mapping',confirmedBy:'Tester'},{nik:'SYN-001',month:'2026-02'},manual),/manual/);
+const monthly=applyMonthlyDecisions(applyMapping(manual,mapping),{'SYN-001|2026-02':{decision:'verified'}}).rows[0];
+assert.equal(monthly.job,'Non Agent');assert.equal(monthly.kpi_included,true);
+console.log('Manual decision priority checks passed');

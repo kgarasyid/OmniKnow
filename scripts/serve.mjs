@@ -146,7 +146,7 @@ async function commitMappings(recordsToChange,remove=false){
   return originals.has(id)?{...row,...originals.get(id)}:row;
  });
  const jobs=await readTransferConfirmations();
- const effective=applyMapping(applyAskTransferKpiOverrides(baseline,jobs,askRoleAuditData.rows).rows,next);
+ const effective=applyMonthlyDecisions(applyMapping(applyLegacyDecisions(baseline,jobs,askRoleAuditData.rows).rows,next),monthlyKpiDecisions).rows;
  const ids=new Set(recordsToChange.map(record=>record.id));
  const updates=effective.filter(row=>ids.has(String(row.nik_siad)+'|'+String(row.periode_date).slice(0,7)))
   .map(row=>({nik:String(row.nik_siad),month:String(row.periode_date).slice(0,7),...mappingValues(row)}));
@@ -415,6 +415,7 @@ const server = createServer(async (request, response) => {
         }
        }
        if(!targets.length||targets[0].month!==fromMonth)return {error:'Bulan mulai tidak memiliki kasus yang sama. Pilih bulan lain.'};
+       if(targets.some(item=>effective.some(row=>String(row.nik_siad)===item.nik&&row.periode_date.slice(0,7)===item.month&&row.ask_manual_job_decision)))return {error:'Bulan ini memiliki keputusan JOB/KPI manual. Ubah atau batalkan keputusan tersebut terlebih dahulu; mapping tidak dapat menimpanya.'};
        const plans=targets.map(item=>planMapping(input,item,effective,activeMapping[item.id]));
        const summary={...plans[0].summary,months:plans.flatMap(plan=>plan.summary.months)};
        const review=previewResult(input,summary);
