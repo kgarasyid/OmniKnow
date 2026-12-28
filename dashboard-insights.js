@@ -1318,24 +1318,27 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
     return `<section class="canvas-pass-donut-locations${passed?' is-passed':''}" id="ask-donut-locations-${segmentIndex}-${index}${passed?'-passed':''}" tabindex="-1" hidden>
      <div class="canvas-pass-loc-head">
       <div class="canvas-pass-loc-heading"><h4>${el(label)} · ${el(dimension)} · ${status}</h4>
-       <p><strong>${number.format(selectedCount)}</strong> dari ${number.format(total)} ${unit} (${number.format(100*selectedCount/total)}%)</p></div>
-      <button type="button" class="canvas-link canvas-pass-loc-all" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat semua nama</button>
+       <p><strong>${number.format(selectedCount)}</strong> dari ${number.format(total)} ${unit} (${number.format(100*selectedCount/total)}%) · ${status} = skor ${passed?'≥80':'<80'}</p></div>
+      <button type="button" class="canvas-link canvas-pass-loc-all" ${dashboardAskNamesAttributes(dimension,level,`${label} · ${status} ${dimension}`,{segment})}>Lihat nama CSR ${status}</button>
       ${ranked.length>1?`<div class="canvas-pass-loc-sort" role="group" aria-label="Urutkan area">
-       <span>Urutkan:</span>
+       <span>Urutkan jumlah ${status}:</span>
        <button type="button" class="canvas-test-program-btn is-active" data-pass-loc-sort="area" aria-pressed="true">Area</button>
        <button type="button" class="canvas-test-program-btn" data-pass-loc-sort="desc" aria-pressed="false">Terbanyak</button>
        <button type="button" class="canvas-test-program-btn" data-pass-loc-sort="asc" aria-pressed="false">Tersedikit</button>
       </div>`:''}
      </div>
+     <p class="canvas-pass-loc-hint">Setiap batang menunjukkan persentase CSR ${status} di area tersebut. Pilih Rincian untuk melihat jumlah High dan Low.</p>
      ${locationTotal && locationTotal<total?`<p>Rincian lokasi mencakup ${number.format(locationTotal)} dari ${number.format(total)} ${multiMonth?'penilaian':'CSR'}.</p>`:''}
      ${ranked.length?`<ul>${ranked.map(({label:location,highCount,total,filters})=>{
       const lowCount = total-highCount;
       const highShare = 100*highCount/total;
-      return `<li data-loc-label="${el(location)}" data-loc-count="${total}"><details class="canvas-pass-location-detail">
-       <summary class="canvas-pass-location-select" aria-label="${el(location)}: total ${number.format(total)} ${unit}, High ${number.format(highCount)}, Low ${number.format(lowCount)}. Buka rincian.">
+      const selectedInArea=passed?highCount:lowCount;
+      const selectedShare=passed?highShare:100-highShare;
+      return `<li data-loc-label="${el(location)}" data-loc-count="${selectedInArea}"><details class="canvas-pass-location-detail">
+       <summary class="canvas-pass-location-select" aria-label="${el(location)}: ${status} ${number.format(selectedInArea)} dari ${number.format(total)} ${unit}, ${number.format(selectedShare)} persen. Buka rincian High dan Low.">
         <span class="canvas-pass-location-name">${el(location)}</span>
-        <span class="canvas-pass-location-bar" aria-hidden="true"><i style="width:${highShare}%"></i></span>
-        <span class="canvas-pass-location-value"><strong>${number.format(total)}</strong><small>Total ${unit}</small></span>
+        <span class="canvas-pass-location-bar${passed?'':' is-low'}" aria-hidden="true"><i style="width:${selectedShare}%"></i></span>
+        <span class="canvas-pass-location-value"><strong>${number.format(selectedInArea)} ${status}</strong><small>${number.format(selectedShare)}% dari ${number.format(total)} ${unit}</small></span>
         <span class="canvas-pass-location-action" aria-hidden="true">Rincian <span>⌄</span></span>
        </summary>
        <div class="canvas-pass-location-breakdown">
