@@ -3019,13 +3019,13 @@ button.canvas-quadrant-select::after {
 .canvas-ask-area-score .canvas-kpi-value {font-size:clamp(27px,2.4vw,38px)}
 .canvas-ask-area-score .canvas-kpi-details {margin-top:8px;border:1px solid var(--canvas-panel-line);border-radius:8px}
 .canvas-ask-area-score .canvas-ask-components {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;gap:8px}
-.canvas-ask-area-score .canvas-ask-component {min-width:0;min-height:0;display:grid;align-content:start;gap:5px;padding:9px;border:1px solid var(--canvas-panel-line);border-radius:9px}
+.canvas-ask-area-score .canvas-ask-component {min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px;padding:9px;border:1px solid var(--canvas-panel-line);border-radius:9px}
 .canvas-ask-area-score .canvas-ask-component[data-dimension="attitude"] {background:#edf9f4;border-color:#c3e3d6}
 .canvas-ask-area-score .canvas-ask-component[data-dimension="skill"] {background:#f2f0fc;border-color:#d8d0ef}
 .canvas-ask-area-score .canvas-ask-component[data-dimension="knowledge"] {background:#fff1f5;border-color:#efc8d3}
 .canvas-ask-area-score .canvas-ask-component :is(h4,p) {margin:0}
 .canvas-ask-area-score .canvas-ask-component h4 {font-size:13px}
-.canvas-ask-area-score .canvas-ask-component p {display:none}
+.canvas-ask-area-score .canvas-ask-component > div:first-child > p {display:none}
 .canvas-ask-area-score .canvas-ask-component-value {justify-items:start;text-align:left}
 .canvas-ask-area-score .canvas-ask-component-value > strong {color:var(--canvas-text);font-size:clamp(19px,1.75vw,26px);font-weight:800;line-height:1}
 .canvas-ask-report-content .canvas-ask-area-score .canvas-kpi-mom {justify-content:flex-start;padding:5px 8px;gap:3px 5px}
