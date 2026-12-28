@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = ROOT / 'private-data/ask-siad-location-history-2026.json'
 HISTORY = ROOT / 'private-data/ask-web-review-history-2026.json'
+CASES = ROOT / 'private-data/ask-web-pending-cases-2026.json'
 MONTH = re.compile(r'^2026-(0[1-9]|1[0-2])$')
 
 
@@ -83,16 +84,51 @@ def history_batches(size=50):
             for start in range(0, len(values), size)]
 
 
+def case_batches(size=50):
+    source = json.loads(CASES.read_text())
+    values = []
+    seen = set()
+    for kind in ('job', 'location'):
+        for row in source[kind]:
+            nik, month = str(row['nik']), row['month']
+            case_id = str(row.get('id') or f"legacy:{nik}|{month}|{row.get('currentJob', '')}")
+            next_month = row.get('nextMonth') or '2026-12'
+            if case_id in seen or not MONTH.fullmatch(month) or not MONTH.fullmatch(next_month):
+                raise ValueError(f'Invalid or repeated case: {case_id}')
+            seen.add(case_id)
+            target = row.get('target') if kind == 'location' else None
+            if kind == 'location' and not target:
+                raise ValueError(f'Location target missing for {case_id}')
+            payload = {**row, 'id': case_id}
+            values.append(f"({literal(case_id)},{literal(kind)},{literal(nik)},{literal(month)},"
+                          f"{literal(next_month)},'pending',"
+                          f"{literal(json.dumps(target, ensure_ascii=False, separators=(',', ':')))}::jsonb,"
+                          f"{literal(json.dumps(payload, ensure_ascii=False, separators=(',', ':')))}::jsonb)" if target else
+                          f"({literal(case_id)},{literal(kind)},{literal(nik)},{literal(month)},"
+                          f"{literal(next_month)},'pending',null,"
+                          f"{literal(json.dumps(payload, ensure_ascii=False, separators=(',', ':')))}::jsonb)")
+    return ["insert into public.ask_review_cases "
+            "(id,event_type,nik,case_month,next_month,status,target,payload) values "
+            + ','.join(values[start:start + size])
+            + " on conflict (id) do update set event_type=excluded.event_type,nik=excluded.nik,"
+            "case_month=excluded.case_month,next_month=excluded.next_month,"
+            "target=case when ask_review_cases.status='pending' then excluded.target else ask_review_cases.target end,"
+            "payload=case when ask_review_cases.status='pending' then excluded.payload else ask_review_cases.payload end,"
+            "synced_at=now();"
+            for start in range(0, len(values), size)]
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('kind', choices=('status', 'history'))
+    parser.add_argument('kind', choices=('status', 'history', 'cases'))
     parser.add_argument('--batch', type=int)
     args = parser.parse_args()
-    batches = status_batches() if args.kind == 'status' else history_batches()
+    batches = status_batches() if args.kind == 'status' else history_batches() if args.kind == 'history' else case_batches()
     if args.batch is None:
         print(json.dumps({'kind': args.kind, 'batches': len(batches),
                           'rows': len(batches) if args.kind == 'status' else
-                          len(json.loads(HISTORY.read_text())['rows'])}))
+                          len(json.loads(HISTORY.read_text())['rows']) if args.kind == 'history' else
+                          sum(len(rows) for rows in json.loads(CASES.read_text()).values())}))
     elif 0 <= args.batch < len(batches):
         print(batches[args.batch])
     else:
