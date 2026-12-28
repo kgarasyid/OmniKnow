@@ -1165,7 +1165,7 @@ function dashboardAskOverviewDistribution(current,previous,{multiMonth,compariso
    return `<polyline class="canvas-ask-unit-leader" points="${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${slice.y.toFixed(1)} ${x3},${slice.y.toFixed(1)}"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="3.5" fill="#fff" stroke="${bandColors[slice.key]}" stroke-width="2"/><text class="canvas-ask-unit-slice-label" x="${labelX}" y="${(slice.y-5).toFixed(1)}" text-anchor="${anchor}">${number.format(100*slice.share)}% (${number.format(slice.count)})</text>`;
   }).join('')}
  </svg>` : '';
- return `<article class="${panelClass}"><h4>Distribusi skor ASK</h4>
+ return `<article class="${panelClass}"><h4>Distribusi skor ASK</h4><div class="canvas-ask-panel-body">
   ${total ? `<p>${number.format(total)} CSR dinilai${multiMonth?` · ${el(distributionPeriod)}`:''}</p>
    ${compact?`<div class="canvas-ask-unit-distribution-layout">${donutSvg}`:''}
    <ul class="canvas-ask-score-bands">${bands.map(([key,label,range])=>{
@@ -1182,7 +1182,7 @@ function dashboardAskOverviewDistribution(current,previous,{multiMonth,compariso
    }).join('')}</ul>${compact?'</div>':''}
    ${!multiMonth?`<p>${priorTotal?`${el(comparisonPeriod)} · pp = poin persentase`:'Pembanding belum tersedia'}</p>`:''}`
    : '<p>Data distribusi skor belum tersedia untuk cakupan ini.</p>'}
- </article>`;
+ </div></article>`;
 }
 
 function dashboardAskNamesAttributes(dimension,level,label,filters={}) {
@@ -1254,7 +1254,7 @@ function dashboardAskSegmentPass(groups,{dimensions,period,multiMonth,locations,
       <td><strong>${number.format(passRate)}%</strong>${mom}</td>
      </tr>`,
     };
-    if (singleUnit) {
+    if (singleUnit && channel==='GraPARI') {
      const cx=180,cy=95,radius=58,circumference=2*Math.PI*radius;
      const slices=[
       {status:'High',count:passed,rate:passRate,start:0,isPassed:true},
@@ -1683,7 +1683,7 @@ function dashboardExecCard(title,tone,items) {
   <ul>${items.filter(Boolean).map(item=>`<li><span class="canvas-ask-exec-bullet">${dashboardChannelIcon(execIcons[tone])}</span><span>${item}</span></li>`).join('')}</ul></section>`;
 }
 
-function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,comparisonPeriod,ytd,range,detailMonth,detailScope,coverage,current,previous,dimensions,talentPool,distributionPeriod,csrOverview,highLowOverview,segmentDetails,channelTrend,quadrants,ranking,useAugustReference,singleUnit=false,selectedUnitName='',askKpiCards=''}) {
+function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,comparisonPeriod,ytd,range,detailMonth,detailScope,coverage,current,previous,dimensions,talentPool,distributionPeriod,csrOverview,grapariAreaCsrCard='',contactCsrCard='',highLowOverview,segmentDetails,channelTrend,quadrants,ranking,useAugustReference,singleUnit=false,selectedUnitName='',askKpiCards='',askKpiItems=[],grapariAreaLayout=false,contactLayout=false}) {
  const format = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  const scoreFormat = new Intl.NumberFormat('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
  const multiMonth = ytd || range;
@@ -1758,6 +1758,8 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
    {id:'grapari',label:'GraPARI',icon:'GraPARI',rows:groups.filter(row=>row.channel==='GraPARI')},
    {id:'contact',label:'Contact Center',icon:'Call Center',rows:groups.filter(row=>row.channel!=='GraPARI')},
   ].filter(group=>group.rows.length);
+ const showCohortComparison = cohortGroups.reduce((count,group)=>count+group.rows.length,0)>1 ||
+  (singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1));
  if (allChannels && (currentTotals.total || (!multiMonth && previousTotals.total))) {
   const total = cohort(scope==='Nasional'?'Nasional':'Total cakupan','',currentTotals,previousTotals);
   performanceRows.push({...total,subtotal:true});
@@ -1767,10 +1769,10 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   previous:dashboardAskAverage(previousTotals,previousTotals.dimensionSums[index]),
  }));
  const compactGraPARI = singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1);
+ const compactSummaryLayout = grapariAreaLayout || contactLayout;
  const dimensionCards = `<div class="canvas-ask-components" role="group" aria-label="Komponen ASK">${dimensionRows.map(row=>`<article class="canvas-ask-component" data-dimension="${row.label.toLowerCase()}">
-     <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p>
-      ${!multiMonth&&Number.isFinite(row.previous)?`<p><abbr title="${el(priorPeriod)}">${el(priorShort)}</abbr> ${score(row.previous)}</p>`:''}</div>
-     <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${indicator(row.score,row.previous)}</div>
+     <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p></div>
+     <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${!multiMonth&&Number.isFinite(row.previous)?`<span class="canvas-ask-change-badge">${dashboardAskOverviewDelta(row.score,row.previous,'poin',true)}<small title="${el(priorPeriod)}">${el(priorShort)} (${score(row.previous)})</small></span>`:''}</div>
     </article>`).join('')}</div>`;
  const lowest = rows=>{
   const ranked = rows.filter(row=>Number.isFinite(row.score)).sort((a,b)=>a.score-b.score);
@@ -1809,18 +1811,7 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   <summary><h2>Executive Summary${selectedUnitName?` · ${el(selectedUnitName)}`:''}</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
   <div class="canvas-executive-body">${summary}</div>
  </details>`;
- return {executive,report:`<details class="canvas-ask-report"${open?' open':''}${detailMonth?` data-ask-detail-month="${el(detailMonth)}"`:''}>
-  <summary class="canvas-ask-report-toggle">
-   <div class="canvas-ask-report-heading">
-    <h2 id="canvas-ask-report-title">Performance ASK – ${el(selectedUnitName || channel)}</h2>
-    <small class="canvas-ask-report-period">${el(multiMonth?period:comparisonPeriod)}${scope==='Nasional'?'':` · ${el(scope)}`}</small>
-   </div>
-   <span class="canvas-ask-toggle-open" aria-hidden="true">Sembunyikan</span><span class="canvas-ask-toggle-closed" aria-hidden="true">Tampilkan</span>
-  </summary>
-  <div class="canvas-ask-report-content" role="region" aria-labelledby="canvas-ask-report-title">
-  ${!cohortGroups.length&&!askKpiCards?'':`<div class="canvas-ask-overview-cards${askKpiCards?' has-side-kpis':''}">
-  ${askKpiCards?`<aside class="canvas-ask-side-kpis" aria-label="Ringkasan Total CSR dan Rata-rata ASK">${askKpiCards}</aside>`:''}
-  ${!cohortGroups.length?'':`<section class="canvas-ask-overview" aria-label="Ringkasan skor ASK per CTP">
+ const cohortComparison = !showCohortComparison ? '' : `<section class="canvas-ask-overview${contactLayout?' canvas-ask-contact-sites':''}" aria-label="Ringkasan skor ASK per CTP">
    <div class="canvas-ask-cohort-groups">${cohortGroups.map(group=>
     `<section class="canvas-ask-cohort-set" data-cohort-family="${group.id}">
      ${compactGraPARI&&group.id==='grapari'?'':`<header><h4>${dashboardAskChannelIcon(group.icon)}${group.label}</h4></header>`}
@@ -1835,11 +1826,23 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
       </li>`;
      }).join('')}</ul>`}
     </section>`).join('')}</div>
-  </section>`}
+  </section>`;
+ return {executive,report:`<details class="canvas-ask-report"${open?' open':''}${detailMonth?` data-ask-detail-month="${el(detailMonth)}"`:''}>
+  <summary class="canvas-ask-report-toggle">
+   <div class="canvas-ask-report-heading">
+    <h2 id="canvas-ask-report-title">Performance ASK – ${el(selectedUnitName || channel)}</h2>
+    <small class="canvas-ask-report-period">${el(multiMonth?period:comparisonPeriod)}${scope==='Nasional'?'':` · ${el(scope)}`}</small>
+   </div>
+   <span class="canvas-ask-toggle-open" aria-hidden="true">Sembunyikan</span><span class="canvas-ask-toggle-closed" aria-hidden="true">Tampilkan</span>
+  </summary>
+  <div class="canvas-ask-report-content" role="region" aria-labelledby="canvas-ask-report-title">
+  ${compactSummaryLayout?`<div class="canvas-ask-area-top${contactLayout?' is-contact':''}" aria-label="Ringkasan ${el(channel)}">${contactLayout?contactCsrCard:grapariAreaCsrCard}<article class="canvas-ask-area-score" aria-label="Rata-rata ASK dan komponen Attitude, Skill, Knowledge"><div class="canvas-ask-area-score-body">${askKpiItems[1] || ''}${dimensionCards}</div></article></div>${contactLayout?cohortComparison:''}`:!showCohortComparison&&!askKpiCards?'':`<div class="canvas-ask-overview-cards${askKpiCards?' has-side-kpis':''}${showCohortComparison?'':' is-single-cohort'}">
+  ${askKpiCards?`<aside class="canvas-ask-side-kpis" aria-label="Ringkasan Total CSR dan Rata-rata ASK">${askKpiCards}</aside>`:''}
+  ${cohortComparison}
   </div>`}
-   <section class="canvas-ask-overview canvas-ask-analysis${compactGraPARI?' is-compact':''}" id="canvas-ask-comparison" tabindex="-1" aria-label="Perbandingan dimensi dan distribusi ASK">
+   <section class="canvas-ask-overview canvas-ask-analysis${compactGraPARI?' is-compact':''}${grapariAreaLayout?' is-grapari-area':''}${contactLayout?' is-contact-summary':''}" id="canvas-ask-comparison" tabindex="-1" aria-label="Perbandingan dimensi dan distribusi ASK">
    <div class="canvas-ask-overview-panels">
-    ${compactGraPARI?'':`<div class="canvas-ask-analysis-left">${csrOverview}${dimensionCards}</div>`}
+    ${compactGraPARI||compactSummaryLayout?'':`<div class="canvas-ask-analysis-left">${csrOverview}${dimensionCards}</div>`}
     ${highLowOverview}
     ${dashboardAskOverviewDistribution(talentPool,previous?.talentPool,{multiMonth,comparisonPeriod,priorShort,distributionPeriod,compact:compactGraPARI})}
    </div>
@@ -1861,7 +1864,7 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
  </details>`};
 }
 
-function dashboardCsrPie(groups) {
+function dashboardCsrPie(groups,{compact=false}={}) {
  const rows = groups.filter(({value})=>Number.isFinite(value) && value>0);
  if (!rows.length) return '<p>Data jumlah CSR lokal belum tersedia untuk periode ini.</p>';
  const colors = {
@@ -1871,7 +1874,7 @@ function dashboardCsrPie(groups) {
  const total = rows.reduce((sum,row)=>sum+row.value,0);
  const counts = new Intl.NumberFormat('id-ID');
  const shares = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
- const center = {x:180,y:102,radius:63};
+ const center = compact ? {x:180,y:75,radius:61} : {x:180,y:102,radius:63};
  const point = (angle,radius)=>({x:center.x+Math.cos(angle)*radius,y:center.y+Math.sin(angle)*radius});
  let start = -Math.PI/2;
  const slices = rows.map(row=>{
@@ -1888,7 +1891,18 @@ function dashboardCsrPie(groups) {
   return {...row,shape,anchor,bend,color,percentage:share<0.001?'<0,1%':shares.format(share*100)+'%'};
  });
  const summary = slices.map(({label,percentage,value})=>`${label} ${percentage} (${counts.format(value)} CSR)`).join(', ');
- const labels = [false,true].flatMap(right=>{
+ const labels = compact ? slices.map(slice=>{
+  const right=slice.anchor.x>=center.x;
+  const labelX=right?268:92;
+  const edge=right?260:100;
+  const y=Math.max(32,Math.min(118,slice.bend.y));
+  return `<g class="canvas-pie-callout">
+   <polyline points="${slice.anchor.x},${slice.anchor.y} ${slice.bend.x},${slice.bend.y} ${edge},${y}"/>
+   <circle cx="${slice.anchor.x}" cy="${slice.anchor.y}" r="2.2" fill="${slice.color}"/>
+   <text x="${labelX}" y="${y-2}" text-anchor="${right?'start':'end'}">${el(slice.label.replace('GraPARI · ',''))}</text>
+   <text class="canvas-pie-value" x="${labelX}" y="${y+13}" text-anchor="${right?'start':'end'}">${counts.format(slice.value)} CSR · ${slice.percentage}</text>
+  </g>`;
+ }).join('') : [false,true].flatMap(right=>{
   const side = slices.filter(slice=>(slice.anchor.x>=center.x)===right).sort((a,b)=>a.bend.y-b.bend.y);
   const edge = right?250:110;
   const labelX = right?254:106;
@@ -1905,7 +1919,7 @@ function dashboardCsrPie(groups) {
    </g>`;
   });
  }).join('');
- return `<svg class="canvas-csr-pie" viewBox="0 0 360 200" role="img" aria-label="${el(summary)}">
+ return `<svg class="canvas-csr-pie${compact?' is-compact':''}" viewBox="0 0 360 ${compact?150:200}" role="img" aria-label="${el(summary)}">
   <g class="canvas-pie-slices">${slices.map(slice=>slice.shape).join('')}</g>${labels}
  </svg>`;
 }
@@ -2188,9 +2202,25 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
  const siteColors = ctp==='E-Care'
   ? ['var(--canvas-ecare-blue)','#60a5fa']
   : ['var(--canvas-contact-center-green)','#52b788'];
+ const showSiteTrend = singleCsrChannel && (Boolean(dashboardUnit) || siteEntries.length<=1);
+ const siteTrendRows = showSiteTrend ? Array.from({length:6},(_,index)=>{
+  const key=iso(year,month-6+index,1).slice(0,7);
+  const snapshot=dashboardAskSnapshot(localAskReport?.[key]);
+  const metrics=snapshot ? dashboardAskTotals(Object.values(snapshot.groups || {})) : null;
+  return {key,total:metrics?.total || null,average:metrics?.total ? dashboardAskAverage(metrics) : null};
+ }) : [];
+ const siteTrend = `<div class="canvas-site-trend${ctp==='E-Care'?' is-ecare':''}" aria-label="Tren bulanan CSR dan rata-rata ASK">
+  <div class="canvas-site-trend-head"><span>Bulan</span><span>Rata-rata ASK /100</span><span>CSR dinilai</span></div>
+  ${siteTrendRows.map(row=>`<div class="canvas-site-trend-row">
+   <span>${el(new Intl.DateTimeFormat('id-ID',{month:'short',year:'2-digit',timeZone:'UTC'}).format(new Date(row.key+'-01T00:00:00Z')))}</span>
+   <span class="canvas-site-trend-score"><i style="width:${Math.max(0,Math.min(100,row.average || 0))}%"></i><strong>${row.average==null?'—':score.format(row.average)}</strong></span>
+   <strong>${row.total==null?'—':number.format(row.total)}</strong>
+  </div>`).join('')}
+  <p>Skor dan jumlah mengikuti filter lokasi saat ini. Tanda — berarti belum ada penilaian valid pada bulan itu.</p>
+ </div>`;
  const csrMom = !noComparison && Number.isFinite(difference)
   ? `<p class="canvas-csr-pie-mom"><b class="ak-delta ${tone}" aria-label="${direction} ${fmt(Math.abs(difference),'CSR')}">${symbol} ${fmt(Math.abs(difference),'CSR')}</b> ${el(priorShort)}</p>` : '';
- const csrBreakdown = singleCsrChannel ? (siteEntries.length
+ const csrBreakdown = showSiteTrend ? siteTrend : singleCsrChannel ? (siteEntries.length
   ? `${dashboardCsrPie(siteEntries.map(([label,value],index)=>({label,value,color:siteColors[index % siteColors.length]})))}${csrMom}`
   : `<div class="canvas-csr-count">
   <dl>
@@ -2199,8 +2229,8 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   </dl>
   ${csrMom}
  </div>`) : dashboardCsrPie(csrGroups);
- const csrChart = dashCard(singleCsrChannel?el(csrTitle):'Total CSR per CTP',
-  trial?`${csrNote} · hanya CSR dengan skor ASK valid.`:'Cakupan nasional, hanya CSR dengan skor ASK valid.',
+ const csrChart = dashCard(showSiteTrend?'Tren CSR & ASK':singleCsrChannel?el(csrTitle):'Total CSR per CTP',
+  showSiteTrend?'6 bulan terakhir · mengikuti filter lokasi':trial?`${csrNote} · hanya CSR dengan skor ASK valid.`:'Cakupan nasional, hanya CSR dengan skor ASK valid.',
   csrBreakdown);
  const askChart = compare('High ASK per CTP',`${askSource} · Persentase CSR dengan skor minimal 80.`,
   cohorts.filter(group=>!workbook || group.ask).map(group=>({
@@ -2333,7 +2363,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
     headline(total,'CSR')+mom(total,prior,'CSR'),csrCoverageNote,
     `<p>Workbook ASK lokal · ${el(csrNote)}</p><p>Hanya menghitung CSR dengan skor ASK lengkap dan valid (tidak termasuk Non Kuadran / belum lengkap).</p>${datedComparison(total,prior,'CSR')}`),
    kpi('ask','Rata-rata ASK',icon('M3 4v16h18M6 15l4-4 4 2 5-6m-4 0h4v4'),
-    headline(averageAsk,'/100',priorAsk)+mom(averageAsk,priorAsk,'pts'),`Skor berbobot · ${askCoverage}`,
+    headline(averageAsk,'/100',priorAsk)+mom(averageAsk,priorAsk,'poin'),`Skor berbobot · ${askCoverage}`,
     `<p>Workbook ASK lokal · Attitude 40%, Skill 30%, Knowledge 30%</p>${datedComparison(averageAsk,priorAsk,'/100')}`),
    kpi('skills','Peserta Training Hard Skill',icon('M14 6a4 4 0 0 0-5 5.5l-5.5 5.6a2.4 2.4 0 0 0 3.4 3.4l5.6-5.5A4 4 0 0 0 18 10l-2 2-3-3 2-2Z'),
     headline(hardTotal,'CSR',priorHard,hardSkillParticipantTone)+mom(hardTotal,priorHard,'CSR',hardSkillParticipantTone),'Peserta unik · Penurunan = remedial berkurang',
@@ -2385,11 +2415,27 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
   const nationalAsk = ctp==='All CTPs' && locationLabel==='Nasional';
   const priorSummaryAsk = !noComparison
    ? dashboardAskTotals(Object.values(previousAsk?.groups || {})) : null;
-  const csrOverview = `<article class="canvas-panel canvas-ctp"><header><h3>${el(csrTitle)}</h3>${detailsButton('canvas-ctp-detail',singleCsrChannel?'Rincian CSR':'Rincian CTP')}</header>
-    <p>${el(singleCsrChannel&&!multiMonth?'CSR unik · Perbandingan bulanan':csrNote)}</p>
+  const csrOverview = `<article class="canvas-panel canvas-ctp"><header><h3>${showSiteTrend?'Tren CSR &amp; ASK':el(csrTitle)}</h3>${detailsButton('canvas-ctp-detail',singleCsrChannel?'Rincian CSR':'Rincian CTP')}</header><div class="canvas-ask-panel-body">
+    <p>${el(showSiteTrend?'6 bulan terakhir · mengikuti filter lokasi':singleCsrChannel&&!multiMonth?'CSR unik · Perbandingan bulanan':csrNote)}</p>
     ${csrBreakdown}
-   </article>`;
-  const highLowOverview = `<article class="canvas-panel canvas-ask${nationalAsk?' is-national':''}"><header><h3>High &amp; Low ASK${nationalAsk?' Nasional':''}</h3><button type="button" class="canvas-link" data-dashboard-ask-detail>Laporan ASK</button></header>
+   </div></article>`;
+  const grapariAreaCsrCard = `<article class="canvas-panel canvas-ask-area-csr">
+   <header><h3>Total CSR &amp; Komposisi CTP</h3>${detailsButton('canvas-ctp-detail','Rincian CTP')}</header>
+   <div class="canvas-ask-area-csr-content canvas-ask-panel-body">
+    <div class="canvas-ask-area-csr-total"><strong>${total==null?'—':number.format(total)} <small>CSR</small></strong>
+     ${mom(total,prior,'CSR')}<p>Hanya skor ASK valid</p></div>
+    <div class="canvas-ask-area-csr-breakdown">${dashboardCsrPie(csrGroups,{compact:true})}</div>
+   </div>
+  </article>`;
+  const contactSingleSiteLayout = singleCsrChannel && Boolean(dashboardUnit);
+  const contactCsrCard = contactSingleSiteLayout ? `<article class="canvas-panel canvas-ask-area-csr canvas-ask-contact-csr">
+   <header><h3>${dashboardChannelIcon(DASHBOARD_CSR_ICON_PATH)}Total CSR</h3>${detailsButton('canvas-ctp-detail','Rincian CSR')}</header>
+   <div class="canvas-ask-area-csr-content canvas-ask-panel-body">
+    <div class="canvas-ask-area-csr-total"><strong>${total==null?'—':number.format(total)} <small>CSR</small></strong>
+     ${mom(total,prior,'CSR')}<p>Hanya skor ASK valid</p></div>
+   </div>
+  </article>` : '';
+  const highLowOverview = `<article class="canvas-panel canvas-ask${nationalAsk?' is-national':''}"><header><h3>High &amp; Low ASK${nationalAsk?' Nasional':''}</h3><button type="button" class="canvas-link" data-dashboard-ask-detail>Laporan ASK</button></header><div class="canvas-ask-panel-body">
     <p>${askCoverage} · High ≥80 · Low &lt;80</p>
     ${covered?`<p>Pilih angka High atau Low untuk melihat nama CSR.</p>
     ${priorSummaryAsk?.total?`<p class="canvas-pass-marker-key"><i aria-hidden="true"></i> Garis putih menandai persentase High ${el(priorLabel)}.</p>`:''}
@@ -2410,7 +2456,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
       ${priorSummaryAsk?`<div class="canvas-ask-national-mom">${priorRate===null?'Pembanding belum tersedia':`<span title="${el(priorLabel)}">${el(priorShort)} <b>${fmt(priorRate,'%')}</b></span>${dashboardAskNationalDelta(rate,priorRate,Boolean(dashboardUnit))}`}</div>`:''}
      </li>`;
     }).join('')}</ul>`:'<p>Data belum tersedia</p>'}
-   </article>`;
+   </div></article>`;
   const segmentDetails = `${dashboardAskSegmentPass(workbook.groups,{
    dimensions,period:askPeriod,multiMonth:noComparison,locations:workbook.passLocations,national:nationalAsk,singleUnit:Boolean(dashboardUnit),
    previousGroups:previousAsk?.groups,priorPeriod:priorLabel,priorShort,comparisonPeriod,
@@ -2441,7 +2487,11 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    talentPool,
    distributionPeriod,
    csrOverview,
+   grapariAreaCsrCard,
+   contactCsrCard,
    highLowOverview,
+   grapariAreaLayout:Boolean(dashboardSingleGraPARIArea()),
+   contactLayout:contactSingleSiteLayout,
    singleUnit:Boolean(dashboardUnit),
    selectedUnitName,
    segmentDetails,
@@ -2450,6 +2500,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
     scope:detailScope,comparisonPeriod,priorPeriod:priorLabel,priorShort,ytd,multiMonth:noComparison,dimensions,bySegment:latest?.quadrantSegments,
    }),
    askKpiCards:[kpis[0],kpis[1]].join(''),
+   askKpiItems:[kpis[0],kpis[1]],
    ranking:`<section class="canvas-panel canvas-ask-rankings${dashboardUnit?' is-unit':''}" aria-labelledby="canvas-ask-ranking-title">
     <div class="canvas-ask-section-heading"><h3 id="canvas-ask-ranking-title" tabindex="-1">${shortUnitRanking?'Peringkat ASK per Unit':`Top &amp; Bottom ${rankingLimit} ASK per ${rankingLevel}`}</h3>
      <p>${el(detailScope)} · ${number.format(covered)} CSR dinilai · ${ytd?'Skor valid terakhir tiap CSR':'Skor ASK berbobot /100'}</p></div>

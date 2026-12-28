@@ -23,10 +23,15 @@ function cmsBasicAuthorized(request,password){
 }
 export async function gateway(request,{root=new URL('../dist/',import.meta.url),fetcher=fetch}={}){
  const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':process.env.AUTH_MODE==='supabase'?'same-origin':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'?'SAMEORIGIN':'DENY'};
- const loginHeaders={...base,'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'"};
+ const loginHeaders={...base,'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data: 'self'; form-action 'self'; frame-ancestors 'none'"};
  const requireMicrosoft=process.env.AUTH_MODE==='microsoft';
  const requireSupabase=process.env.AUTH_MODE==='supabase';
  if(process.env.AUTH_MODE&&!requireMicrosoft&&!requireSupabase)return new Response('Authentication mode is invalid',{status:503,headers:base});
+ if(path==='/login-illustration.jpg'){
+  if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405,headers:base});
+  try{const image=await readFile(new URL('login-illustration.jpg',root));return new Response(request.method==='HEAD'?null:image,{headers:{...base,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=3600'}})}
+  catch{return new Response('Application unavailable',{status:503,headers:base})}
+ }
  let c;if(requireMicrosoft){try{c=authConfig()}catch{return new Response(loginPage('Login belum dikonfigurasi. Pengelola perlu menyiapkan Microsoft Entra dan dua Object ID pengguna sebelum aplikasi dapat dibuka.'),{status:503,headers:loginHeaders})}}
  if(requireSupabase){try{c=supabaseAuthConfig()}catch{return new Response(supabaseLoginPage('Login belum dikonfigurasi.'),{status:503,headers:loginHeaders})}}
  if(!['GET','HEAD'].includes(request.method)&&path!=='/auth/logout'&&!(requireSupabase&&['/auth/request','/auth/verify','/auth/password'].includes(path))&&path!=='/api/survey-feed'&&!path.startsWith('/api/cms/')&&!['/api/local-ask-monthly-decisions','/api/local-ask-transfer-confirmations','/api/local-ask-location-confirmations'].includes(path))return new Response('Method not allowed',{status:405,headers:base});
