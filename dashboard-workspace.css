@@ -1801,22 +1801,19 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
   --channel-tint:#fff3f6;
   --canvas-table-head:#f7e0e9;
 }
-.dw-wall[data-report-channel="Call Center"],.dw-wall .dw-tabs button[data-dash-channel="Contact Center"] {
+.dw-wall .dw-tabs button[data-dash-channel="Contact Center"] {
   --channel-accent:var(--canvas-contact-center-green);
   --channel-dark:var(--canvas-contact-center-dark);
   --channel-gradient:var(--canvas-contact-center-gradient);
   --channel-tint:var(--canvas-contact-center-tint);
   --canvas-table-head:#daeee3;
 }
-.dw-wall[data-report-channel="E-Care"],.dw-wall .dw-tabs button[data-dash-channel="E-Care"] {
+.dw-wall .dw-tabs button[data-dash-channel="E-Care"] {
   --channel-accent:var(--canvas-ecare-blue);
   --channel-dark:var(--canvas-text);
   --channel-gradient:var(--canvas-ecare-gradient);
   --channel-tint:var(--canvas-ecare-tint);
   --canvas-table-head:#d9eaf8;
-}
-.dw-wall:is([data-report-channel="Call Center"],[data-report-channel="E-Care"]) {
-  --canvas-panel-line:color-mix(in srgb,var(--channel-accent) 30%,white);
 }
 .hard-skill-report[data-report-channel="Call Center"] .hard-skill-icon {background:var(--canvas-contact-center-tint);color:var(--canvas-contact-center-green)}
 .hard-skill-report[data-report-channel="E-Care"] .hard-skill-icon {background:var(--canvas-ecare-tint);color:var(--canvas-ecare-blue)}
