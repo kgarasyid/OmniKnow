@@ -1768,11 +1768,6 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   label,score:dashboardAskAverage(currentTotals,currentTotals.dimensionSums[index]),
   previous:dashboardAskAverage(previousTotals,previousTotals.dimensionSums[index]),
  }));
- const dimensionDescriptions = {
-  Attitude:'Perilaku sesuai service culture Telkomsel; dinilai dari tapping dan Checklist Attitude bulanan.',
-  Skill:'Keahlian melayani pelanggan; dinilai dari tapping kualitas interaksi bulanan.',
-  Knowledge:'Pengetahuan sesuai aturan layanan; dinilai dari tapping bulanan serta nilai TryOut dan iFest mingguan.',
- };
  const compactGraPARI = singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1);
  const compactSummaryLayout = grapariAreaLayout || contactLayout;
  const dimensionDescriptions = {
