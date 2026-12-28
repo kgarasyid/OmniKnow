@@ -8,7 +8,7 @@ import {trainingResults} from './training-results.mjs';
 import {handleCmsRequest} from './cms.mjs';
 import {askMonthlyConfirmationRoute} from './ask-confirmations.mjs';
 import {askAuditHistoryRoute} from './ask-review-context.mjs';
-const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['logo/luna-logo.png','logo/luna-wordmark.svg','logo/luna-wordmark-light.svg','training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
+const assets={'/local-grapari-map':'grapari-map.html','/cms':'cms.html','/':'index.html','/index.html':'index.html',...Object.fromEntries(['logo/luna-logo.png','logo/luna-avatar-chatbot.png','logo/luna-wordmark.svg','logo/luna-wordmark-light.svg','training-results.html','cms.html','cms.js','cms.css','help.html','help.js','dashboard-hard-skill.js','dashboard-workspace.js','dashboard-workspace.css','dashboard-insights.js','dashboard-period.js','dashboard-downloads.js','survey-monitor.js','survey-feed-template.gs','manrope.woff2','manrope-OFL.txt'].map(f=>['/'+f,f]))};
 function cmsBasicAuthorized(request,password){
  const header=request.headers.get('authorization')||'';
  if(!header.startsWith('Basic ')||header.length>512)return false;
@@ -21,7 +21,7 @@ function cmsBasicAuthorized(request,password){
  return timingSafeEqual(actual,expected);
 }
 export async function gateway(request,{root=new URL('../dist/',import.meta.url),fetcher=fetch}={}){
- const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':process.env.AUTH_MODE==='supabase'?'same-origin':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'?'SAMEORIGIN':'DENY'};
+ const path=new URL(request.url).pathname,base={'Cache-Control':'no-store','Referrer-Policy':process.env.AUTH_MODE==='supabase'?'same-origin':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':path==='/local-grapari-map'||path==='/help.html'?'SAMEORIGIN':'DENY'};
  const loginHeaders={...base,'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data: 'self'; form-action 'self'; frame-ancestors 'none'"};
  const requireMicrosoft=process.env.AUTH_MODE==='microsoft';
  const requireSupabase=process.env.AUTH_MODE==='supabase';

@@ -1,11 +1,40 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="/logo/luna-logo.png">
 <title>Tanya LUNA · LUNA</title>
+<script>if(new URLSearchParams(location.search).has('widget'))document.documentElement.classList.add('widget-mode')</script>
 <style>
 @font-face{font-family:Manrope;src:url('/manrope.woff2')}*{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#183453;font:15px Manrope,Arial,sans-serif}header{background:#0b2b4e;color:white;padding:18px max(20px,calc((100vw - 960px)/2));display:flex;align-items:center;gap:10px}header a{color:#ffffff;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:10px}.brand-wordmark{display:block;width:112px;height:auto}.brand-tile{background:#ffffff;border-radius:8px;width:30px;height:30px;display:inline-grid;place-items:center}main{max-width:960px;margin:36px auto;padding:0 20px}h1{font-size:30px;margin:0 0 8px}p{line-height:1.6;color:#5d6d80}.intro{display:flex;align-items:center;gap:22px;background:linear-gradient(115deg,#e9f5ff,#f8fbff);border:1px solid #d7eafa;border-radius:16px;padding:18px 24px}.intro-avatar{width:116px;height:116px;flex:none;object-fit:cover;object-position:center top;border-radius:50%;background:#d3eaff;border:3px solid #fff;box-shadow:0 6px 20px #0b2b4e22}.intro p{margin-bottom:0}.card{background:white;border:1px solid #dfe7f0;border-radius:14px;padding:24px;margin-top:20px;box-shadow:0 3px 12px #1834530b}.answer-heading{display:flex;align-items:center;gap:10px}.answer-avatar{width:38px;height:38px;object-fit:cover;object-position:center top;border-radius:50%;background:#d3eaff}.answer-heading small{display:block;margin-top:2px}label{display:block;font-weight:700;margin:16px 0 7px}textarea,select,button{font:inherit}textarea,select{width:100%;padding:12px;border:1px solid #cbd8e6;border-radius:8px;background:white;color:#183453}textarea{min-height:84px;resize:vertical}button{margin-top:16px;padding:11px 20px;border:0;border-radius:8px;background:#0757a7;color:white;font-weight:700;cursor:pointer}button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #72bdfa}#answer{min-height:70px;white-space:pre-line;line-height:1.65}small{color:#63778e}a{color:#0757a7}footer{margin:28px 0;color:#66788e;font-size:12px}@media(max-width:560px){main{margin:20px auto}.intro{gap:14px;padding:16px}.intro-avatar{width:72px;height:72px}h1{font-size:24px}.card{padding:18px}}
+</style><style>
+.chat-message>img,.quick-prompts,.send-icon{display:none}
+.chat-bubble p{margin:8px 0 3px}.chat-bubble small:empty{display:none}
+.widget-mode,.widget-mode body{height:100%;overflow:hidden}
+.widget-mode header,.widget-mode .intro,.widget-mode footer,.widget-mode .answer-heading,.widget-mode .question-card label,.widget-mode .form-hint,.widget-mode .send-label{display:none}
+.widget-mode main{display:flex;flex-direction:column;max-width:none;height:100dvh;margin:0;padding:0;background:#f5f8fc}
+.widget-mode .card{box-shadow:none;border:0;margin:0}
+.widget-mode #answer-card{order:1;display:flex;flex:1;flex-direction:column;min-height:0;padding:0;background:linear-gradient(#f7faff,#f2f6fb)}
+.widget-mode #chat-thread{flex:1;overflow-y:auto;padding:18px 14px 8px;scroll-behavior:smooth}
+.widget-mode .chat-message{display:flex;align-items:flex-end;gap:8px;margin:0 0 16px}
+.widget-mode .chat-message>img{display:block;width:30px;height:30px;flex:none;object-fit:cover;object-position:center top;border-radius:50%;background:#e9f5ff}
+.widget-mode .chat-bubble{max-width:calc(100% - 46px);padding:11px 13px;border:1px solid #e0e8f1;border-radius:15px 15px 15px 4px;background:white;box-shadow:0 2px 8px #1834530d}
+.widget-mode .chat-bubble p{margin:0;color:#243852;font-size:13px;line-height:1.55;white-space:pre-line}
+.widget-mode #answer{min-height:0}
+.widget-mode .chat-bubble small{display:block;margin-top:9px;color:#728399;font-size:10px;line-height:1.45}
+.widget-mode .chat-message.user{justify-content:flex-end}
+.widget-mode .chat-message.user .chat-bubble{border:0;border-radius:15px 15px 4px 15px;background:#0d5ca6}
+.widget-mode .chat-message.user .chat-bubble p{color:white}
+.widget-mode .quick-prompts{display:flex;gap:7px;overflow-x:auto;padding:2px 14px 12px;scrollbar-width:none}
+.widget-mode .quick-prompts button{flex:none;margin:0;padding:7px 10px;border:1px solid #cbdced;border-radius:999px;background:white;color:#23527d;font-size:11px;font-weight:700}
+.widget-mode .quick-prompts button:hover{background:#eaf4ff}
+.widget-mode .question-card{order:2;flex:none;padding:12px 13px;border-top:1px solid #dfe7f0;border-radius:0;background:white}
+.widget-mode .compose-row{display:flex;align-items:flex-end;gap:8px}
+.widget-mode textarea{min-height:44px;max-height:96px;resize:vertical;padding:11px 12px;border-radius:12px;font-size:13px;line-height:1.4}
+.widget-mode textarea::placeholder{color:#8795a7}
+.widget-mode .question-card button[type=submit]{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0;padding:0;border-radius:12px;background:#0d5ca6}
+.widget-mode .question-card button[type=submit]:hover{background:#084985}
+.widget-mode .send-icon{display:block;width:19px;height:19px}
 </style></head><body><header><a href="/"><span class="brand-tile"><img src="/logo/luna-logo.png" alt="" width="24" height="24" style="object-fit:contain"></span>← <img class="brand-wordmark" src="/logo/luna-wordmark.svg" alt="LUNA Training Intelligence"></a></header><main>
-<section class="intro"><img class="intro-avatar" src="/logo/luna-avatar.png" alt="Ilustrasi avatar LUNA" width="116" height="116"><div><h1>Tanya LUNA</h1><p>Tanyakan angka ASK atau training. Jawaban dihitung dari data laporan yang tersedia dan menyebutkan periode serta sumbernya.</p></div></section>
-<div class="card"><form id="question-form"><label for="question">Pertanyaan</label><textarea id="question" maxlength="300" required placeholder="Contoh: Berapa CSR ASK Oktober 2026 di GraPARI?"></textarea><small>Contoh lain: “Rata-rata ASK September?” atau “Berapa kehadiran training Oktober?”</small><button type="submit">Cari jawaban</button></form></div>
-<div class="card" id="answer-card"><div class="answer-heading"><img class="answer-avatar" src="/logo/luna-avatar.png" alt="" width="38" height="38"><div><strong>Jawaban LUNA</strong><small>Asisten data ASK dan training</small></div></div><p id="answer" role="status">Tulis pertanyaan untuk melihat data laporan.</p><small id="source"></small></div>
+<section class="intro"><img class="intro-avatar" src="/logo/luna-avatar-chatbot.png" alt="Ilustrasi avatar LUNA" width="116" height="116"><div><h1>Tanya LUNA</h1><p>Tanyakan angka ASK atau training. Jawaban dihitung dari data laporan yang tersedia dan menyebutkan periode serta sumbernya.</p></div></section>
+<div class="card question-card"><form id="question-form"><label for="question">Pertanyaan</label><div class="compose-row"><textarea id="question" maxlength="300" required placeholder="Tulis pertanyaan tentang ASK atau training..."></textarea><button type="submit" aria-label="Kirim pertanyaan"><span class="send-label">Cari jawaban</span><svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button></div><small class="form-hint">Contoh lain: “Rata-rata ASK September?” atau “Berapa kehadiran training Oktober?”</small></form></div>
+<div class="card" id="answer-card"><div class="answer-heading"><img class="answer-avatar" src="/logo/luna-avatar-chatbot.png" alt="" width="38" height="38"><div><strong>Jawaban LUNA</strong><small>Asisten data ASK dan training</small></div></div><div id="chat-thread" role="log" aria-label="Percakapan Tanya LUNA" aria-live="polite"><div class="chat-message bot"><img src="/logo/luna-avatar-chatbot.png" alt=""><div class="chat-bubble"><p id="answer" role="status">Tulis pertanyaan untuk melihat data laporan.</p><small id="source"></small></div></div></div><div class="quick-prompts" aria-label="Contoh pertanyaan"><button type="button" data-question="Berapa CSR ASK Oktober 2026 di GraPARI?">Jumlah CSR ASK</button><button type="button" data-question="Rata-rata ASK September 2026?">Rata-rata ASK</button><button type="button" data-question="Berapa kehadiran training Oktober 2026?">Kehadiran training</button></div></div>
 <footer>Jawaban tersedia untuk metrik ASK dan training yang dikenali. Pertanyaan lain akan diberi penjelasan cakupan.</footer>
 </main><script src="/help.js" defer></script></body></html>
