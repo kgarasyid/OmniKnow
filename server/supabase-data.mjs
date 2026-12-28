@@ -4,10 +4,44 @@ const MONTHS_ID = {
   sep: '09', okt: '10', oct: '10', nov: '11', des: '12', dec: '12'
 };
 
-const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null };
-const CACHE_TTL_MS = 60_000;
-const PAGE_FETCH_CONCURRENCY = 12;
+const CACHE = { ask: null, learning: null, roster: null, askTs: 0, learningTs: 0, askPending: null, learningPending: null, askDecisionVersion: null, askVersionCheckedAt: 0, cfgKey: '' };
+const ASK_RANGE_CACHE = new Map();
+const ASK_RANK_CACHE = new Map();
+const ASK_TAPPING_CACHE = new Map();
+const ASK_MAP_CACHE = new Map();
+const CACHE_TTL_MS = 5 * 60_000;
+const VERSION_CHECK_TTL_MS = 5_000;
+const PAGE_FETCH_CONCURRENCY = 20;
 const EXCLUDED_ASK_JOBS = new Set(['non agent', 'cs sar']);
+const ASK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
+const ASK_RANK_SELECT = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,skor_akhir,talent_pool,kpi_included,employee_status_siad,catatan_validasi';
+const ASK_TAPPING_SELECT = ASK_RANK_SELECT + ',tapping_attitude,tapping_skill,tapping_knowledge';
+const ASK_MAP_SELECT = 'periode_date,nik_siad,job,ctp,business_model,area,regional,unit_id,unit_name,kpi_included';
+const ASK_ROSTER_SELECT = 'nik_siad,employee_name,ctp,business_model,area,regional,unit_id,unit_name';
+
+function buildRosterFromRows(rows) {
+  const roster = new Map();
+  for (const r of rows) {
+    const agent = String(r.nik_siad || '').trim();
+    if (!agent) continue;
+    const { channel, mappedCtp } = mapSegmentAndChannel(r);
+    if (!mappedCtp) continue;
+    const area = channel === 'GraPARI' ? (String(r.area || '').trim() || 'Area belum tersedia') : '';
+    const region = String(r.regional || '').trim() || 'Region belum tersedia';
+    const unitId = r.unit_id != null ? String(r.unit_id).trim() : '';
+    const unitName = String(r.unit_name || '').trim() || 'Unit belum tersedia';
+    roster.set(agent, {
+      name: String(r.employee_name || '').trim(),
+      channel,
+      area,
+      region,
+      unit: unitName,
+      unitId,
+      model: String(r.business_model || '').trim()
+    });
+  }
+  return roster;
+}
 
 function askKpiIncluded(row) {
   if (typeof row.ask_transfer_kpi_override === 'boolean') return row.ask_transfer_kpi_override;
@@ -17,7 +51,30 @@ function askKpiIncluded(row) {
   return !EXCLUDED_ASK_JOBS.has(String(row.job || '').trim().toLowerCase());
 }
 
+const cacheInvalidationListeners = new Set();
+export function onReportCacheInvalidate(fn) {
+  cacheInvalidationListeners.add(fn);
+}
+
+export function invalidateAskCache() {
+  ASK_RANGE_CACHE.clear();
+  ASK_RANK_CACHE.clear();
+  ASK_TAPPING_CACHE.clear();
+  ASK_MAP_CACHE.clear();
+  CACHE.ask = null;
+  CACHE.roster = null;
+  CACHE.askTs = 0;
+  CACHE.askPending = null;
+  CACHE.askDecisionVersion = null;
+  CACHE.askVersionCheckedAt = 0;
+  for (const fn of cacheInvalidationListeners) fn('ask');
+}
+
 export function invalidateReportCache() {
+  ASK_RANGE_CACHE.clear();
+  ASK_RANK_CACHE.clear();
+  ASK_TAPPING_CACHE.clear();
+  ASK_MAP_CACHE.clear();
   CACHE.ask = null;
   CACHE.learning = null;
   CACHE.roster = null;
@@ -26,6 +83,92 @@ export function invalidateReportCache() {
   CACHE.askPending = null;
   CACHE.learningPending = null;
   CACHE.askDecisionVersion = null;
+  CACHE.askVersionCheckedAt = 0;
+  for (const fn of cacheInvalidationListeners) fn('all');
+}
+
+function snapshotsEnabled(cfg, fetcher = fetch) {
+  if (process.env.SUPABASE_REPORT_SNAPSHOTS === 'false') return false;
+  if (fetcher !== globalThis.fetch) return false;
+  try {
+    return !/\.(test|example|invalid|local)$/i.test(new URL(cfg.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function readReportSnapshot(cfg, kind, expectedVersion, fetcher = fetch) {
+  if (!snapshotsEnabled(cfg, fetcher)) return null;
+  try {
+    const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?select=payload,source_version&kind=eq.${encodeURIComponent(kind)}&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) return null;
+    const row = (await res.json())[0];
+    if (!row || !row.payload) return null;
+    if (expectedVersion != null && row.source_version !== expectedVersion) return null;
+    return row.payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeReportSnapshot(cfg, kind, payload, sourceVersion = '', fetcher = fetch) {
+  if (!snapshotsEnabled(cfg, fetcher) || payload == null) return;
+  try {
+    const res = await fetcher(`${cfg.url}/rest/v1/report_snapshots?on_conflict=kind`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({ kind, payload, source_version: sourceVersion, updated_at: new Date().toISOString() }),
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!res.ok) console.warn(`writeReportSnapshot(${kind}) failed:`, res.status);
+  } catch (err) {
+    console.warn(`writeReportSnapshot(${kind}) error:`, err?.message || err);
+  }
+}
+
+function slimAskSummaryPayload(summary) {
+  if (!summary || typeof summary !== 'object') return summary;
+  const out = {};
+  for (const [month, entry] of Object.entries(summary)) {
+    if (!entry || typeof entry !== 'object') { out[month] = entry; continue; }
+    const { rankingExtras, excludedPlacements, activeRoster, ...rest } = entry;
+    out[month] = rest;
+  }
+  return out;
+}
+
+export async function invalidateSupabaseSnapshots(cfg, kinds = ['ask_summary', 'learning'], fetcher = fetch) {
+  if (!cfg || !snapshotsEnabled(cfg, fetcher) || !kinds.length) return;
+  try {
+    const list = kinds.map(k => encodeURIComponent(k)).join(',');
+    const reqs = [
+      fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=in.(${list})`, {
+        method: 'DELETE',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+        signal: AbortSignal.timeout(5000)
+      })
+    ];
+    if (kinds.includes('ask_summary')) {
+      for (const prefix of ['rank:*', 'dash:*', 'drill:*', 'map:*']) {
+        reqs.push(fetcher(`${cfg.url}/rest/v1/report_snapshots?kind=like.${prefix}`, {
+          method: 'DELETE',
+          headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+          signal: AbortSignal.timeout(5000)
+        }));
+      }
+    }
+    await Promise.all(reqs);
+  } catch {
+    // Best-effort cache invalidation.
+  }
 }
 
 export function getSupabaseConfig(env = process.env) {
@@ -34,14 +177,15 @@ export function getSupabaseConfig(env = process.env) {
   return url && key ? { url, key } : null;
 }
 
-async function fetchAllRows(cfg, table, selectCols, fetcher = fetch) {
+async function fetchAllRows(cfg, table, selectCols, fetcher = fetch, filters = '') {
   const headers = {
     apikey: cfg.key,
     Authorization: `Bearer ${cfg.key}`,
     Prefer: 'count=exact'
   };
   const pageSize = 1000;
-  const firstRes = await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=0`, {
+  const base = `${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}${filters ? '&' + filters : ''}&order=id.asc`;
+  const firstRes = await fetcher(`${base}&limit=${pageSize}&offset=0`, {
     headers,
     signal: AbortSignal.timeout(20000)
   });
@@ -58,7 +202,7 @@ async function fetchAllRows(cfg, table, selectCols, fetcher = fetch) {
     const batch = offsets.slice(i, i + PAGE_FETCH_CONCURRENCY);
     const pages = await Promise.all(
       batch.map(async off => {
-        const res = await fetcher(`${cfg.url}/rest/v1/${table}?select=${encodeURIComponent(selectCols)}&limit=${pageSize}&offset=${off}`, {
+        const res = await fetcher(`${base}&limit=${pageSize}&offset=${off}`, {
           headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
           signal: AbortSignal.timeout(20000)
         });
@@ -315,6 +459,52 @@ export function buildAskSummaryAndPlacements(rows, fallbackAsk) {
   return { ask: { summary, placements }, roster };
 }
 
+export function buildAskMapSummary(rows) {
+  const csrLocations = {};
+  for (const row of rows) {
+    if (!askKpiIncluded(row) || !String(row.nik_siad || '').trim()) continue;
+    const {channel,mappedCtp,csrBucket} = mapSegmentAndChannel(row);
+    if (!mappedCtp) continue;
+    const area = channel === 'GraPARI' ? (String(row.area || '').trim() || 'Area belum tersedia') : '';
+    const region = String(row.regional || '').trim() || 'Region belum tersedia';
+    const unitId = row.unit_id != null ? String(row.unit_id).trim() : '';
+    const unitName = String(row.unit_name || '').trim() || 'Unit belum tersedia';
+    const keys = locKeys([channel,area,region,unitId,unitName]);
+    for (const key of keys) {
+      const counts = (csrLocations[key] ??= {});
+      counts[csrBucket] = (counts[csrBucket] || 0) + 1;
+    }
+  }
+  return {csrLocations};
+}
+
+export async function getSupabaseAskMapSummary(cfg, {month,fetcher=fetch}={}) {
+  if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month || '')) throw new Error('Invalid ASK map month');
+  const key = `${cfg.url}|${month}`;
+  const cached = ASK_MAP_CACHE.get(key);
+  if (cached && Date.now()-cached.ts < CACHE_TTL_MS) return cached.pending;
+  const mapSnapKey = `map:${month}`;
+  const after = new Date(`${month}-01T00:00:00Z`);
+  after.setUTCMonth(after.getUTCMonth()+1);
+  const filters = new URLSearchParams();
+  filters.append('periode_date',`gte.${month}-01`);
+  filters.append('periode_date',`lt.${after.toISOString().slice(0,10)}`);
+  const pending = (async () => {
+    const snap = await readReportSnapshot(cfg, mapSnapKey, null, fetcher);
+    if (snap) return snap;
+    const rows = await fetchAllRows(cfg,'ask_employees',ASK_MAP_SELECT,fetcher,filters.toString());
+    const result = rows.length ? buildAskMapSummary(rows) : null;
+    if (result) await writeReportSnapshot(cfg, mapSnapKey, result, '', fetcher);
+    return result;
+  })().catch(error => {
+    if (ASK_MAP_CACHE.get(key)?.pending === pending) ASK_MAP_CACHE.delete(key);
+    throw error;
+  });
+  if (ASK_MAP_CACHE.size >= 4) ASK_MAP_CACHE.delete(ASK_MAP_CACHE.keys().next().value);
+  ASK_MAP_CACHE.set(key,{ts:Date.now(),pending});
+  return pending;
+}
+
 function parsePeriodeInput(val) {
   const m = String(val || '').trim().match(/^([A-Za-z]+)\s+(\d{4})$/);
   if (!m) return '';
@@ -465,29 +655,194 @@ function buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari,
   };
 }
 
+export async function getSupabaseAskDashboard(cfg, { from, to, fallbackAsk = null, fetcher = fetch } = {}) {
+  const valid = month => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month);
+  if (!valid(from) || !valid(to) || from > to) {
+    throw new Error('Invalid ASK dashboard month range');
+  }
+  const now = Date.now();
+  const dashSnapKey = `dash:${from}:${to}`;
+  const needVersionCheck = !CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS;
+  const [versionResponse, dashSnapRow] = await Promise.all([
+    needVersionCheck ? fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+      signal: AbortSignal.timeout(10000)
+    }) : Promise.resolve(null),
+    readReportSnapshot(cfg, dashSnapKey, null, fetcher)
+  ]);
+  let versionChanged = false;
+  if (versionResponse) {
+    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+    const version = (await versionResponse.json())[0]?.confirmed_at || '';
+    CACHE.askVersionCheckedAt = Date.now();
+    if (CACHE.askDecisionVersion !== version) {
+      versionChanged = true;
+      invalidateAskCache();
+      ASK_SUMMARY_SNAP_CACHE.summary = null;
+      ASK_SUMMARY_SNAP_CACHE.ts = 0;
+      CACHE.askDecisionVersion = version;
+    }
+  }
+  if (ASK_SUMMARY_SNAP_CACHE.summary && Date.now() - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && ASK_SUMMARY_SNAP_CACHE.version === CACHE.askDecisionVersion) {
+    return { summary: ASK_SUMMARY_SNAP_CACHE.summary, months: Object.keys(ASK_SUMMARY_SNAP_CACHE.summary).sort() };
+  }
+  if (!versionChanged && dashSnapRow && dashSnapRow.summary) {
+    return dashSnapRow;
+  }
+  const snap = await readReportSnapshot(cfg, 'ask_summary', CACHE.askDecisionVersion, fetcher);
+  if (snap) {
+    ASK_SUMMARY_SNAP_CACHE.summary = snap;
+    ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+    ASK_SUMMARY_SNAP_CACHE.version = CACHE.askDecisionVersion;
+    return { summary: snap, months: Object.keys(snap).sort() };
+  }
+  const key = `${cfg.url}|${from}|${to}`;
+  const cached = ASK_RANGE_CACHE.get(key);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) return cached.pending;
+  const after = new Date(`${to}-01T00:00:00Z`);
+  after.setUTCMonth(after.getUTCMonth() + 1);
+  const filters = new URLSearchParams();
+  filters.append('periode_date', `gte.${from}-01`);
+  filters.append('periode_date', `lt.${after.toISOString().slice(0,10)}`);
+  const monthsRequest = fetcher(`${cfg.url}/rest/v1/rpc/cms_uploaded_months`, {
+    method: 'POST',
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({p_table:'ask_employees'}),
+    signal: AbortSignal.timeout(10000)
+  });
+  const pending = Promise.all([
+    fetchAllRows(cfg, 'ask_employees', ASK_SELECT, fetcher, filters.toString()),
+    monthsRequest,
+    typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+  ]).then(async ([rows, monthsResponse, fbAsk]) => {
+    const ask = buildAskSummaryAndPlacements(rows, fbAsk).ask;
+    const reportedMonths = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fbAsk?.summary || {});
+    const result = {summary:slimAskSummaryPayload(ask.summary), months:[...new Set([...reportedMonths,...Object.keys(ask.summary)])].sort()};
+    await writeReportSnapshot(cfg, dashSnapKey, result, CACHE.askDecisionVersion || '', fetcher);
+    return result;
+  }).catch(error => {
+    if (ASK_RANGE_CACHE.get(key)?.pending === pending) ASK_RANGE_CACHE.delete(key);
+    throw error;
+  });
+  ASK_RANGE_CACHE.set(key, {ts:Date.now(),pending});
+  return pending;
+}
+
+async function getSupabaseAskPeriodSource(cfg, { from, to, fallbackAsk = null, fetcher = fetch, kind } = {}) {
+  const valid = month => /^\d{4}-(?:0[1-9]|1[0-2])$/.test(month);
+  if (!valid(from) || !valid(to) || from > to) throw new Error('Invalid ASK report month range');
+  const cache = kind === 'tapping' ? ASK_TAPPING_CACHE : ASK_RANK_CACHE;
+  const select = kind === 'tapping' ? ASK_TAPPING_SELECT : ASK_RANK_SELECT;
+  const now = Date.now();
+  if (!CACHE.ask || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
+    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` }, signal: AbortSignal.timeout(10000)
+    });
+    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+    const version = (await versionResponse.json())[0]?.confirmed_at || '';
+    CACHE.askVersionCheckedAt = Date.now();
+    if (CACHE.askDecisionVersion !== version) {
+      invalidateAskCache();
+      CACHE.askDecisionVersion = version;
+    }
+  }
+  const first = new Date(`${from}-01T00:00:00Z`);
+  if (kind === 'ranking' && from === to) first.setUTCMonth(first.getUTCMonth() - 1);
+  const fetchedFrom = first.toISOString().slice(0,7);
+  const key = `${cfg.url}|${fetchedFrom}|${to}`;
+  for (const [cacheKey, entry] of cache) if (now - entry.ts >= CACHE_TTL_MS) cache.delete(cacheKey);
+  const cached = cache.get(key);
+  if (cached) return cached.pending;
+  for (const candidate of cache.values()) {
+    if (candidate.url !== cfg.url || candidate.from > fetchedFrom) continue;
+    if (candidate.to >= to) return candidate.pending;
+    if (candidate.result && candidate.to >= (candidate.result.availableMonths.at(-1) || '') && to > candidate.to) return candidate.pending;
+  }
+  const after = new Date(`${to}-01T00:00:00Z`);
+  after.setUTCMonth(after.getUTCMonth() + 1);
+  const fetchPeriodRows = async () => {
+    if (!snapshotsEnabled(cfg, fetcher) || fetchedFrom === to) {
+      const filters = new URLSearchParams();
+      filters.append('periode_date', `gte.${first.toISOString().slice(0,10)}`);
+      filters.append('periode_date', `lt.${after.toISOString().slice(0,10)}`);
+      return fetchAllRows(cfg, 'ask_employees', select, fetcher, filters.toString());
+    }
+    const monthFilters = [];
+    for (let cur = new Date(first); cur < after; cur.setUTCMonth(cur.getUTCMonth() + 1)) {
+      const mStart = cur.toISOString().slice(0, 10);
+      const next = new Date(cur);
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      const mEnd = next.toISOString().slice(0, 10);
+      const f = new URLSearchParams();
+      f.append('periode_date', `gte.${mStart}`);
+      f.append('periode_date', `lt.${mEnd}`);
+      monthFilters.push(f.toString());
+    }
+    const monthPages = await Promise.all(monthFilters.map(f => fetchAllRows(cfg, 'ask_employees', select, fetcher, f)));
+    return monthPages.flat();
+  };
+  const monthsRequest = fetcher(`${cfg.url}/rest/v1/rpc/cms_uploaded_months`, {
+    method: 'POST',
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({p_table:'ask_employees'}), signal: AbortSignal.timeout(10000)
+  });
+  const pending = Promise.all([
+    fetchPeriodRows(), monthsRequest,
+    typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+  ]).then(async ([rows, monthsResponse, fbAsk]) => {
+    const ask = buildAskSummaryAndPlacements(rows, fbAsk).ask;
+    const months = monthsResponse.ok ? (await monthsResponse.json()).map(item => item.bulan) : Object.keys(fbAsk?.placements || {});
+    return {ask, availableMonths:[...new Set([...months,...Object.keys(ask.placements)])].sort(), version: CACHE.askDecisionVersion || ''};
+  }).catch(error => {
+    if (cache.get(key)?.pending === pending) cache.delete(key);
+    throw error;
+  });
+  if (cache.size >= 4) cache.delete(cache.keys().next().value);
+  const entry = {ts:now,url:cfg.url,from:fetchedFrom,to,pending,result:null};
+  pending.then(result => { entry.result = result; }, () => {});
+  cache.set(key, entry);
+  return pending;
+}
+
+export const getSupabaseAskRankingSource = (cfg, options) => getSupabaseAskPeriodSource(cfg, {...options,kind:'ranking'});
+export const getSupabaseAskTappingSource = (cfg, options) => getSupabaseAskPeriodSource(cfg, {...options,kind:'tapping'});
+
 export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLearning = null, fetcher = fetch, kind = 'all' } = {}) {
-  const askSelect = 'periode_date,nik_siad,employee_name,job,job_name,ctp,business_model,kuadran_ask,area,regional,unit_id,unit_name,mitra_pengelola,attitude,skill,knowledge,to_1,to_2,to_3,ifest,tapping_attitude,tapping_skill,tapping_knowledge,skor_akhir,talent_pool,kpi_included,start_date_siad,end_date_siad,employee_status_siad,job_siad,job_name_siad,cek_job,cek_job_name,validasi_kpi,catatan_validasi,sumber_siad';
   const trSelect = 'nik_siad,nama,unit_grapari,regional,area,unit_type,fungsi_kerja,batch,nilai_pre_test,nilai_post_test,submit_survey,training,file,tanggal,jenis_training,metode';
   const btGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,area,region,create_date,kategori_bad_tiket';
   const btNonGrapariSelect = 'periode_input,source_bad_ticket,kip_symptomp,siad_creator,unit_name_creator,klasifikasi_unit_creator,create_date,kategori_bad_tiket';
   const btMobileSelect = 'case_type_3,tgl_tiket,created_date,bad_ticket,creator,unit_name,regional,ctp,bulan,site,area';
 
+  const cfgKey = `${cfg.url}|${cfg.key}`;
+  if (CACHE.cfgKey !== cfgKey) {
+    invalidateReportCache();
+    CACHE.cfgKey = cfgKey;
+  }
+
   const loadAsk = async () => {
-    // A small version lookup makes a confirmation visible across serverless instances.
-    const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
-      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
-    const version = (await versionResponse.json())[0]?.confirmed_at || '';
-    if (CACHE.askDecisionVersion !== version) {
-      invalidateReportCache();
-      CACHE.askDecisionVersion = version;
+    const now = Date.now();
+    const askWarm = Boolean(CACHE.ask && now - CACHE.askTs < CACHE_TTL_MS);
+    if (!askWarm || now - CACHE.askVersionCheckedAt >= VERSION_CHECK_TTL_MS) {
+      // A small version lookup makes a confirmation visible across serverless instances.
+      const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+        headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+      const version = (await versionResponse.json())[0]?.confirmed_at || '';
+      CACHE.askVersionCheckedAt = Date.now();
+      if (CACHE.askDecisionVersion !== version) {
+        invalidateAskCache();
+        CACHE.askDecisionVersion = version;
+      }
     }
     if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) return Promise.resolve({ ask: CACHE.ask, roster: CACHE.roster });
     if (!CACHE.askPending) {
-      CACHE.askPending = fetchAllRows(cfg, 'ask_employees', askSelect, fetcher)
-        .then(rows => buildAskSummaryAndPlacements(rows, fallbackAsk))
+      CACHE.askPending = Promise.all([
+        fetchAllRows(cfg, 'ask_employees', ASK_SELECT, fetcher),
+        typeof fallbackAsk === 'function' ? fallbackAsk() : fallbackAsk
+      ])
+        .then(([rows, fbAsk]) => buildAskSummaryAndPlacements(rows, fbAsk))
         .then(result => {
           CACHE.ask = result.ask;
           CACHE.roster = result.roster;
@@ -499,25 +854,102 @@ export async function getSupabaseDatasets(cfg, { fallbackAsk = null, fallbackLea
     return CACHE.askPending;
   };
 
-  const askResult = loadAsk();
-  if (kind === 'ask') return { ask: (await askResult).ask, learning: null };
+  if (kind === 'ask') {
+    const { ask } = await loadAsk();
+    return { ask, learning: null };
+  }
+
+  const loadRoster = async () => {
+    if (CACHE.roster && Date.now() - CACHE.askTs < CACHE_TTL_MS) return CACHE.roster;
+    if (CACHE.askPending) return (await CACHE.askPending).roster;
+    const rows = await fetchAllRows(cfg, 'ask_employees', ASK_ROSTER_SELECT, fetcher);
+    const roster = buildRosterFromRows(rows);
+    CACHE.roster = roster;
+    return roster;
+  };
 
   if (!CACHE.learning || Date.now() - CACHE.learningTs >= CACHE_TTL_MS) {
     if (!CACHE.learningPending) {
-      CACHE.learningPending = Promise.all([
-        askResult,
-        fetchAllRows(cfg, 'training_online', trSelect, fetcher),
-        fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
-        fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher)
-      ]).then(([{ roster }, trOnline, trOffline, btGrapari, btNonGrapari, btMobile]) => {
-        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fallbackLearning);
+      CACHE.learningPending = (async () => {
+        if (kind === 'learning') {
+          const snap = await readReportSnapshot(cfg, 'learning', null, fetcher);
+          if (snap) {
+            CACHE.learning = snap;
+            CACHE.learningTs = Date.now();
+            return CACHE.learning;
+          }
+        }
+        const [roster, trOnline, trOffline, btGrapari, btNonGrapari, btMobile, fbLearning] = await Promise.all([
+          kind === 'learning' ? loadRoster() : loadAsk().then(res => res.roster),
+          fetchAllRows(cfg, 'training_online', trSelect, fetcher),
+          fetchAllRows(cfg, 'training_offline', trSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_grapari', btGrapariSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_non_grapari', btNonGrapariSelect, fetcher),
+          fetchAllRows(cfg, 'bad_tickets_mobile', btMobileSelect, fetcher),
+          typeof fallbackLearning === 'function' ? fallbackLearning() : fallbackLearning
+        ]);
+        CACHE.learning = buildLearningFromSupabase(trOnline, trOffline, btGrapari, btNonGrapari, btMobile, roster, fbLearning);
         CACHE.learningTs = Date.now();
+        void writeReportSnapshot(cfg, 'learning', CACHE.learning, '', fetcher);
         return CACHE.learning;
-      }).finally(() => { CACHE.learningPending = null; });
+      })().finally(() => { CACHE.learningPending = null; });
     }
     await CACHE.learningPending;
   }
-  return { ask: (await askResult).ask, learning: CACHE.learning };
+  return { ask: kind === 'learning' ? null : (await loadAsk()).ask, learning: CACHE.learning };
+}
+
+const ASK_SUMMARY_SNAP_CACHE = { summary: null, ts: 0, version: null, pending: null };
+
+export async function getSupabaseAskSummary(cfg, { fallbackAsk = null, fetcher = fetch } = {}) {
+  const cfgKey = `${cfg.url}|${cfg.key}`;
+  if (CACHE.cfgKey !== cfgKey) {
+    invalidateReportCache();
+    ASK_SUMMARY_SNAP_CACHE.summary = null;
+    ASK_SUMMARY_SNAP_CACHE.ts = 0;
+    ASK_SUMMARY_SNAP_CACHE.version = null;
+    CACHE.cfgKey = cfgKey;
+  }
+  if (CACHE.ask && Date.now() - CACHE.askTs < CACHE_TTL_MS) {
+    return CACHE.ask.summary;
+  }
+  const now = Date.now();
+  if (ASK_SUMMARY_SNAP_CACHE.summary && now - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && now - CACHE.askVersionCheckedAt < VERSION_CHECK_TTL_MS) {
+    return ASK_SUMMARY_SNAP_CACHE.summary;
+  }
+  const versionResponse = await fetcher(`${cfg.url}/rest/v1/ask_monthly_confirmations?select=confirmed_at&order=confirmed_at.desc&limit=1`, {
+    headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}` },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!versionResponse.ok) throw new Error(`Supabase ASK decision version: ${versionResponse.status}`);
+  const version = (await versionResponse.json())[0]?.confirmed_at || '';
+  CACHE.askVersionCheckedAt = Date.now();
+  if (CACHE.askDecisionVersion !== version) {
+    invalidateAskCache();
+    ASK_SUMMARY_SNAP_CACHE.summary = null;
+    ASK_SUMMARY_SNAP_CACHE.ts = 0;
+    CACHE.askDecisionVersion = version;
+  }
+  if (ASK_SUMMARY_SNAP_CACHE.summary && Date.now() - ASK_SUMMARY_SNAP_CACHE.ts < CACHE_TTL_MS && ASK_SUMMARY_SNAP_CACHE.version === version) {
+    return ASK_SUMMARY_SNAP_CACHE.summary;
+  }
+  if (!ASK_SUMMARY_SNAP_CACHE.pending) {
+    ASK_SUMMARY_SNAP_CACHE.pending = (async () => {
+      const snap = await readReportSnapshot(cfg, 'ask_summary', version, fetcher);
+      if (snap) {
+        ASK_SUMMARY_SNAP_CACHE.summary = snap;
+        ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+        ASK_SUMMARY_SNAP_CACHE.version = version;
+        return snap;
+      }
+      const { ask } = await getSupabaseDatasets(cfg, { fallbackAsk, kind: 'ask', fetcher });
+      const slim = slimAskSummaryPayload(ask.summary);
+      void writeReportSnapshot(cfg, 'ask_summary', slim, version, fetcher);
+      ASK_SUMMARY_SNAP_CACHE.summary = slim;
+      ASK_SUMMARY_SNAP_CACHE.ts = Date.now();
+      ASK_SUMMARY_SNAP_CACHE.version = version;
+      return slim;
+    })().finally(() => { ASK_SUMMARY_SNAP_CACHE.pending = null; });
+  }
+  return ASK_SUMMARY_SNAP_CACHE.pending;
 }
