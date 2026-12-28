@@ -824,6 +824,7 @@ const server = createServer(async (request, response) => {
     assets['/ringkasan-ask.html'] = 'text/html; charset=utf-8';
   }
   assets['/logo/luna-logo.png'] = 'image/png';
+  assets['/logo/luna-avatar-chatbot.png'] = 'image/png';
   assets['/logo/luna-wordmark.svg'] = 'image/svg+xml';
   assets['/logo/luna-wordmark-light.svg'] = 'image/svg+xml';
   assets['/manrope.woff2'] = 'font/woff2';

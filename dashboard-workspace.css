@@ -4499,3 +4499,22 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 .canvas-ask-definition summary {cursor:pointer;font-size:12px;font-weight:700}
 .canvas-ask-definition summary:focus-visible {outline:2px solid var(--canvas-red-deep);outline-offset:2px}
 .canvas-ask-definition p {margin:6px 0 0;color:var(--canvas-muted);font-size:12px;line-height:1.45}
+
+/* Floating entry point for Tanya LUNA. */
+.luna-chat-widget{position:fixed;right:24px;bottom:24px;z-index:90}
+.luna-chat-widget summary{display:block;width:68px;height:68px;overflow:hidden;border:3px solid #fff;border-radius:50%;background:#e9f5ff;box-shadow:0 7px 24px #0b2b4e55;cursor:pointer;list-style:none}
+.luna-chat-widget summary::-webkit-details-marker{display:none}
+.luna-chat-widget summary img{display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+.luna-chat-widget summary:focus-visible,.luna-chat-panel-head button:focus-visible{outline:3px solid #2f6db5;outline-offset:3px}
+.luna-chat-widget[open] summary{box-shadow:0 0 0 3px #c8202e,0 7px 24px #0b2b4e55}
+.luna-chat-panel{position:absolute;right:0;bottom:82px;display:flex;flex-direction:column;width:min(380px,calc(100vw - 32px));height:min(590px,calc(100dvh - 120px));overflow:hidden;border:1px solid #d7e5f1;border-radius:18px;background:white;box-shadow:0 16px 48px #0b2b4e40}
+.luna-chat-panel-head{display:flex;align-items:center;gap:11px;padding:12px 15px;background:#0b2b4e;color:white}
+.luna-chat-panel-head>img{width:40px;height:40px;flex:none;border:2px solid #ffffffb0;border-radius:50%;object-fit:cover;object-position:center top;background:#e9f5ff}
+.luna-chat-panel-head>div{flex:1}
+.luna-chat-panel-head strong,.luna-chat-panel-head small{display:block}
+.luna-chat-panel-head small{margin-top:3px;color:#d8e8fa;font-size:11px}
+.luna-chat-online{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#65d9a2;vertical-align:1px}
+.luna-chat-panel-head button{border:0;background:transparent;color:white;font-size:28px;line-height:1;cursor:pointer}
+.luna-chat-panel iframe{flex:1;width:100%;border:0;background:#f4f7fb}
+.scroll-top-btn{bottom:104px}
+@media(max-width:560px){.luna-chat-widget{right:16px;bottom:16px}.luna-chat-panel{bottom:78px;height:min(550px,calc(100dvh - 110px))}.scroll-top-btn{bottom:96px}}
