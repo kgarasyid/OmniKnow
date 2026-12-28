@@ -1768,11 +1768,17 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
   label,score:dashboardAskAverage(currentTotals,currentTotals.dimensionSums[index]),
   previous:dashboardAskAverage(previousTotals,previousTotals.dimensionSums[index]),
  }));
+ const dimensionDescriptions = {
+  Attitude:'Perilaku sesuai service culture Telkomsel; dinilai dari tapping dan Checklist Attitude bulanan.',
+  Skill:'Keahlian melayani pelanggan; dinilai dari tapping kualitas interaksi bulanan.',
+  Knowledge:'Pengetahuan sesuai aturan layanan; dinilai dari tapping bulanan serta nilai TryOut dan iFest mingguan.',
+ };
  const compactGraPARI = singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1);
  const compactSummaryLayout = grapariAreaLayout || contactLayout;
  const dimensionCards = `<div class="canvas-ask-components" role="group" aria-label="Komponen ASK">${dimensionRows.map(row=>`<article class="canvas-ask-component" data-dimension="${row.label.toLowerCase()}">
      <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p></div>
      <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${!multiMonth&&Number.isFinite(row.previous)?`<span class="canvas-ask-change-badge">${dashboardAskOverviewDelta(row.score,row.previous,'poin',true)}<small title="${el(priorPeriod)}">${el(priorShort)} (${score(row.previous)})</small></span>`:''}</div>
+     <details class="canvas-ask-definition"><summary>Dasar penilaian</summary><p>${el(dimensionDescriptions[row.label])}</p></details>
     </article>`).join('')}</div>`;
  const lowest = rows=>{
   const ranked = rows.filter(row=>Number.isFinite(row.score)).sort((a,b)=>a.score-b.score);
