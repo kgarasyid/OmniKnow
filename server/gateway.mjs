@@ -27,9 +27,9 @@ export async function gateway(request,{root=new URL('../dist/',import.meta.url),
  const requireMicrosoft=process.env.AUTH_MODE==='microsoft';
  const requireSupabase=process.env.AUTH_MODE==='supabase';
  if(process.env.AUTH_MODE&&!requireMicrosoft&&!requireSupabase)return new Response('Authentication mode is invalid',{status:503,headers:base});
- if(path==='/login-illustration.jpg'){
+ if(path==='/login-illustration.jpg'||path==='/login-illustration-hd.png'){
   if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405,headers:base});
-  try{const image=await readFile(new URL('login-illustration.jpg',root));return new Response(request.method==='HEAD'?null:image,{headers:{...base,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=3600'}})}
+  try{const image=await readFile(new URL(path.slice(1),root));return new Response(request.method==='HEAD'?null:image,{headers:{...base,'Content-Type':path.endsWith('.png')?'image/png':'image/jpeg','Cache-Control':'public, max-age=3600'}})}
   catch{return new Response('Application unavailable',{status:503,headers:base})}
  }
  let c;if(requireMicrosoft){try{c=authConfig()}catch{return new Response(loginPage('Login belum dikonfigurasi. Pengelola perlu menyiapkan Microsoft Entra dan dua Object ID pengguna sebelum aplikasi dapat dibuka.'),{status:503,headers:loginHeaders})}}
