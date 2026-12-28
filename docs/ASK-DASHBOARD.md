@@ -68,3 +68,9 @@ Setelah sumber SIAD atau ASK clean berubah, bangun ulang snapshot privat dengan 
 - Slide 2 sudah tersedia di localhost dari tab asli Data ASK. Alurnya Nasional → CTP → Area/Region → Unit → rincian kuadran dan detail CSR.
 - Slide 3 memakai kartu Kelulusan Nasional yang sama. September mencatat High Attitude 3.957 (78,1%), High Skill 4.461 (88,0%), dan High Knowledge 4.162 (82,1%) dari 5.068 CSR. Pada pembaruan tampilan, beri keterangan High = skor ≥80.
 - Slide 4 memakai kartu Kelulusan per Segmen untuk menampilkan jumlah High, jumlah Low, dan % High untuk Attitude, Skill, dan Knowledge per segmen. Tambahan yang perlu disiapkan adalah tiga parameter terendah per dimensi. Cocokkan dulu sumber tapping, populasi, pembagi, dan rumus peringkat dengan report September. Narasi Attitude di slide menyebut 0% High untuk Call Center dan E-Care, sedangkan tabel mencatat 49,2% dan 66,2%. Pakai angka tabel yang telah cocok dengan tab Data ASK untuk indikator kelulusan.
+
+### Prioritas keputusan JOB/KPI manual
+
+Keputusan perpindahan JOB/KPI aktif melindungi bulan yang dicakupnya dari konfirmasi mapping. Mapping tersimpan tetap menjadi riwayat, tetapi tidak mengganti JOB, KPI, kuadran, atau validasi untuk bulan tersebut. Penyimpanan mapping baru pada bulan yang dilindungi ditolak dengan pesan untuk mengubah atau membatalkan keputusan manual terlebih dahulu. Keputusan KPI per bulan dan pengecualian nilai nol tetap diterapkan menurut aturan yang ada. Konfirmasi tanpa perubahan tidak membuat perlindungan JOB baru.
+
+Uji regresi: `node scripts/test-ask-manual-priority.mjs`. Perbaikan kode lokal tidak memperbarui deployment atau Supabase secara otomatis.

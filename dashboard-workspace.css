@@ -4487,3 +4487,8 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
   .canvas-ask-contact-csr .canvas-ask-area-csr-total {display:block}
   .canvas-ask-contact-csr .canvas-ask-area-csr-total > p {margin:8px 0 0}
 }
+
+.canvas-ask-definition {grid-column:1/-1;min-width:0;margin-top:6px;padding-top:6px;border-top:1px solid var(--canvas-panel-line);color:var(--canvas-text)}
+.canvas-ask-definition summary {cursor:pointer;font-size:12px;font-weight:700}
+.canvas-ask-definition summary:focus-visible {outline:2px solid var(--canvas-red-deep);outline-offset:2px}
+.canvas-ask-definition p {margin:6px 0 0;color:var(--canvas-muted);font-size:12px;line-height:1.45}

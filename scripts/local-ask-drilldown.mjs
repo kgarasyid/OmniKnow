@@ -220,17 +220,10 @@ export function localAskDrilldown(data, query) {
     if (view==='talent') return [{...row,id:nik,month}];
     return [{...row,id:nik,...(['ranking','roster'].includes(view)?{attitude,skill,knowledge}:{})}];
   });
-  const useFullAskRanking = view === 'ranking' && query.get('bottomBy') === 'ctp';
-  const rankingMonths = useFullAskRanking
-    ? (() => {
-        const yearPrefix = (endMonth || startMonth || '').slice(0, 4);
-        const allYear = Object.keys(data.placements || {}).filter(m => !yearPrefix || m.startsWith(yearPrefix + '-')).sort();
-        return allYear.length ? allYear : months;
-      })()
-    : months;
-  const isMultiMonthRanking = useFullAskRanking ? rankingMonths.length > 1 : (['ranking','roster'].includes(view) && months.length > 1 && !exportAll);
-  let rows = rowsForMonths((useFullAskRanking || isMultiMonthRanking) ? [rankingMonths[rankingMonths.length - 1]] : months);
-  if (useFullAskRanking || isMultiMonthRanking) {
+  const rankingMonths = months;
+  const isMultiMonthRanking = ['ranking','roster'].includes(view) && months.length > 1 && !exportAll;
+  let rows = rowsForMonths(isMultiMonthRanking ? [rankingMonths[rankingMonths.length - 1]] : months);
+  if (isMultiMonthRanking) {
     const history = new Map();
     for (const m of rankingMonths) {
       for (const r of rowsForMonths(monthsInScope(data.placements, m, m))) {
@@ -251,6 +244,17 @@ export function localAskDrilldown(data, query) {
     });
   }
   if (view === 'ranking') {
+    const minimumMonths = query.get('minMonths') === '3' ? 3 : query.get('minMonths') === '2' ? 2 : 1;
+    if (minimumMonths > 1 && !months.includes(endMonth)) rows = [];
+    const limitedHistoryRows = minimumMonths > 1
+      ? rows.filter(row => (row.threeMonthCount ?? 1) < minimumMonths)
+      : [];
+    if (minimumMonths > 1) rows = rows.filter(row => (row.threeMonthCount ?? 1) >= minimumMonths);
+    const limitedHistory = records => ({
+      total: records.length,
+      rows: records.toSorted(byName).map(({id,name,channel,areaSite,unit,score,threeMonthCount}) =>
+        ({id,name,channel,areaSite,unit,score,threeMonthCount})),
+    });
     const requestedLimit = query.get('limit');
     const limit = requestedLimit === '5' ? 5 : requestedLimit === '10' ? 10 : !channel ? 10 : 5;
     let comparison;
@@ -299,18 +303,21 @@ export function localAskDrilldown(data, query) {
     };
     const result = {
       total: rows.length,
+      ...(minimumMonths > 1 ? {limitedHistory:limitedHistory(limitedHistoryRows)} : {}),
       ...(isMultiMonthRanking ? { multiMonth: true, monthCount: rankingMonths.length, periodRange: [rankingMonths[0], rankingMonths[rankingMonths.length - 1]] } : {}),
       top: ranking(-1),
       topPerfectExtras: tieExtras(-1),
       bottomTieExtras: tieExtras(1),
-      ...(comparison && !useFullAskRanking ? {comparison} : {}),
+      ...(comparison ? {comparison} : {}),
     };
     if (query.get('bottomBy') === 'ctp') {
       const rankingsByCtp = [...channels].flatMap(channel=>{
         const current = rows.filter(row=>row.channel===channel);
-        if (!current.length) return [];
+        const limited = limitedHistoryRows.filter(row=>row.channel===channel);
+        if (!current.length && !limited.length) return [];
         const previous = previousRows.filter(row=>row.channel===channel);
         return [{channel,total:current.length,top:ranking(-1,current,previous),topPerfectExtras:tieExtras(-1,current,previous),bottom:ranking(1,current,previous),bottomTieExtras:tieExtras(1,current,previous),
+          ...(minimumMonths > 1 ? {limitedHistory:limitedHistory(limited)} : {}),
           ...(comparison ? {comparison:{...comparison,available:previous.length>0}} : {})}];
       });
       return {...result,rankingsByCtp};

@@ -42,6 +42,7 @@ export function applyAskTransferKpiOverrides(rows,confirmations,events){
   return {
    ...row,
    job:decision.targetJob,
+   ask_manual_job_decision:{month:decision.month,decision:decision.decision,confirmedBy:decision.confirmedBy},
    kpi_included:included,
    ask_transfer_kpi_override:included,
    kuadran_ask:included&&!['Non Agent','SPV Non Agent','TL Non Agent','CS SAR'].includes(decision.targetJob)?quadrantFor(row):'Non Kuadran',

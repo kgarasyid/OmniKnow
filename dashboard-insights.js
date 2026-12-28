@@ -1770,9 +1770,15 @@ function dashboardAskReport({scope,channel,period,priorPeriod,priorShort,compari
  }));
  const compactGraPARI = singleUnit && cohortGroups.some(group=>group.id==='grapari' && group.rows.length===1);
  const compactSummaryLayout = grapariAreaLayout || contactLayout;
+ const dimensionDescriptions = {
+  Attitude:'Perilaku sesuai service culture Telkomsel; dinilai dari tapping dan Checklist Attitude bulanan.',
+  Skill:'Keahlian melayani pelanggan; dinilai dari tapping kualitas interaksi bulanan.',
+  Knowledge:'Pengetahuan sesuai aturan layanan; dinilai dari tapping bulanan serta nilai TryOut dan iFest mingguan.',
+ };
  const dimensionCards = `<div class="canvas-ask-components" role="group" aria-label="Komponen ASK">${dimensionRows.map(row=>`<article class="canvas-ask-component" data-dimension="${row.label.toLowerCase()}">
      <div><h4><span class="canvas-ask-dimension-icon">${dashboardChannelIcon(DASHBOARD_ASK_DIMENSION_ICONS[row.label])}</span>${el(row.label)}</h4><p>${ytd?'rata-rata YTD':range?'rata-rata periode':scope==='Nasional'&&allChannels?'rata-rata nasional':'rata-rata cakupan'}</p></div>
      <div class="canvas-ask-component-value"><strong class="${scoreColor(row.score,row.previous)}">${score(row.score)}</strong>${!multiMonth&&Number.isFinite(row.previous)?`<span class="canvas-ask-change-badge">${dashboardAskOverviewDelta(row.score,row.previous,'poin',true)}<small title="${el(priorPeriod)}">${el(priorShort)} (${score(row.previous)})</small></span>`:''}</div>
+     <details class="canvas-ask-definition"><summary>Dasar penilaian</summary><p>${el(dimensionDescriptions[row.label])}</p></details>
     </article>`).join('')}</div>`;
  const lowest = rows=>{
   const ranked = rows.filter(row=>Number.isFinite(row.score)).sort((a,b)=>a.score-b.score);
@@ -2503,7 +2509,7 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    askKpiItems:[kpis[0],kpis[1]],
    ranking:`<section class="canvas-panel canvas-ask-rankings${dashboardUnit?' is-unit':''}" aria-labelledby="canvas-ask-ranking-title">
     <div class="canvas-ask-section-heading"><h3 id="canvas-ask-ranking-title" tabindex="-1">${shortUnitRanking?'Peringkat ASK per Unit':`Top &amp; Bottom ${rankingLimit} ASK per ${rankingLevel}`}</h3>
-     <p>${el(detailScope)} · ${number.format(covered)} CSR dinilai · ${ytd?'Skor valid terakhir tiap CSR':'Skor ASK berbobot /100'}</p></div>
+     <p>${el(askScopeLabel)} · ${number.format(covered)} CSR dinilai · AVG Skor Akhir 3 bulan terakhir (lengkap 3 bulan)</p></div>
     <div class="canvas-ask-rank-result"${covered?` data-ask-ranking="${rankingLimit}"`:''}${rankBottomByCtp?' data-ask-ranking-bottom="ctp"':''}${shortUnitRanking?' data-ask-ranking-small="true"':''}${!multiMonth?` data-ask-ranking-prior="${el(priorLabel)}" data-ask-ranking-prior-short="${el(priorShort)}"`:''} aria-live="polite"><p>${covered?'<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat peringkat ASK…</span></span>':'Belum ada skor ASK untuk cakupan ini.'}</p></div>
     <details class="canvas-ask-inline-list canvas-ask-roster" data-ask-roster aria-label="Daftar semua CSR">
      <summary>Daftar Semua CSR <span>Buka / tutup daftar</span></summary>

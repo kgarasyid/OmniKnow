@@ -4,13 +4,14 @@ export const mappingValues=row=>Object.fromEntries(fields.map(k=>[k,row[k]??null
 export function applyMapping(rows,records){
  return rows.map(row=>{
   const record=records[row.nik_siad+'|'+String(row.periode_date).slice(0,7)];
-  return record?.after?{...row,...record.after,ask_transfer_kpi_override:record.after.kpi_included===true}:row;
+  return record?.after&&!row.ask_manual_job_decision?{...row,...record.after,ask_transfer_kpi_override:record.after.kpi_included===true}:row;
  });
 }
 export function planMapping(input,event,rows,previous){
  if(!event||!['mapping','keep'].includes(input.decision)||String(input.note||'').trim().length<3||String(input.confirmedBy||'').trim().length<2)throw new Error('Pilih keputusan, alasan dan nama pengonfirmasi.');
  const row=rows.find(r=>String(r.nik_siad)===event.nik&&r.periode_date.slice(0,7)===event.month);
  if(!row)throw new Error('Baris ASK tidak ditemukan.');
+ if(row.ask_manual_job_decision)throw new Error('Bulan ini memiliki keputusan JOB/KPI manual. Ubah atau batalkan keputusan tersebut terlebih dahulu; mapping tidak dapat menimpanya.');
  const original=previous?.original||mappingValues(row);
  let after=mappingValues(row);
  if(input.decision==='mapping'){
