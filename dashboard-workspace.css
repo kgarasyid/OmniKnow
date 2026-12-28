@@ -4130,11 +4130,6 @@ button.canvas-quadrant-select::after {
 .ask-four-month-table tbody .ask-summary-score,.ask-four-month-table tbody .ask-summary-rank{color:#172b47;font-weight:750;background:#fff4f6;text-align:center}
 .ask-four-month-table tbody tr:nth-child(even) .ask-summary-score,.ask-four-month-table tbody tr:nth-child(even) .ask-summary-rank{background:#ffeef2}
 .ask-four-month-table tbody td.ask-summary-score.is-low-score{color:#b91c1c;background:#fef2f2}
-.ask-four-month-table.is-ask-ranking tbody th{min-width:210px;max-width:260px}
-.ask-ranking-quick-result,.ask-avg-months{display:block;margin-top:4px;color:#52657c;font-size:11px;font-weight:600;white-space:normal}
-.ask-four-month-table.is-ask-ranking .ask-ranking-quick-result{color:#172b47}
-.ask-four-month-table.is-ask-ranking tbody tr:nth-child(even) th{background:#f8fafc}
-.ask-four-month-table.is-ask-ranking tbody tr:hover th{background:#fff5f7}
 .ask-table-hint{margin:0 0 9px;color:#475569;font-size:12px;line-height:1.45}
 .ask-four-month-table{scrollbar-color:#b7c3d3 #f1f5f9;scrollbar-gutter:stable}
 .ask-four-month-table .is-num{text-align:center;font-variant-numeric:tabular-nums}
