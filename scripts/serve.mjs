@@ -816,6 +816,7 @@ const server = createServer(async (request, response) => {
   }
   const assets = {'/dashboard-period.js':'text/javascript; charset=utf-8','/dashboard-insights.js':'text/javascript; charset=utf-8','/dashboard-downloads.js':'text/javascript; charset=utf-8','/survey-monitor.js':'text/javascript; charset=utf-8','/survey-feed-template.gs':'text/plain; charset=utf-8','/dashboard-workspace.js':'text/javascript; charset=utf-8','/dashboard-workspace.css':'text/css; charset=utf-8','/help.html':'text/html; charset=utf-8','/help.js':'text/javascript; charset=utf-8'};
   assets['/login-illustration.jpg'] = 'image/jpeg';
+  assets['/login-illustration-hd.png'] = 'image/png';
   if (!isPreview) {
     assets['/ringkasan-ask.html'] = 'text/html; charset=utf-8';
   }
