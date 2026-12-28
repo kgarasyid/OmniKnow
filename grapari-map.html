@@ -833,6 +833,7 @@ async function showSiteMap(month) {
   nationalQuery.placeholder = 'Contoh: Bandung atau Site 2';
   legend.textContent = 'Peta Indonesia';
   const isCare = mapChannel === 'E-Care';
+  let mapPeriodLabel = '';
   const iconLabel = isCare ? 'telepon' : 'tower';
   note.textContent = `Pilih ikon ${iconLabel} untuk melihat distribusi ASK unit ${mapChannel}. Titik menunjukkan lokasi kota.`;
   const detail = document.createElement('p');
@@ -843,7 +844,8 @@ async function showSiteMap(month) {
   drawMap();
 
   const unitPrefix = isCare ? 'ecare ' : 'cc ';
-  const cities = Object.fromEntries(mapCities.map(city=>[unitPrefix+city.name.toLowerCase(),city]));
+  const siteUnitKey = name=>normalizeUnit(name).replace(/[^a-z0-9]/g,'');
+  const cities = Object.fromEntries(mapCities.map(city=>[siteUnitKey(unitPrefix+city.name),city]));
   const siteControls = document.querySelector('.area-controls');
   siteControls.setAttribute('aria-label','Pilih site '+mapChannel);
   const siteButtons = new Map([['Semua','Semua'],...Object.values(cities).map(city=>[city.site,`${city.site} · ${city.name}`])].map(([key,label])=>{
@@ -859,6 +861,12 @@ async function showSiteMap(month) {
   const selectSiteButton = name=>{
     for (const [site,button] of siteButtons) button.setAttribute('aria-pressed',String(site===name));
   };
+  const showRequestedEmptySite = periodLabel=>{
+    const city = Object.values(cities).find(item=>siteUnitKey(mapQuery.get('unit'))===siteUnitKey(unitPrefix+item.name));
+    if (!city || sitePins.some(pin=>pin.dataset.site===city.site)) return;
+    selectSiteButton(city.site);
+    detail.textContent = `${mapChannel} · ${city.site} ${city.name} · 0 CSR · ${periodLabel}`;
+  };
   resetSiteMap = ()=>{
     resetNationalSearch();
     selectSiteButton('Semua');
@@ -870,7 +878,15 @@ async function showSiteMap(month) {
     sendMapScope();
   });
   for (const {site} of Object.values(cities)) {
-    siteButtons.get(site).addEventListener('click',()=>sitePins.find(pin=>pin.dataset.site===site)?.click());
+    siteButtons.get(site).addEventListener('click',()=>{
+      const pin = sitePins.find(item=>item.dataset.site===site);
+      if (pin) return pin.click();
+      const city = mapCities.find(item=>item.site===site);
+      selectSiteButton(site);
+      for (const item of sitePins) item.setAttribute('aria-pressed','false');
+      detail.textContent = `${mapChannel} · ${site} ${city.name} · 0 CSR · ${mapPeriodLabel}`;
+      sendMapScope('',city.name==='Bandung'?'Jabar':'Jateng',`${isCare?'E-Care':'CC'} ${city.name}`,'',true);
+    });
   }
   const searchKey = text=>text.toLowerCase().replace(/[^a-z0-9]/g,'');
   nationalSearch.addEventListener('submit',event=>{
@@ -902,14 +918,17 @@ async function showSiteMap(month) {
     : '<path d="m6 22 6-13 6 13M8 18h8M10 14h4M8.5 4.5a5 5 0 0 0 0 7m7-7a5 5 0 0 1 0 7M6 2a8.5 8.5 0 0 0 0 12m12-12a8.5 8.5 0 0 1 0 12"/><circle cx="12" cy="8" r="1"/>';
   try {
     const {units,periodLabel} = await readMapRoster(month);
-    const mappedUnits = units.filter(({unit})=>Object.hasOwn(cities,normalizeUnit(unit)));
+    mapPeriodLabel = periodLabel;
+    const mappedUnits = units.filter(({unit})=>Object.hasOwn(cities,siteUnitKey(unit)));
     if (!mappedUnits.length) {
       summary.textContent = 'Lokasi '+mapChannel+' belum tersedia untuk filter ini.';
-      detail.textContent = '';
+      for (const button of siteButtons.values()) button.disabled = false;
+      detail.textContent = 'Semua lokasi '+mapChannel;
+      showRequestedEmptySite(periodLabel);
       return;
     }
     for (const {region,id,unit,count} of mappedUnits) {
-      const city = cities[normalizeUnit(unit)];
+      const city = cities[siteUnitKey(unit)];
       const point = projectLocation(city);
       const line = document.createElementNS(leaders.namespaceURI,'line');
       line.setAttribute('class','site-leader');
@@ -953,12 +972,12 @@ async function showSiteMap(month) {
     }
     for (const [site,button] of siteButtons) {
       const pins = site==='Semua' ? sitePins : sitePins.filter(pin=>pin.dataset.site===site);
-      const count = pins.length;
       const csrTotal = pins.reduce((sum,pin)=>sum+Number(pin.dataset.count || 0),0);
       const baseLabel = button.dataset.label || site;
       button.textContent = csrTotal ? `${baseLabel} · ${mapNumber.format(csrTotal)}` : baseLabel;
-      button.disabled = site!=='Semua' && count===0;
+      button.disabled = false;
     }
+    showRequestedEmptySite(periodLabel);
     nationalQuery.disabled = false;
     nationalSearch.querySelector('[type=submit]').disabled = false;
     summary.textContent = mappedUnits.length+' unit · '+periodLabel;

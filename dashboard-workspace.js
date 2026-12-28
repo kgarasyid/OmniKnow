@@ -119,6 +119,12 @@ function dashboardReportAreaLabel() {
   return dashboardReportAreas.join(', ');
 }
 
+function dashboardSingleGraPARIArea() {
+  if (ctp!=='GraPARI' || dashboardUnit) return '';
+  const selected = dashboardReportAreas===null ? ctpScope : dashboardReportAreas.length===1 ? dashboardReportAreas[0] : '';
+  return DASHBOARD_AREAS.slice(0,4).includes(selected) ? selected : '';
+}
+
 function dashboardAreaControl() {
   const checked = value=>dashboardReportAreas===null || dashboardReportAreas.includes(value);
   return `<div class="field dw-area-field"><span>Area</span>
@@ -224,7 +230,7 @@ function dashboardWorkbookUnits() {
 
 function applyDashboardMapScope({mapArea='',mapRegion='',unit='',unitId=''}) {
   const channel = dashboardChannelLabel();
-  const normalized = name=>name.trim().toLowerCase();
+  const normalized = name=>String(name || '').toLowerCase().replace(/[^a-z0-9]/g,'');
   const matched = unit && dashboardWorkbookUnits().find(([,parts])=>
     parts[0]===channel && (unitId ? parts[3]===unitId : normalized(parts[4])===normalized(unit)) &&
     (!mapArea || parts[1]===mapArea) && (!mapRegion || parts[2]===mapRegion));
