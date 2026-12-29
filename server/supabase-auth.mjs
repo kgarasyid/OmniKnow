@@ -19,6 +19,7 @@ export function supabaseAuthConfig(env = process.env) {
   const secret = env.AUTH_SESSION_SECRET || '';
   const origin = env.AUTH_ORIGIN || '';
   const loginMethod = env.AUTH_LOGIN_METHOD || 'otp';
+  const userAccess = env.AUTH_USER_ACCESS || 'allowlist';
   const allowed = (env.AUTH_ALLOWED_USER_IDS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   const admins = (env.AUTH_ADMIN_USER_IDS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
   let parsedOrigin;
@@ -26,9 +27,14 @@ export function supabaseAuthConfig(env = process.env) {
   if (!/^https:\/\/[^/]+$/.test(url) || !key || key === env.SUPABASE_SERVICE_ROLE_KEY || key.startsWith('sb_secret_') || secret.length < 43 || !['otp','password'].includes(loginMethod) ||
       parsedOrigin.pathname !== '/' || parsedOrigin.search || parsedOrigin.hash || parsedOrigin.username || parsedOrigin.password ||
       !(parsedOrigin.protocol === 'https:' || (parsedOrigin.protocol === 'http:' && ['localhost','127.0.0.1'].includes(parsedOrigin.hostname) && env.VERCEL !== '1')) ||
-      !allowed.length || allowed.some(id => !guid.test(id)) || admins.some(id => !guid.test(id) || !allowed.includes(id)) ||
+      !['allowlist','all_authenticated'].includes(userAccess) || (userAccess === 'allowlist' && !allowed.length) ||
+      allowed.some(id => !guid.test(id)) || admins.some(id => !guid.test(id) || (userAccess === 'allowlist' && !allowed.includes(id))) ||
       new Set(allowed).size !== allowed.length || new Set(admins).size !== admins.length) throw Error('AUTH_NOT_CONFIGURED');
-  return { url, key, secret, origin: parsedOrigin.origin, secure: parsedOrigin.protocol === 'https:', allowed, admins, loginMethod };
+  return { url, key, secret, origin: parsedOrigin.origin, secure: parsedOrigin.protocol === 'https:', allowed, admins, loginMethod, userAccess };
+}
+
+function userAllowed(uid, config) {
+  return config.userAccess === 'all_authenticated' || config.allowed.includes(uid);
 }
 
 function cookie(value, config, age) {
@@ -39,7 +45,7 @@ export function supabaseSession(request, config) {
   const matches = (request.headers.get('cookie') || '').split(';').map(x => x.trim()).filter(x => x.startsWith('omniknow_session='));
   if (matches.length !== 1) return null;
   const value = unseal(matches[0].slice('omniknow_session='.length), config);
-  if (value?.type !== 'supabase' || !config.allowed.includes(value.uid)) return null;
+  if (value?.type !== 'supabase' || !userAllowed(value.uid, config)) return null;
   return { userId: value.uid, role: config.admins.includes(value.uid) ? 'admin' : 'user' };
 }
 
@@ -88,7 +94,7 @@ export async function supabaseAuthRoute(request, path, config, fetcher = fetch) 
     if (!response.ok) throw Error('LOGIN_FAILED');
     const data = await response.json();
     const uid = String(data.user?.id || '').toLowerCase();
-    if (!guid.test(uid) || !config.allowed.includes(uid) || String(data.user?.email || '').toLowerCase() !== email) throw Error('ACCESS_DENIED');
+    if (!guid.test(uid) || !userAllowed(uid, config) || String(data.user?.email || '').toLowerCase() !== email) throw Error('ACCESS_DENIED');
     const expires = Math.floor(Date.now() / 1000) + 3600;
     return new Response(null, { status: 303, headers: { ...headers, Location: '/', 'Set-Cookie': cookie(seal({ type: 'supabase', uid, exp: expires }, config), config, 3600) } });
   } catch {
