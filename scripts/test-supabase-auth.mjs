@@ -23,6 +23,10 @@ try {
   assert.throws(() => supabaseAuthConfig({ ...env, SUPABASE_AUTH_KEY: env.SUPABASE_SERVICE_ROLE_KEY }));
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_SESSION_SECRET: 'short' }));
   assert.throws(() => supabaseAuthConfig({ ...env, AUTH_LOGIN_METHOD: 'unknown' }));
+  assert.throws(() => supabaseAuthConfig({ ...env, AUTH_USER_ACCESS: 'unknown' }));
+  assert.throws(() => supabaseAuthConfig({ ...env, AUTH_ALLOWED_USER_IDS: '' }));
+  const automaticConfig = supabaseAuthConfig({ ...env, AUTH_USER_ACCESS: 'all_authenticated', AUTH_ALLOWED_USER_IDS: '' });
+  assert.equal(automaticConfig.userAccess, 'all_authenticated');
   const userOnlyConfig = supabaseAuthConfig({ ...env, AUTH_ADMIN_USER_IDS: '' });
   assert.deepEqual(userOnlyConfig.admins, []);
 
@@ -89,6 +93,17 @@ try {
   const denied = await gateway(request('/auth/verify', { method: 'POST', body: { email: 'outsider@example.test', token: '123456' } }), { fetcher: deniedFetcher });
   assert.equal(denied.status, 403);
   assert.equal(denied.headers.get('set-cookie'), null);
+  process.env.AUTH_USER_ACCESS = 'all_authenticated';
+  process.env.AUTH_ALLOWED_USER_IDS = '';
+  assert.equal((await gateway(request('/'))).status, 401);
+  const automatic = await gateway(request('/auth/verify', { method: 'POST', body: { email: 'outsider@example.test', token: '123456' } }), { fetcher: deniedFetcher });
+  assert.equal(automatic.status, 303);
+  const automaticCookie = automatic.headers.get('set-cookie').split(';')[0];
+  assert.equal(supabaseSession(request('/', { cookie: automaticCookie }), supabaseAuthConfig()).role, 'user');
+  assert.equal(supabaseSession(request('/', { cookie: automaticCookie }), automaticConfig).role, 'user');
+  assert.equal((await gateway(request('/cms', { cookie: automaticCookie }))).status, 403);
+  delete process.env.AUTH_USER_ACCESS;
+  process.env.AUTH_ALLOWED_USER_IDS = env.AUTH_ALLOWED_USER_IDS;
   process.env.AUTH_ADMIN_USER_IDS = user;
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).role, 'admin');
   process.env.AUTH_ADMIN_USER_IDS = admin;
@@ -125,6 +140,12 @@ try {
   assert.equal(badPassword.headers.get('set-cookie'), null);
   const outsiderPassword = await gateway(request('/auth/password', {method:'POST',body:{email:'outsider@example.test',password:'fictional-test-password'}}), {fetcher:async()=>Response.json({user:{id:outsider,email:'outsider@example.test'}})});
   assert.equal(outsiderPassword.status, 403);
+  process.env.AUTH_USER_ACCESS = 'all_authenticated';
+  process.env.AUTH_ALLOWED_USER_IDS = '';
+  const automaticPassword = await gateway(request('/auth/password', {method:'POST',body:{email:'outsider@example.test',password:'fictional-test-password'}}), {fetcher:async()=>Response.json({user:{id:outsider,email:'outsider@example.test'}})});
+  assert.equal(automaticPassword.status, 303);
+  assert.equal(supabaseSession(request('/', {cookie:automaticPassword.headers.get('set-cookie').split(';')[0]}), supabaseAuthConfig()).role, 'user');
+  assert.equal((await gateway(request('/auth/password', {method:'POST',body:{email:'outsider@example.test',password:'wrong-password'}}), {fetcher:async()=>new Response(null,{status:400})})).status, 403);
   process.env.SUPABASE_AUTH_KEY = '';
   assert.equal((await gateway(request('/'))).status, 503);
 } finally {
