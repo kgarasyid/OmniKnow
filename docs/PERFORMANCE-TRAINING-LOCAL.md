@@ -14,9 +14,11 @@ Pada rentang bulan, tabel Bad Ticket Fixed dan Mobile menampilkan satu kolom unt
 
 Pemantauan menggunakan kehadiran pertama pada materi Bad Ticket untuk setiap pasangan NIK SIAD dan CTP. Temuan Fixed dan Mobile dihitung terpisah berdasarkan tanggal pembuatan tiket: 30 hari sebelum training (`D-30` sampai `D-1`) dan 30 hari sesudah (`D+1` sampai `D+30`). Hari training tidak masuk. Setiap baris temuan dihitung, termasuk bila ID tiket berulang; ID tidak dideduplikasi. Peserta hanya masuk perbandingan layanan bila rentang tanggal sumber tiket mencakup kedua jendela. Filter periode memilih tanggal kehadiran pertama; filter lokasi memilih lokasi pada catatan training.
 
-Pada tabel nasional Bad Ticket Fixed dan Mobile, total per CTP tetap ringkas. Panel “Lihat rincian Area, Site & kategori” di bawahnya memiliki tab **Fixed** dan **Mobile**; pilih salah satu untuk melihat tabel lokasi, bar chart GraPARI Area 1–4, dan rincian kategori. Temuan tanpa Area tetap ditampilkan dalam tabel dan total, tetapi tidak dimasukkan ke batang Area 1–4. Rincian mengikuti filter aktif dan tetap tertutup saat pertama kali ditampilkan.
+Pada tabel nasional Bad Ticket Fixed dan Mobile, total per CTP tetap ringkas. Panel “Lihat rincian Area, Site & kategori” di bawahnya memiliki tab **Fixed** dan **Mobile**; pilih salah satu untuk melihat tabel lokasi dan rincian kategori. Temuan tanpa Area tetap ditampilkan dalam tabel dan total, tetapi tidak dimasukkan ke batang Area 1–4. Rincian mengikuti filter aktif dan tetap tertutup saat pertama kali ditampilkan.
 
 Fixed dan Mobile masing-masing ditampilkan sebagai satu kartu: tabel jumlah temuan per CTP di atas, Top 5 kategori di bawah. Setiap peringkat menjumlahkan temuan dari tiga CTP hanya untuk layanan tersebut, lalu menampilkan kontribusi masing-masing CTP.
+
+Di samping setiap kartu, grafik batang GraPARI menunjukkan total Area 1–4. Satu bulan menghasilkan satu segmen per batang; rentang beberapa bulan menumpuk segmen per bulan dengan legenda. Temuan tanpa Area tetap berada dalam total tabel GraPARI dan diberi catatan terpisah pada grafik.
 
 Angka sebelum/sesudah adalah **jumlah Bad Ticket**, bukan tingkat kesalahan. Data total tiket yang ditangani tiap agen belum tersedia sebagai penyebut. Rentang tanggal sumber juga belum membuktikan semua hari dan semua tiket lengkap. Karena itu hasil ini adalah perubahan teramati, bukan bukti bahwa training menjadi penyebabnya. Cocokkan angka peserta dan kategori dengan pemilik sumber sebelum menggunakan laporan ini sebagai KPI resmi.
 

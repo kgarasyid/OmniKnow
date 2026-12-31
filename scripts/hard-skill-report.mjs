@@ -182,6 +182,7 @@ function badTicketReport(data, query, months, reportArea) {
     const serviceRows = members.filter(row => row.service === service);
     const currentRows = serviceRows.filter(inPeriod);
     const previousRows = months.length === 1 ? serviceRows.filter(row => row.month === prior) : [];
+    const coverage = new Set([...serviceRows.map(row => row.month), ...(service === 'Mobile' ? mobileMonths : [])]);
     const labelOf = row => channelName === 'GraPARI' ? row.area || 'Area belum tercatat' : siteLabel(row);
     const labels = channelName === 'GraPARI' ? [...grapariAreas] : [];
     for (const row of [...currentRows,...previousRows]) {
@@ -190,6 +191,7 @@ function badTicketReport(data, query, months, reportArea) {
     }
     return labels.map(label => ({label,
       count:sum(currentRows.filter(row => labelOf(row) === label)),
+      monthly:monthCounts(serviceRows.filter(row => labelOf(row) === label),coverage),
       prior:months.length === 1 && serviceRows.some(row => row.month === prior)
         ? sum(previousRows.filter(row => labelOf(row) === label)) : null,
     }));
