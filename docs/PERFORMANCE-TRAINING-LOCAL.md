@@ -10,7 +10,7 @@ Buka `http://127.0.0.1:5174`, pilih tab **Performance Bad Ticket & Training**, l
 
 Pemilih **Periode Bulan** menyediakan mode **Satu bulan** dan **Rentang bulan**. Untuk rentang, pilih bulan awal lalu bulan akhir dan tekan **Terapkan**. Rentang berlaku untuk seluruh dashboard, termasuk rekap Bad Ticket dan Training; perbandingan MoM hanya ditampilkan saat satu bulan dipilih.
 
-Pada rentang bulan, tabel Bad Ticket Fixed dan Mobile menampilkan satu kolom untuk setiap bulan terpilih lalu kolom **Total**. Bulan tanpa sumber layanan ditandai “—”; bulan yang tercakup tetapi tanpa temuan ditampilkan **0**. Total menjumlahkan temuan dari bulan yang tercakup, dan Top 5 kategori memakai total rentang yang sama.
+Pada rentang bulan, tabel Bad Ticket Fixed dan Mobile menampilkan satu kolom untuk setiap bulan terpilih lalu kolom **Total Bad Ticket**. Bulan tanpa sumber layanan ditandai “—”; bulan yang tercakup tetapi tanpa temuan ditampilkan **0**. Total menjumlahkan temuan dari bulan yang tercakup, dan Top 5 kategori memakai total rentang yang sama.
 
 Pemantauan menggunakan kehadiran pertama pada materi Bad Ticket untuk setiap pasangan NIK SIAD dan CTP. Temuan Fixed dan Mobile dihitung terpisah berdasarkan tanggal pembuatan tiket: 30 hari sebelum training (`D-30` sampai `D-1`) dan 30 hari sesudah (`D+1` sampai `D+30`). Hari training tidak masuk. Setiap baris temuan dihitung, termasuk bila ID tiket berulang; ID tidak dideduplikasi. Peserta hanya masuk perbandingan layanan bila rentang tanggal sumber tiket mencakup kedua jendela. Filter periode memilih tanggal kehadiran pertama; filter lokasi memilih lokasi pada catatan training.
 

@@ -632,7 +632,7 @@ function hardSkillTicketAgentRanking({agents,agentsAfterTraining,agentCoverage})
   ${agentsAfterTraining?'':'<p>Belum ada tiket yang terverifikasi terjadi setelah training untuk filter ini.</p>'}
   ${agents.length?`${agentsAfterTraining?'':`<h5>${heading} · Semua Agen Tercatat</h5>`}
    <div class="hard-skill-table-wrap"><table class="hard-skill-table" aria-label="${heading}${agentsAfterTraining?' Setelah Training':''}">
-    <thead><tr><th scope="col">Agen</th><th scope="col">Unit / Site</th><th scope="col">Jumlah temuan tiket</th></tr></thead>
+    <thead><tr><th scope="col">Agen</th><th scope="col">Unit / Site</th><th scope="col">Jumlah Bad Ticket</th></tr></thead>
     <tbody>${agents.map(({label,location,count})=>`<tr><td>${el(label)}</td><td>${el(location || 'Belum tercatat')}</td>
      <td>${hardSkillNumber.format(count)}</td></tr>`).join('')}</tbody>
    </table></div>`:''}
@@ -1122,8 +1122,8 @@ function hardSkillNationalAnalytics(report,period,comparison) {
  const gridBody = ['Fixed','Mobile'].map(service=>{
   const title = `Bad Ticket ${service}`;
   const volume = table(title,'CTP',[
-   ...(monthRange ? [...selectedMonths.map(month=>dashboardShortMonth(month)+(spansYears?' '+month.slice(2,4):'')),'Total']
-    : ['Jumlah temuan tiket',...(comparison?[dashboardShortComparison(comparison.previous)]:[])]),
+   ...(monthRange ? [...selectedMonths.map(month=>dashboardShortMonth(month)+(spansYears?' '+month.slice(2,4):'')),'Total Bad Ticket']
+    : ['Jumlah Bad Ticket',...(comparison?[dashboardShortComparison(comparison.previous)]:[])]),
   ],tickets.map(({channel,serviceTotals=[],months})=>{
    const summary = serviceTotals.find(item=>item.name===service);
    const partial = !monthRange && summary?.months.length && summary.months.length<months.length;

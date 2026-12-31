@@ -54,7 +54,7 @@ const nationalTickets = run(`hardSkillNationalAnalytics({badTickets:DASH_CHANNEL
    {month:'2026-10',service:'Mobile',category:'Kategori Mobile fiktif',count:2}],
 }))},'Oktober 2026',{current:'2026-10',previous:'2026-09'})`);
 assert.match(nationalTickets,/Performance Bad Ticket/);
-assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Jumlah temuan tiket[\s\S]*<strong>3<\/strong>[\s\S]*aria-label="Naik 1 tiket">▲ 1/);
+assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Jumlah Bad Ticket[\s\S]*<strong>3<\/strong>[\s\S]*aria-label="Naik 1 tiket">▲ 1/);
 assert.match(nationalTickets,/Bad Ticket Mobile/);
 assert.match(nationalTickets,/Lihat rincian Area, Site &amp; kategori[\s\S]*Kategori Fixed fiktif/);
 assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Top 5 kategori[\s\S]*Kategori Fixed fiktif[\s\S]*<strong>9<\/strong>/);
