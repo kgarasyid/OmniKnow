@@ -2046,6 +2046,19 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-national-tab-panel[hidden] {display:none}
 .hard-skill-national-tab-panel > h5 {margin:10px 0 5px;color:var(--canvas-text);font-size:12px}
 .hard-skill-national-tab-panel > p {margin:0 0 8px;color:var(--canvas-muted);font-size:11px}
+.hard-skill-location-layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,.85fr);gap:10px;align-items:start}
+.hard-skill-location-layout > .hard-skill-analytics-table-wrap {min-width:0}
+.hard-skill-area-chart {min-width:0;padding:13px;border:1px solid var(--canvas-line);border-radius:8px;background:#f7fafc}
+.hard-skill-area-chart h6 {margin:0;color:var(--canvas-text);font-size:13px;font-weight:800}
+.hard-skill-area-chart p {margin:3px 0 12px;color:var(--canvas-muted);font-size:11px}
+.hard-skill-area-chart ol {display:grid;gap:11px;margin:0;padding:0;list-style:none}
+.hard-skill-area-chart li {display:grid;grid-template-columns:54px minmax(0,1fr) 46px;gap:8px;align-items:center;color:var(--canvas-text);font-size:11px;font-variant-numeric:tabular-nums}
+.hard-skill-area-chart li strong {text-align:right;font-size:12px}
+.hard-skill-area-chart-track {height:10px;border-radius:999px;background:#e4edf4;overflow:hidden}
+.hard-skill-area-chart-track i {display:block;height:100%;border-radius:inherit;background:#315a83}
+.hard-skill-area-chart li.is-leader .hard-skill-area-chart-track i {background:var(--canvas-red-deep)}
+.hard-skill-area-chart > small {display:block;margin-top:12px;color:var(--canvas-muted);font-size:10.5px;line-height:1.4}
+@container (max-width:900px) {.hard-skill-location-layout {grid-template-columns:minmax(0,1fr)}}
 .hard-skill-national-details-body > .btn {margin-bottom:10px}
 .hard-skill-national-details-body .hard-skill-analytics-table-wrap {max-height:360px;overflow:auto;border:1px solid #315a83;border-radius:8px}
 .hard-skill-national-details-body .hard-skill-analytics-table thead th {position:sticky;top:0;z-index:1;background:#e1edf8}

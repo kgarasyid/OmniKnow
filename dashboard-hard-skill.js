@@ -1179,12 +1179,27 @@ function hardSkillNationalAnalytics(report,period,comparison) {
   const locations = locationRows.filter(row=>row.service===service);
   const categories = detailRows.filter(row=>row.service===service);
   const selected = hardSkillNationalDetailService===service;
+  const areaRows = ['Area 1','Area 2','Area 3','Area 4'].map(label=>({
+   label,count:locations.find(row=>row.channel==='GraPARI'&&row.label===label)?.count || 0,
+  }));
+  const hasGrapari = locations.some(row=>row.channel==='GraPARI');
+  const areaMaximum = Math.max(0,...areaRows.map(row=>row.count));
+  const unknownArea = locations.find(row=>row.channel==='GraPARI'&&row.label==='Area belum tercatat')?.count || 0;
+  const areaChart = `<aside class="hard-skill-area-chart" aria-label="Jumlah Bad Ticket GraPARI per Area · ${service}">
+   <h6>GraPARI per Area</h6><p>Jumlah Bad Ticket · periode terpilih</p>
+   ${hasGrapari?`<ol>${areaRows.map(row=>`<li${areaMaximum&&row.count===areaMaximum?' class="is-leader"':''}>
+    <span>${el(row.label)}</span><span class="hard-skill-area-chart-track"><i style="width:${areaMaximum?Math.round(100*row.count/areaMaximum):0}%"></i></span>
+    <strong>${hardSkillNumber.format(row.count)}</strong></li>`).join('')}</ol>`:'<p>Data GraPARI belum tersedia pada filter ini.</p>'}
+   ${unknownArea?`<small>${hardSkillNumber.format(unknownArea)} temuan tanpa Area tercatat; tetap masuk tabel dan total.</small>`:''}
+  </aside>`;
   return `<section class="hard-skill-national-tab-panel" id="hard-skill-national-panel-${service.toLowerCase()}"
    data-hard-skill-national-panel="${service}" role="tabpanel" aria-labelledby="hard-skill-national-tab-${service.toLowerCase()}"${selected?'':' hidden'}>
    <h5>Temuan per Area / Site</h5>
    <p>Rincian per lokasi mengikuti periode dan filter aktif. Lokasi yang tidak tercatat ditampilkan terpisah.</p>
+   <div class="hard-skill-location-layout">
    ${locations.length?table(`Rincian lokasi Bad Ticket ${service}`,'CTP',['Area / Site','Jumlah temuan',...(comparison?[dashboardShortComparison(comparison.previous)]:[])],locations.map(row=>
     `<tr><td>${el(row.channel)}</td><th scope="row">${el(row.label)}</th><td><strong>${hardSkillNumber.format(row.count)}</strong></td>${comparison?`<td>${hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`).join('')):'<p>Rincian lokasi belum tersedia untuk filter ini.</p>'}
+   ${areaChart}</div>
    <h5>Temuan per kategori</h5>
    <p>Rincian kategori per periode dan CTP sesuai filter aktif.</p>
    ${categories.length?`<div class="hard-skill-analytics-table-wrap"><table class="hard-skill-analytics-table" aria-label="Rincian kategori Bad Ticket ${service}">
