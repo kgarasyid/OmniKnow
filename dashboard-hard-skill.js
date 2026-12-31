@@ -626,13 +626,13 @@ function hardSkillTicketAgentRanking({agents,agentsAfterTraining,agentCoverage})
  const heading = 'Top 5 Agen dengan Bad Ticket';
  return `<section class="hard-skill-ticket-wide hard-skill-ticket-agent-ranking">
   <h5>${agentsAfterTraining?heading+' Setelah Training':'Bad Ticket Setelah Training'}</h5>
-  ${agentCoverage?.withSiad?`<p>Dari <strong>${hardSkillCount(agentCoverage.withSiad,'tiket unik dengan SIAD')}</strong>,
-   ${hardSkillCount(agentCoverage.matched,'tiket')} bisa dicocokkan ke peserta dan punya tanggal pembuatan yang terbaca.
-   <strong>${hardSkillCount(agentCoverage.afterTraining,'tiket')}</strong> dibuat setelah kehadiran pertama di training Bad Ticket pada kanal yang sama.</p>`:''}
+  ${agentCoverage?.withSiad?`<p>Dari <strong>${hardSkillCount(agentCoverage.withSiad,'temuan tiket dengan SIAD')}</strong>,
+   ${hardSkillCount(agentCoverage.matched,'temuan tiket')} bisa dicocokkan ke peserta dan punya tanggal pembuatan yang terbaca.
+   <strong>${hardSkillCount(agentCoverage.afterTraining,'temuan tiket')}</strong> dibuat setelah kehadiran pertama di training Bad Ticket pada kanal yang sama.</p>`:''}
   ${agentsAfterTraining?'':'<p>Belum ada tiket yang terverifikasi terjadi setelah training untuk filter ini.</p>'}
   ${agents.length?`${agentsAfterTraining?'':`<h5>${heading} · Semua Agen Tercatat</h5>`}
    <div class="hard-skill-table-wrap"><table class="hard-skill-table" aria-label="${heading}${agentsAfterTraining?' Setelah Training':''}">
-    <thead><tr><th scope="col">Agen</th><th scope="col">Unit / Site</th><th scope="col">Tiket unik</th></tr></thead>
+    <thead><tr><th scope="col">Agen</th><th scope="col">Unit / Site</th><th scope="col">Jumlah temuan tiket</th></tr></thead>
     <tbody>${agents.map(({label,location,count})=>`<tr><td>${el(label)}</td><td>${el(location || 'Belum tercatat')}</td>
      <td>${hardSkillNumber.format(count)}</td></tr>`).join('')}</tbody>
    </table></div>`:''}
@@ -728,7 +728,7 @@ function hardSkillSitePerformance(ticket,period,comparison) {
   {source:'Periode Input · Klasifikasi Unit Creator · Kategori Bad Tiket'});
  const agents = hardSkillSlideTable('Top 5 Agent Most Bad Ticket After Training',['Agent Name','Site',...headers],
   (ticket.afterTrainingAgents || []).map(row=>[row.label,row.location,...(showPrior?[row.momPrior]:[]),...row.months.map(month=>month.count),movement(row)]),
-  {source:'Tiket unik Fixed setelah kehadiran pertama di training Bad Ticket',emptyText:'Belum ada tiket yang terverifikasi setelah training untuk filter ini.'});
+  {source:'Temuan tiket Fixed setelah kehadiran pertama di training Bad Ticket',emptyText:'Belum ada tiket yang terverifikasi setelah training untuk filter ini.'});
  const id = ticket.channel==='Call Center' ? 'contact-performance' : 'ecare-performance';
  return hardSkillSlideDisclosure(id,`${ticket.channel} Bad Ticket Performance`,comparison?.label || period,`
   <div class="hard-skill-site-performance">${hardSkillTicketPerformance(ticket.performance,comparison,ticket.channel)}</div>
@@ -1011,7 +1011,7 @@ function hardSkillHighlights(report,comparison) {
    icon:HARD_SKILL_TICKET_ICON,
    label:'Tekanan Bad Ticket',
    text:audit ? `Bad Ticket ${audit.service} di ${audit.label} naik +${hardSkillNumber.format(audit.increase)} tiket dibanding bulan lalu.`
-    : 'Temuan masih terpusat pada kategori teratas di Top 5 Bad Ticket Nasional.',
+    : 'Temuan masih terpusat pada kategori teratas di Top 5 Bad Ticket per layanan.',
   },
  ];
  const actionItems = [
@@ -1025,7 +1025,7 @@ function hardSkillHighlights(report,comparison) {
    icon:HARD_SKILL_TICKET_ICON,
    label:'Investigasi Bad Ticket',
    text:audit ? `Telusuri penyebab kenaikan Bad Ticket ${audit.service} di ${audit.label}.`
-    : 'Tinjau kategori temuan terbanyak di Top 5 Bad Ticket Nasional.',
+    : 'Tinjau kategori temuan terbanyak di Top 5 Bad Ticket Fixed dan Mobile.',
   },
   {
    icon:HARD_SKILL_CHART_ICON,
@@ -1036,8 +1036,8 @@ function hardSkillHighlights(report,comparison) {
  return hardSkillExecutiveCards('Executive Training',summaryItems,painItems,actionItems);
 }
 
-function hardSkillAnalyticsPanel(title,source,body,icon='') {
- return `<article class="hard-skill-panel hard-skill-analytics-card">
+function hardSkillAnalyticsPanel(title,source,body,icon='',extraClass='') {
+ return `<article class="hard-skill-panel hard-skill-analytics-card${extraClass?` ${extraClass}`:''}">
   <header><h5>${icon?hardSkillIconLabel(title,icon):el(title)}</h5><p>${el(source)}</p></header>${body}</article>`;
 }
 
@@ -1098,6 +1098,7 @@ function hardSkillNationalWorkbookSheets(report) {
   }))},
   {name:'Volume per CTP',rows:(report.badTickets || []).flatMap(({channel,serviceTotals=[]})=>serviceTotals.map(row=>({
    CTP:channel,Layanan:row.name,Periode:`${reportFrom} – ${reportTo}`,
+   ...Object.fromEntries((row.monthly || []).map(({month,count})=>[month,count])),
    Jumlah_tiket:row.count,Pembanding_bulan_sebelumnya:row.prior,
   })))},
   {name:'Cakupan',rows:[{Periode_mulai:reportFrom,Periode_akhir:reportTo,
@@ -1108,58 +1109,79 @@ function hardSkillNationalWorkbookSheets(report) {
 function hardSkillNationalAnalytics(report,period,comparison) {
  const tickets = report.badTickets || [];
  if (!tickets.length) return '';
+ const selectedMonths = (tickets[0]?.months || []).map(row=>row.month);
+ const monthRange = selectedMonths.length>1;
+ const spansYears = selectedMonths[0]?.slice(0,4)!==selectedMonths.at(-1)?.slice(0,4);
  const monthLine = comparison?.label || period;
  const channelFor = label=>DASH_CHANNELS.find(item=>item.label===label);
- const table = (name,label,columns,rows)=>`<div class="hard-skill-analytics-table-wrap">
-  <table class="hard-skill-analytics-table" aria-label="${el(name)}">
+ const table = (name,label,columns,rows,minWidth=0)=>`<div class="hard-skill-analytics-table-wrap">
+  <table class="hard-skill-analytics-table" aria-label="${el(name)}"${minWidth?` style="min-width:${minWidth}px"`:''}>
    <thead><tr><th scope="col">${label}</th>${columns.map(value=>`<th scope="col">${el(value)}</th>`).join('')}</tr></thead>
    <tbody>${rows}</tbody>
   </table></div>`;
- const cards = ['Fixed','Mobile'].map(name=>{
-  const title = 'Bad Ticket '+name;
-  return hardSkillAnalyticsPanel(title,'Volume tiket per CTP',table(title,'CTP',[
-   'Jumlah tiket',...(comparison?[dashboardShortComparison(comparison.previous)]:[]),
+ const gridBody = ['Fixed','Mobile'].map(service=>{
+  const title = `Bad Ticket ${service}`;
+  const volume = table(title,'CTP',[
+   ...(monthRange ? [...selectedMonths.map(month=>dashboardShortMonth(month)+(spansYears?' '+month.slice(2,4):'')),'Total']
+    : ['Jumlah temuan tiket',...(comparison?[dashboardShortComparison(comparison.previous)]:[])]),
   ],tickets.map(({channel,serviceTotals=[],months})=>{
-   const service = serviceTotals.find(item=>item.name===name);
-   const partial = service?.months.length && service.months.length<months.length;
-   const coverage = partial ? `<small>${el(service.months.map(hardSkillMonthLabel).join(' · '))}</small>` : '';
+   const summary = serviceTotals.find(item=>item.name===service);
+   const partial = !monthRange && summary?.months.length && summary.months.length<months.length;
+   const coverage = partial ? `<small>${el(summary.months.map(hardSkillMonthLabel).join(' · '))}</small>` : '';
+   const monthly = new Map((summary?.monthly || []).map(row=>[row.month,row.count]));
    return `<tr><th scope="row" data-report-channel="${el(channel)}"><span class="hard-skill-metric-channel">
     ${dashboardChannelIcon(channelFor(channel)?.icon)}${el(channel)}</span></th>
-    <td>${service?.count!=null?`<strong>${hardSkillNumber.format(service.count)}</strong>${coverage}`:'<small>Data belum tersedia</small>'}</td>
-    ${comparison?`<td>${hardSkillMovement(service?.count,service?.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`;
-  }).join('')),HARD_SKILL_TICKET_ICON);
- });
- const categoryTotals = new Map();
- for (const {channel,categories=[],categoryDetails=[]} of tickets) {
-  const counts = categoryDetails.length ? [...categoryDetails.reduce((groups,row)=>{
-   groups.set(row.category,(groups.get(row.category) || 0)+row.count);
-   return groups;
-  },new Map())].map(([label,count])=>({label,count})) : categories;
-  for (const {label,count} of counts) {
-   if (!label || !count) continue;
-   const entry = categoryTotals.get(label) || {label,count:0,channels:[]};
-   entry.count += count;
-   entry.channels.push({channel,count});
-   categoryTotals.set(label,entry);
+    ${monthRange?selectedMonths.map(month=>`<td>${monthly.get(month)==null?'<small>—</small>':hardSkillNumber.format(monthly.get(month))}</td>`).join(''):''}
+    <td>${summary?.count!=null?`<strong>${hardSkillNumber.format(summary.count)}</strong>${coverage}`:'<small>Data belum tersedia</small>'}</td>
+    ${!monthRange&&comparison?`<td>${hardSkillMovement(summary?.count,summary?.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`;
+  }).join(''),monthRange?220+selectedMonths.length*90:0);
+  const categoryTotals = new Map();
+  for (const {channel,categoryDetails=[]} of tickets) {
+   const channelCounts = new Map();
+   for (const row of categoryDetails) {
+    if (row.service !== service || !row.category || !row.count) continue;
+    channelCounts.set(row.category,(channelCounts.get(row.category) || 0)+row.count);
+   }
+   for (const [label,count] of channelCounts) {
+    const entry = categoryTotals.get(label) || {label,count:0,channels:[]};
+    entry.count += count;
+    entry.channels.push({channel,count});
+    categoryTotals.set(label,entry);
+   }
   }
- }
- const topCategories = [...categoryTotals.values()]
-  .sort((a,b)=>b.count-a.count || a.label.localeCompare(b.label,'id-ID'))
-  .slice(0,5);
- if (topCategories.length) {
-  cards.push(hardSkillAnalyticsPanel('Top 5 Bad Ticket Nasional','Gabungan 3 CTP',
-   table('Top 5 Bad Ticket Nasional','Kategori',['Total'],topCategories.map((row,index)=>
-    `<tr><th scope="row"><b>${index+1}.</b> ${el(row.label)}<span class="hard-skill-channel-tags">${row.channels.map(({channel:ch,count:c})=>
-     `<span class="hard-skill-channel-tag" data-channel="${el(ch)}"><span>${el(ch)}</span><b>${hardSkillNumber.format(c)}</b></span>`).join('')}</span></th>
-     <td><strong>${hardSkillNumber.format(row.count)}</strong></td></tr>`).join('')),HARD_SKILL_TICKET_ICON));
- }
- const gridBody = cards.length>2
-  ? `<div class="hard-skill-analytics-stack">${cards.slice(0,2).join('')}</div>${cards.slice(2).join('')}`
-  : cards.join('');
+  const topCategories = [...categoryTotals.values()]
+   .sort((a,b)=>b.count-a.count || a.label.localeCompare(b.label,'id-ID'))
+   .slice(0,5);
+  const largest = topCategories[0]?.count || 0;
+  const ranking = `<section class="hard-skill-service-ranking" aria-label="Top 5 kategori Bad Ticket ${service}">
+   <h6>Top 5 kategori <small>Gabungan 3 CTP · ${monthRange?'total rentang':'periode terpilih'}</small></h6>
+   ${topCategories.length?`<ol>${topCategories.map((row,index)=>`<li>
+    <div class="hard-skill-service-rank-main"><span class="hard-skill-service-rank-number">${index+1}</span>
+     <span class="hard-skill-service-rank-label">${el(row.label)}</span><strong>${hardSkillNumber.format(row.count)}</strong></div>
+    <div class="hard-skill-service-rank-track"><span style="width:${Math.max(3,Math.round(100*row.count/largest))}%"></span></div>
+    <div class="hard-skill-service-channel-list" role="group" aria-label="Kontribusi per CTP">${row.channels.map(({channel,count})=>
+     `<span class="hard-skill-service-channel" data-channel="${el(channel)}">${el(channel)} <strong>${hardSkillNumber.format(count)}</strong></span>`).join('')}</div>
+   </li>`).join('')}</ol>`:'<p>Data kategori belum tersedia untuk layanan ini.</p>'}
+  </section>`;
+  return hardSkillAnalyticsPanel(title,'Jumlah temuan per CTP · tiap baris dihitung',
+   `<div class="hard-skill-service-body">${volume}${ranking}</div>`,HARD_SKILL_TICKET_ICON,
+   `hard-skill-service-card is-${service.toLowerCase()}`);
+ }).join('');
  const detailRows = hardSkillNationalDetailRows(report);
+ const locationRows = ['Fixed','Mobile'].flatMap(serviceName=>tickets.flatMap(({channel,serviceTotals=[]})=>{
+  const service = serviceTotals.find(item=>item.name===serviceName);
+  return service?.count==null ? [] : (service.locationTotals || []).map(location=>({
+   service:serviceName,channel,...location,
+  }));
+ }));
  const details = `<details class="hard-skill-national-details">
-  <summary>Lihat data Bad Ticket lengkap <span>${hardSkillNumber.format(detailRows.length)} baris rekap</span></summary>
+  <summary>Lihat rincian Area, Site &amp; kategori <span>${hardSkillNumber.format(locationRows.length+detailRows.length)} baris rekap</span></summary>
   <div class="hard-skill-national-details-body">
+   <h5>Temuan per Area / Site</h5>
+   <p>Rincian per lokasi mengikuti periode dan filter aktif. Lokasi yang tidak tercatat ditampilkan terpisah.</p>
+   ${locationRows.length?table('Rincian Bad Ticket per Area dan Site','Layanan',['CTP','Area / Site','Jumlah temuan',...(comparison?[dashboardShortComparison(comparison.previous)]:[])],locationRows.map(row=>
+    `<tr><td>${el(row.service)}</td><td>${el(row.channel)}</td><th scope="row">${el(row.label)}</th><td><strong>${hardSkillNumber.format(row.count)}</strong></td>${comparison?`<td>${hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`).join('')):'<p>Rincian lokasi belum tersedia untuk filter ini.</p>'}
+   <h5>Temuan per kategori</h5>
    <p>Rincian kategori per periode, CTP, dan layanan sesuai filter aktif.</p>
    ${detailRows.length?`<div class="hard-skill-analytics-table-wrap"><table class="hard-skill-analytics-table" aria-label="Rincian data Bad Ticket Nasional">
      <thead><tr><th scope="col">Periode</th><th scope="col">CTP</th><th scope="col">Layanan</th><th scope="col">Kategori</th><th scope="col"><button type="button" data-hard-skill-ticket-sort aria-label="Urutkan tiket terbanyak atau tersedikit">Tiket ↓</button></th><th scope="col">MoM</th></tr></thead>
@@ -1167,10 +1189,11 @@ function hardSkillNationalAnalytics(report,period,comparison) {
       <th scope="row">${el(row.category)}</th><td>${hardSkillNumber.format(row.count)}</td><td>${row.prior==null?'—':hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true})}</td></tr>`).join('')}</tbody>
     </table></div>`:'<p>Rincian kategori belum tersedia untuk filter ini.</p>'}
   </div></details>`;
- return `<section class="hard-skill-analytics hard-skill-tickets" tabindex="-1" aria-labelledby="hard-skill-analytics-title">
+ return `<section class="hard-skill-analytics hard-skill-tickets${monthRange?' has-month-range':''}" tabindex="-1" aria-labelledby="hard-skill-analytics-title">
   <header><h4 id="hard-skill-analytics-title">${hardSkillIconLabel('Performance Bad Ticket',HARD_SKILL_TICKET_ICON)}</h4><p>${el(monthLine)}</p>
    ${hardSkillMobileCoverage(report)}</header>
   <div class="hard-skill-analytics-grid">${gridBody}</div>
+  <p class="hard-skill-ticket-count-note">Jumlah temuan tiket mengikuti baris Bad Ticket pada workbook sesuai periode dan CTP. ID tiket tidak dideduplikasi pada hitungan ini.</p>
   ${details}
   <nav class="hard-skill-channel-links" aria-label="Rincian Bad Ticket per CTP">${tickets.map(({channel})=>{
    const target = channelFor(channel);
@@ -1226,6 +1249,42 @@ function hardSkillChannelOverview(report) {
    </table>
   </div>
  </section>`;
+}
+
+function hardSkillTrainingImpact(impact) {
+ if (!impact) return `<p class="hard-skill-empty">Analisis sebelum–sesudah belum tersedia pada sumber data ini.</p>`;
+ const rows = impact.services.filter(service=>service.participants);
+ if (!impact.participants) return `<p class="hard-skill-empty">Tidak ada peserta training Bad Ticket pada filter ini.</p>`;
+ if (!rows.length) return `<p class="hard-skill-empty">${hardSkillCount(impact.participants,'peserta')} tercatat, tetapi rentang data tiket belum mencakup 30 hari sebelum dan sesudah training.</p>`;
+ return `<section class="hard-skill-impact" aria-labelledby="hard-skill-impact-title">
+  <header><h4 id="hard-skill-impact-title">Perubahan Bad Ticket pada Peserta Training</h4>
+   <p>${hardSkillCount(impact.participants,'peserta')} Bad Ticket · 30 hari sebelum dan 30 hari sesudah kehadiran pertama, per CTP.</p></header>
+  <div class="hard-skill-impact-grid">${rows.map(service=>{
+   const change = service.after-service.before;
+   const changeLabel = change===0?'Tetap':`${change>0?'+':''}${hardSkillNumber.format(change)} tiket`;
+   const categories = service.afterCategories || [];
+   return `<article class="hard-skill-impact-card">
+    <h5>${el(service.name)} <small>${hardSkillCount(service.participants,'peserta dengan rentang data tercakup')}</small></h5>
+    <div class="hard-skill-impact-counts"><div><span>Sebelum</span><strong>${hardSkillNumber.format(service.before)}</strong></div>
+     <span aria-hidden="true">→</span><div><span>Sesudah</span><strong>${hardSkillNumber.format(service.after)}</strong></div>
+     <b class="${change<0?'is-up':change>0?'is-down':''}">${changeLabel}</b></div>
+    <p>${hardSkillNumber.format(service.improved)} peserta turun · ${hardSkillNumber.format(service.unchanged)} tetap · ${hardSkillNumber.format(service.increased)} naik</p>
+    ${categories.length?`<div class="hard-skill-impact-categories"><strong>Kategori yang masih muncul sesudah training</strong><ol>${categories.map(item=>`<li><span>${el(item.label)}</span><b>${hardSkillNumber.format(item.count)}</b></li>`).join('')}</ol></div>`:''}
+   </article>`;
+  }).join('')}</div>
+  <p class="hard-skill-impact-note">NIK peserta dicocokkan dengan creator SIAD tiket. Hanya cohort yang kedua jendelanya berada dalam rentang tanggal sumber tiket yang dihitung; ini belum menjamin kelengkapan setiap hari. Tiket pada hari training dikecualikan. Jumlah tiket belum dibagi total tiket yang ditangani, sehingga perubahan ini belum membuktikan dampak training.</p>
+ </section>`;
+}
+
+function hardSkillBadTicketLearning(evaluation) {
+ if (!evaluation?.pairs) return `<p class="hard-skill-empty">Belum ada pasangan nilai pre-test dan post-test Bad Ticket pada filter ini.</p>`;
+ const gain = evaluation.post-evaluation.pre;
+ return `<div class="hard-skill-learning-result">
+  <div><span>Pasangan nilai</span><strong>${hardSkillNumber.format(evaluation.pairs)}</strong></div>
+  <div><span>Rata-rata pre-test</span><strong>${hardSkillScore.format(evaluation.pre)}</strong></div>
+  <div><span>Rata-rata post-test</span><strong>${hardSkillScore.format(evaluation.post)}</strong></div>
+  <div><span>Perubahan</span><strong class="${gain>0?'is-up':gain<0?'is-down':''}">${gain>0?'+':''}${hardSkillScore.format(gain)} poin</strong></div>
+ </div>`;
 }
 
 function hardSkillTrainingWorkbookSheets(report) {
@@ -1316,33 +1375,36 @@ function dashboardHardSkillBody() {
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
   Export Excel
  </button>` : '';
- const header = `<header class="hard-skill-hero" data-training-section="overview"><div><h3>${national?'1. Aktivitas Training · Bootcamp &amp; Refreshment':'1. Aktivitas Training · '+el(dashboardChannelLabel())}</h3>
+ const header = `<header class="hard-skill-hero" data-training-section="overview"><div><h3>Performance Bad Ticket &amp; Training · ${el(dashboardChannelLabel())}</h3>
   <p>${el(scope)}${coverage?` · Data ${el(coverage)}`:''}</p></div>${exportBtn}</header>`;
  const tickets = hardSkillBadTickets(report?.badTickets,period,comparison,report);
  const analytics = !report ? '' : national ? hardSkillNationalAnalytics(report,period,comparison) : '';
  let body;
- if (!report?.totals.attendance) {
-  const message = result?.status==='error'?'Rekap Hard Skill belum dapat dimuat.':!report?'<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat rekap Hard Skill…</span></span>':
-   dashboardTrialWindow==='current'&&!report.periodDates?'Data bulan ini belum tersedia':'Data Hard Skill belum tersedia untuk filter ini.';
-  body = `<p class="hard-skill-empty" role="status">${message}</p>`+hardSkillChannelOverview(report)+`<div data-training-section="bad-tickets">${tickets}${analytics}</div>`;
+ if (!report) {
+  const message = result?.status==='error'?'Rekap Hard Skill belum dapat dimuat.':'<span class="luna-loading"><span class="luna-spinner" aria-hidden="true"></span><span>Memuat rekap Hard Skill…</span></span>';
+  body = `<p class="hard-skill-empty" role="status">${message}</p>`;
  } else {
   const active = monthly ? hardSkillSelection.bucket || report.timeline.months.findLast(bucket=>bucket.attendance>0)?.key : end;
-  const evalInner = hardSkillEvaluation(report.evaluation,period);
-  const evalHtml = evalInner ? `<section class="hard-skill-story-block" data-training-section="evaluation">
-   <header class="hard-skill-story-head"><h3>2. Efektivitas Pembelajaran · Pre-test &amp; Post-test</h3><p>Mengukur peningkatan pemahaman peserta sebelum dan sesudah sesi.</p></header>
-   ${evalInner}</section>` : '';
+  const previousEvaluation = report.totals.attendance ? hardSkillEvaluation() : '';
+  const evalHtml = `<section class="hard-skill-story-block" data-training-section="evaluation">
+   <header class="hard-skill-story-head"><h3>3. Hasil Belajar · Pre-test &amp; Post-test</h3><p>Nilai sesi Bad Ticket dan rincian evaluasi training yang sudah tersedia sebelumnya.</p></header>
+   ${hardSkillBadTicketLearning(report.badTicketEvaluation)}
+   ${previousEvaluation}</section>`;
   const ticketInner = national ? analytics : tickets + analytics;
   const ticketHtml = ticketInner ? `<section class="hard-skill-story-block" data-training-section="bad-tickets">
-   <header class="hard-skill-story-head"><h3>${evalInner?'3':'2'}. Dampak Operasional · Performance Bad Ticket</h3><p>Melihat tren tiket eskalasi dan kategori isu utama pada periode berjalan.</p></header>
    ${ticketInner}</section>` : '';
-  const detailsHtml = `<div data-training-section="sessions">${hardSkillDetails(report)}</div>`;
-  const chartHtml = monthly ? `<div data-training-section="trend">${hardSkillChart(report,active)}</div>` : '';
-  body = hardSkillTrainingSummary(report.trainingBreakdowns,dashboardChannelLabel(),showMoM?report.priorTrainingBreakdowns:null,'')+
-   hardSkillChannelOverview(report)+
-   evalHtml+
-   ticketHtml+
-   chartHtml+
-   detailsHtml;
+  const trainingHtml = `<section class="hard-skill-story-block" data-training-section="training">
+   <header class="hard-skill-story-head"><h3>2. Intervensi · Training Bad Ticket</h3><p>Lihat peserta, sesi, dan materi sesuai filter aktif.</p></header>
+   ${report.totals.attendance?hardSkillTrainingSummary(report.trainingBreakdowns,dashboardChannelLabel(),showMoM?report.priorTrainingBreakdowns:null,''):
+    `<p class="hard-skill-empty" role="status">${dashboardTrialWindow==='current'&&!report.periodDates?'Data bulan ini belum tersedia':'Data Hard Skill belum tersedia untuk filter ini.'}</p>`}
+   ${hardSkillChannelOverview(report)}
+   ${report.totals.attendance && monthly?`<div data-training-section="trend">${hardSkillChart(report,active)}</div>`:''}
+   ${report.totals.attendance?`<div data-training-section="sessions">${hardSkillDetails(report)}</div>`:''}
+  </section>`;
+  const impactHtml = `<section class="hard-skill-story-block" data-training-section="impact">
+   <header class="hard-skill-story-head"><h3>4. Pemantauan · Sesudah Training</h3><p>Bandingkan Bad Ticket peserta pada jendela waktu yang sama panjang.</p></header>
+   ${hardSkillTrainingImpact(report.trainingImpact)}</section>`;
+  body = ticketHtml+trainingHtml+evalHtml+impactHtml;
  }
  return `<div class="hard-skill-report" data-report-channel="${el(dashboardChannelLabel())}">${header}${body}</div>`;
 }
@@ -1351,9 +1413,9 @@ function dashboardHardSkillSection(scope) {
  if (ctp==='All CTPs') {
   const comparison = hardSkillMoM();
   const period = `Periode: ${comparison?.label || dashboardTrialPeriodLabel()}`;
-  return dashboardLearningDisclosure('hard','Training Hard Skill Nasional',period,'<div data-hard-skill-mount></div>');
+  return dashboardLearningDisclosure('hard','Performance Bad Ticket & Training',period,'<div data-hard-skill-mount></div>');
  }
- return dashboardLearningDisclosure('hard','Distribusi Hard Skill & Performa Bad Ticket',scope,'<div data-hard-skill-mount></div>');
+ return dashboardLearningDisclosure('hard','Performance Bad Ticket & Training',scope,'<div data-hard-skill-mount></div>');
 }
 
 function openDashboardBadTickets() {

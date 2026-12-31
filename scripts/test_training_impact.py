@@ -1,0 +1,37 @@
+"""Check cohort windows with fictional training and ticket records."""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("read_local_learning", Path(__file__).with_name("read-local-learning.py"))
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+training_impact = module.training_impact
+
+
+def session(day, channel="GraPARI"):
+    return {"id": "99990001", "date": day, "channel": channel, "area": "Area 1",
+            "region": "Region Fiktif", "unit": "Gerai Fiktif", "site": "",
+            "method": "Online", "material": "Bad Ticket"}
+
+
+events = [
+    (("GraPARI", "99990001", "Fixed"), {"date": "2026-09-01", "category": "KIP fiktif"}),
+    (("GraPARI", "99990001", "Fixed"), {"date": "2026-09-15", "category": "KIP fiktif"}),
+    (("GraPARI", "99990001", "Fixed"), {"date": "2026-09-20", "category": "Mandatory fiktif"}),
+    (("GraPARI", "99990001", "Fixed"), {"date": "2026-09-20", "category": "Mandatory fiktif"}),
+    (("GraPARI", "99990001", "Mobile"), {"date": "2026-09-17", "category": "Mobile fiktif"}),
+    (("GraPARI", "99990002", "Fixed"), {"date": "2026-08-01", "category": "Batas"}),
+    (("GraPARI", "99990002", "Fixed"), {"date": "2026-12-01", "category": "Batas"}),
+    (("GraPARI", "99990002", "Mobile"), {"date": "2026-08-01", "category": "Batas"}),
+    (("GraPARI", "99990002", "Mobile"), {"date": "2026-12-01", "category": "Batas"}),
+]
+cohorts = training_impact([session("2026-09-15"), session("2026-10-01"),
+                           {**session("2026-11-15"), "id": "99990003"}], events)
+assert len(cohorts) == 2
+first = cohorts[0]["services"]
+assert first["Fixed"] == {"complete": True, "before": 1, "after": 2,
+                           "afterCategories": {"Mandatory fiktif": 2}}
+assert first["Mobile"] == {"complete": True, "before": 0, "after": 1,
+                            "afterCategories": {"Mobile fiktif": 1}}
+assert cohorts[1]["services"]["Fixed"]["complete"] is False
+print("PASS: first attendance, training day exclusion, row counts, and complete windows.")

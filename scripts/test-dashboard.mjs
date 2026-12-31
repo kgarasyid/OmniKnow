@@ -49,14 +49,16 @@ const ticketMarkup = `hardSkillBadTickets([{channel:'GraPARI',count:3,months:[{m
   'Oktober 2026',{current:'2026-10',previous:'2026-09',label:'Okt vs Sep 2026'})`;
 const nationalTickets = run(`hardSkillNationalAnalytics({badTickets:DASH_CHANNELS.slice(1).map(({label:channel})=>({
   channel,months:[{month:'2026-10',count:3}],
-  serviceTotals:[{name:'Fixed',count:3,prior:2,months:['2026-10']}],
-  categoryDetails:[{month:'2026-10',service:'Fixed',category:'Kategori fiktif',count:3}],
+  serviceTotals:[{name:'Fixed',count:3,prior:2,months:['2026-10']},{name:'Mobile',count:2,prior:1,months:['2026-10']}],
+  categoryDetails:[{month:'2026-10',service:'Fixed',category:'Kategori Fixed fiktif',count:3},
+   {month:'2026-10',service:'Mobile',category:'Kategori Mobile fiktif',count:2}],
 }))},'Oktober 2026',{current:'2026-10',previous:'2026-09'})`);
 assert.match(nationalTickets,/Performance Bad Ticket/);
-assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Jumlah tiket[\s\S]*<strong>3<\/strong>[\s\S]*aria-label="Naik 1 tiket">▲ 1/);
+assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Jumlah temuan tiket[\s\S]*<strong>3<\/strong>[\s\S]*aria-label="Naik 1 tiket">▲ 1/);
 assert.match(nationalTickets,/Bad Ticket Mobile/);
-assert.match(nationalTickets,/Lihat data Bad Ticket lengkap[\s\S]*Unduh Excel sesuai filter[\s\S]*Kategori fiktif/);
-assert.match(nationalTickets,/Top 5 Bad Ticket Nasional[\s\S]*Kategori fiktif[\s\S]*<strong>9<\/strong>/);
+assert.match(nationalTickets,/Lihat rincian Area, Site &amp; kategori[\s\S]*Kategori Fixed fiktif/);
+assert.match(nationalTickets,/Bad Ticket Fixed[\s\S]*Top 5 kategori[\s\S]*Kategori Fixed fiktif[\s\S]*<strong>9<\/strong>/);
+assert.match(nationalTickets,/Bad Ticket Mobile[\s\S]*Top 5 kategori[\s\S]*Kategori Mobile fiktif[\s\S]*<strong>6<\/strong>/);
 assert.doesNotMatch(nationalTickets,/TNPS GraPARI per Area/);
 assert.doesNotMatch(nationalTickets,/Top 5 Kategori|Top 5 Agen|Ringkasan Bad Ticket per CTP/);
 for (const channel of ['GraPARI','Contact Center','E-Care']) {

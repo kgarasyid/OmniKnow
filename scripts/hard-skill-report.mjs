@@ -178,10 +178,27 @@ function badTicketReport(data, query, months, reportArea) {
   const ticketServices = ['Fixed','Mobile'];
   const contactSiteLabels = ['Site 1 · Bandung','Site 2 · Semarang'];
   const siteLabel = row => row.site || 'Site belum tercatat';
+  const locationTotals = (members, service, channelName) => {
+    const serviceRows = members.filter(row => row.service === service);
+    const currentRows = serviceRows.filter(inPeriod);
+    const previousRows = months.length === 1 ? serviceRows.filter(row => row.month === prior) : [];
+    const labelOf = row => channelName === 'GraPARI' ? row.area || 'Area belum tercatat' : siteLabel(row);
+    const labels = channelName === 'GraPARI' ? [...grapariAreas] : [];
+    for (const row of [...currentRows,...previousRows]) {
+      const label = labelOf(row);
+      if (!labels.includes(label)) labels.push(label);
+    }
+    return labels.map(label => ({label,
+      count:sum(currentRows.filter(row => labelOf(row) === label)),
+      prior:months.length === 1 && serviceRows.some(row => row.month === prior)
+        ? sum(previousRows.filter(row => labelOf(row) === label)) : null,
+    }));
+  };
   const serviceSummary = (members, coverage) => {
     const coveredMonths = months.filter(month => coverage.has(month));
     return {
       months:coveredMonths,
+      monthly:monthCounts(members,coverage),
       count:coveredMonths.length ? sum(members.filter(inPeriod)) : null,
       prior:months.length === 1 && coverage.has(prior)
         ? sum(members.filter(row => row.month === prior)) : null,
@@ -370,11 +387,12 @@ function badTicketReport(data, query, months, reportArea) {
               ? sum(scoped.filter(row=>row.month===prior && row.service===entries[0].service && row.category===entries[0].category)) : null}))
           .sort((a,b)=>a.month.localeCompare(b.month) || collator.compare(a.service,b.service) ||
             b.count-a.count || collator.compare(a.category,b.category)),
-        serviceTotals:name === 'GraPARI' ? ticketServices.map(service => {
+        serviceTotals:(name === 'GraPARI' ? ticketServices.map(service => {
           const {count,months,prior} = serviceReport(service,all,agents,true);
           const covered = months.filter(row => row.count !== null).map(row => row.month);
-          return {name:service,count:covered.length ? count : null,months:covered,prior};
-        }) : contactServices,
+          return {name:service,count:covered.length ? count : null,months:covered,monthly:months,prior};
+        }) : contactServices).map(service => ({...service,
+          locationTotals:locationTotals(scoped,service.name,name)})),
       } : name === 'GraPARI' ? {
         services:ticketServices.map(service => serviceReport(service,all,agents)),
       } : {
@@ -456,6 +474,35 @@ function evaluation(rows) {
     surveySubmitted: rows.filter(row => row.surveySubmitted === true).length,
     surveyRecorded: rows.some(row => typeof row.surveySubmitted === 'boolean'),
   };
+}
+
+function trainingImpactReport(data, query, reportArea, from, to) {
+  if (!Array.isArray(data.trainingImpact)) return null;
+  const method = query.get('method');
+  const material = keyOf(query.get('material'));
+  const cohort = data.trainingImpact.filter(reportLocationFilter(query, reportArea))
+    .filter(row => row.date >= from && row.date <= to &&
+      (!method || row.method === method) && (!material || keyOf(row.material) === material));
+  const services = ['Fixed', 'Mobile'].map(name => {
+    const complete = cohort.map(row => row.services?.[name]).filter(row => row?.complete);
+    const afterCategories = new Map();
+    for (const row of complete) {
+      for (const [label, count] of Object.entries(row.afterCategories || {})) {
+        afterCategories.set(label, (afterCategories.get(label) || 0) + count);
+      }
+    }
+    return {
+      name, participants:complete.length,
+      before:complete.reduce((total,row) => total + row.before, 0),
+      after:complete.reduce((total,row) => total + row.after, 0),
+      improved:complete.filter(row => row.after < row.before).length,
+      unchanged:complete.filter(row => row.after === row.before).length,
+      increased:complete.filter(row => row.after > row.before).length,
+      afterCategories:[...afterCategories].map(([label,count]) => ({label,count}))
+        .sort((a,b) => b.count-a.count || collator.compare(a.label,b.label)).slice(0,5),
+    };
+  });
+  return {participants:cohort.length, windowDays:30, services};
 }
 
 const VOC_EMPTY_COMMENTS = new Set(['', '-', '.', ',', 'tidak ada', 'tdk ada', 'ga ada', 'gak ada', 'no', 'none', 'ok', 'oke', 'good', 'baik', 'pass', 'mantap', 'cukup']);
@@ -728,6 +775,8 @@ export function hardSkillReport(data, query) {
     priorTrainingBreakdowns:hasPriorMonth ? trainingBreakdowns(priorRows) : null,
     details: details(current),
     evaluation: evaluation(current),
+    badTicketEvaluation: evaluation(current.filter(row => keyOf(row.material) === 'badticket')),
+    trainingImpact: trainingImpactReport(data, query, reportArea, from, to),
     voc: vocSummary(vocCurrent, vocPrior),
     badTickets:badTicketReport(data, query, months, reportArea),
     mobileTicketThrough,

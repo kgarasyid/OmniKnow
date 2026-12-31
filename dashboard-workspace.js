@@ -390,9 +390,11 @@ function dashboardTrialPeriodControls() {
   <dialog id="trialPeriodDialog" class="ask-period-dialog" aria-labelledby="trialPeriodDialogTitle">
     <div class="ask-period-head"><h4 id="trialPeriodDialogTitle">Pilih Periode Dashboard</h4><button type="button" class="ask-period-close" id="trialPeriodClose" aria-label="Tutup">✕</button></div>
     <div class="ask-period-body">
+      <div class="ask-period-presets" role="group" aria-label="Pilihan periode"><button type="button" class="ask-period-preset" data-trial-period-mode="month">Satu bulan</button><button type="button" class="ask-period-preset" data-trial-period-mode="range">Rentang bulan</button></div>
       <div class="ask-period-yearbar"><button type="button" class="ask-period-yearbtn" id="trialPeriodPrevYear" aria-label="Tahun sebelumnya">‹</button><strong id="trialPeriodYearLabel">${el(reportTo.slice(0,4))}</strong><button type="button" class="ask-period-yearbtn" id="trialPeriodNextYear" aria-label="Tahun berikutnya">›</button></div>
       <div class="ask-period-grid" id="trialPeriodGrid"></div>
       <div class="ask-period-summary" id="trialPeriodSummary">Pilih satu bulan untuk periode dashboard.</div>
+      <p class="ask-period-scope">Periode ini berlaku untuk Bad Ticket, Training, dan bagian dashboard lainnya.</p>
     </div>
     <div class="ask-period-foot"><button type="button" class="btn" id="trialPeriodCancel">Batal</button><button type="button" class="ask-period-apply" id="trialPeriodApply">Terapkan</button></div>
   </dialog></div>`;
@@ -1049,6 +1051,8 @@ function bindDashboard(){
   const selectReportTab = key=>{
     if (!reportTabs.length) return;
     dashboardReportTab = key;
+    const reportView = reportTabs[0].closest('.ctp-trial');
+    if (reportView) reportView.dataset.activeReport = key;
     try {sessionStorage.setItem('omniknow-report-tab',key);} catch {}
     document.querySelectorAll('[data-dashboard-executive-tab]').forEach(panel=>{
       panel.hidden = panel.dataset.dashboardExecutiveTab!==key;
@@ -1201,32 +1205,61 @@ function bindDashboard(){
     const minY=years.length?Math.min(...years):2026,maxY=years.length?Math.max(...years):2026;
     let draftYear=Number(reportTo.slice(0,4))||2026;
     let draftMonth=reportTo.slice(0,7);
+    let draftMode=dashboardTrialWindow==='range'?'range':'month';
+    let draftStart=reportFrom.slice(0,7),draftEnd=reportTo.slice(0,7);
     const applyButton=document.getElementById('trialPeriodApply');
     const monthNamesShort=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
     const renderGrid=()=>{
       yearLbl.textContent=String(draftYear);
+      dlg.querySelectorAll('[data-trial-period-mode]').forEach(btn=>{
+        const selected=btn.dataset.trialPeriodMode===draftMode;
+        btn.setAttribute('aria-pressed',String(selected));
+        btn.classList.toggle('is-active',selected);
+      });
       const prevBtn=document.getElementById('trialPeriodPrevYear'),nextBtn=document.getElementById('trialPeriodNextYear');
       if(prevBtn)prevBtn.disabled=draftYear<=minY;
       if(nextBtn)nextBtn.disabled=draftYear>=maxY;
       grid.innerHTML=monthNamesShort.map((lbl,i)=>{
         const ym=`${draftYear}-${String(i+1).padStart(2,'0')}`;
         const available=availableMonths.has(ym);
-        return `<button type="button" class="ask-period-month${ym===draftMonth?' is-edge':''}" data-ym="${ym}" aria-pressed="${ym===draftMonth}"${available?'':' disabled title="Data belum tersedia"'}>${lbl}</button>`;
+        const edge=draftMode==='range' ? ym===draftStart || ym===draftEnd : ym===draftMonth;
+        const between=draftMode==='range' && draftStart && draftEnd && ym>draftStart && ym<draftEnd;
+        return `<button type="button" class="ask-period-month${edge?' is-edge':between?' is-in-range':''}" data-ym="${ym}" aria-pressed="${Boolean(edge||between)}"${available?'':' disabled title="Data belum tersedia"'}>${lbl}</button>`;
       }).join('');
       grid.querySelectorAll('.ask-period-month').forEach(btn=>btn.addEventListener('click',()=>{
-        draftMonth=btn.dataset.ym;
+        const selected=btn.dataset.ym;
+        if(draftMode==='range') {
+          if(!draftStart || draftEnd) {draftStart=selected;draftEnd='';}
+          else [draftStart,draftEnd]=[draftStart,selected].sort();
+        } else draftMonth=selected;
         renderGrid();
       }));
       if(summaryBox){
-        const monthName=ASK_FULL_MONTHS[draftMonth]||draftMonth;
-        summaryBox.innerHTML=availableMonths.has(draftMonth)
-          ? `Terpilih: <strong>${monthName} ${draftMonth.slice(0,4)}</strong> · <strong>1 bulan</strong>`
-          : `Data <strong>${monthName} ${draftMonth.slice(0,4)}</strong> belum tersedia.`;
+        if(draftMode==='range') {
+          const count=draftStart&&draftEnd ? (Number(draftEnd.slice(0,4))-Number(draftStart.slice(0,4)))*12+Number(draftEnd.slice(5))-Number(draftStart.slice(5))+1 : 0;
+          summaryBox.innerHTML=draftStart&&draftEnd
+            ? `Terpilih: <strong>${el(dashboardTrialFormatMonth(draftStart))} – ${el(dashboardTrialFormatMonth(draftEnd))}</strong> · <strong>${count} bulan</strong>`
+            : draftStart ? `Awal: <strong>${el(dashboardTrialFormatMonth(draftStart))}</strong> · Pilih bulan akhir.`
+            : 'Pilih bulan awal, lalu bulan akhir. Rentang ini berlaku untuk seluruh dashboard.';
+        } else {
+          const monthName=ASK_FULL_MONTHS[draftMonth]||draftMonth;
+          summaryBox.innerHTML=availableMonths.has(draftMonth)
+            ? `Terpilih: <strong>${monthName} ${draftMonth.slice(0,4)}</strong> · <strong>1 bulan</strong>`
+            : `Data <strong>${monthName} ${draftMonth.slice(0,4)}</strong> belum tersedia.`;
+        }
       }
-      if(applyButton)applyButton.disabled=!availableMonths.has(draftMonth);
+      if(applyButton)applyButton.disabled=draftMode==='range' ? !draftStart||!draftEnd : !availableMonths.has(draftMonth);
     };
+    dlg.querySelectorAll('[data-trial-period-mode]').forEach(btn=>btn.addEventListener('click',()=>{
+      draftMode=btn.dataset.trialPeriodMode;
+      if(draftMode==='range') {draftStart='';draftEnd='';}
+      renderGrid();
+    }));
     trigger.addEventListener('click',()=>{
       draftMonth=reportTo.slice(0,7);
+      draftMode=dashboardTrialWindow==='range'?'range':'month';
+      draftStart=reportFrom.slice(0,7);
+      draftEnd=reportTo.slice(0,7);
       draftYear=Number(draftMonth.slice(0,4))||2026;
       renderGrid();
       dlg.showModal();
@@ -1237,9 +1270,10 @@ function bindDashboard(){
     document.getElementById('trialPeriodCancel')?.addEventListener('click',()=>dlg.close());
     dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
     document.getElementById('trialPeriodApply')?.addEventListener('click',()=>{
-      if(!availableMonths.has(draftMonth))return;
+      if(draftMode==='range' ? !draftStart||!draftEnd : !availableMonths.has(draftMonth))return;
       dlg.close();
-      setDashboardTrialPeriod('month',draftMonth);
+      if(draftMode==='range') setDashboardTrialPeriod('range',draftEnd,draftStart);
+      else setDashboardTrialPeriod('month',draftMonth);
       renderDashboardFilters('trialPeriodTrigger');
     });
   })();

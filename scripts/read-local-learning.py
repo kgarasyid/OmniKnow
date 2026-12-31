@@ -83,7 +83,9 @@ def placements(folder, ids, latest_needed):
 def read_training_rows(folder):
     if not folder:
         return []
-    path = folder / "Report Training.xlsx"
+    path = folder / "DATA TRAINING CLEAN FINAL.xlsx"
+    if not path.is_file():
+        path = folder / "Report Training.xlsx"
     sheets = ("Online", "Offline")
     if not path.is_file():
         path = folder / "Recap Report Training.xlsx"
@@ -113,7 +115,23 @@ def mobile_bad_ticket_rows(path):
         return
     fields = ("case_id", "tgl_tiket", "created_date", "bad_ticket", "case_type_3",
               "creator", "unit_name", "unit_type", "regional", "ctp")
-    for sheet in xlsx_sheet_names(path):
+    sheets = xlsx_sheet_names(path)
+    if "DATA 2026 CLEAN" in sheets:
+        for row in xlsx_records(path, "DATA 2026 CLEAN", fields, ("area",)):
+            report_date = ticket_day(row["tgl_tiket"])
+            if not row["case_id"] or not report_date:
+                continue
+            channel = CHANNELS.get(row["ctp"].casefold(), "")
+            if not channel:
+                continue
+            area = row.get("area", "") if channel == "GraPARI" else ""
+            site = {"Site 1": "Site 1 · Bandung", "Site 2": "Site 2 · Semarang"}.get(row.get("area", ""), "") if channel != "GraPARI" else ""
+            unit = " ".join(row["unit_name"].split()).upper()
+            category = row["bad_ticket"].removeprefix("#").replace("_", " ").capitalize() or "Kategori belum tercatat"
+            yield (report_date, row["case_id"], channel, area, row["regional"], unit, site,
+                   category, row["case_type_3"], row["creator"], ticket_day(row["created_date"]))
+        return
+    for sheet in sheets:
         label = re.fullmatch(r"BT ([a-z]+)", sheet.strip(), re.I)
         if not label or label[1].casefold() not in MONTHS:
             continue
@@ -142,10 +160,49 @@ def mobile_bad_ticket_rows(path):
                    row["case_type_3"], row["creator"], ticket_day(row["created_date"]))
 
 
+def training_impact(hard_skill, dated_tickets):
+    by_agent = {}
+    coverage = {}
+    for (channel, agent, service), ticket in dated_tickets:
+        by_agent.setdefault((channel, agent, service), []).append(ticket)
+        bounds = coverage.setdefault(service, [ticket["date"], ticket["date"]])
+        bounds[0] = min(bounds[0], ticket["date"])
+        bounds[1] = max(bounds[1], ticket["date"])
+    first_training = {}
+    for record in sorted(hard_skill, key=lambda row: row["date"]):
+        if record["material"] == "Bad Ticket" and re.fullmatch(r"\d{8}", record["id"]):
+            first_training.setdefault((record["channel"], record["id"]), record)
+    impact = []
+    for (channel, agent), record in first_training.items():
+        day = date.fromisoformat(record["date"])
+        before_start = (day - timedelta(days=30)).isoformat()
+        after_end = (day + timedelta(days=30)).isoformat()
+        services = {}
+        for service in ("Fixed", "Mobile"):
+            bounds = coverage.get(service)
+            complete = bool(bounds and bounds[0] <= before_start and bounds[1] >= after_end)
+            tickets = by_agent.get((channel, agent, service), []) if complete else []
+            before = [item for item in tickets if before_start <= item["date"] < record["date"]]
+            after = [item for item in tickets if record["date"] < item["date"] <= after_end]
+            services[service] = {"complete": complete, "before": len(before), "after": len(after),
+                                 "afterCategories": dict(Counter(item["category"] for item in after))}
+        impact.append({key: record.get(key, "") for key in
+                       ("date", "channel", "area", "site", "region", "unit", "method", "material")}
+                      | {"services": services})
+    return impact
+
+
 def load_bad_tickets(folder, hard_skill, mobile_path):
-    sources = (
+    legacy_sources = (
         ("1. Bad Ticket Grapari All Area (Feb-Okt 2026) (1).xlsx", "Raw All Grapari"),
         ("2. Bad Ticket all BUKAN Grapari (Feb-Okt 2026).xlsx", "All CTP (non GraPARI)"),
+    )
+    grapari_clean = sorted(folder.glob("DATA BAD TICKET GRAPARI CLEANING ????????.xlsx")) if folder else []
+    non_grapari_clean = sorted(folder.glob("DATA BAD TICKET NON GRAPARI CLEANING ????????.xlsx")) if folder else []
+    sources = (
+        ((grapari_clean[-1].name, "DATA 2026 CLEAN"),
+         (non_grapari_clean[-1].name, "DATA 2026 CLEAN"))
+        if grapari_clean and non_grapari_clean else legacy_sources
     )
     months = dict(zip("JAN FEB MAR APR MEI JUN JUL AGT SEP OKT NOV DES".split(), range(1, 13)))
     headers = ("periode input", "ticket id", "klasifikasi unit creator", "unit name creator", "kategori bad tiket")
@@ -159,7 +216,8 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
             if record.get("name"):
                 names[key] = record["name"]
     observations = Counter()
-    agent_tickets = {}
+    agent_tickets = Counter()
+    dated_tickets = []
     mobile_dates = {}
 
     def add_ticket(dimensions, ticket_id, agent, created):
@@ -172,10 +230,9 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
         matched = bool(training_date and created)
         after = matched and created > training_date
         service = dimensions[-1]
-        ticket_key = (*key, service, ticket_id)
-        existing = agent_tickets.get(ticket_key)
-        if existing is None or month < existing[0]:
-            agent_tickets[ticket_key] = (*dimensions[:6], agent, names.get(key, ""), matched, after, service)
+        agent_tickets[(*dimensions[:6], agent, names.get(key, ""), matched, after, service)] += 1
+        if created:
+            dated_tickets.append(((channel, agent, service), {"date": created, "category": dimensions[6]}))
 
     for filename, sheet in sources:
         if not folder:
@@ -201,24 +258,18 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
             city = re.search(r"\b(BANDUNG|SEMARANG)\b", unit) if channel != "GraPARI" else None
             site = {"BANDUNG": "Site 1 · Bandung", "SEMARANG": "Site 2 · Semarang"}[city[1]] if city else ""
             region = {"BANDUNG": "Jabar", "SEMARANG": "Jateng-DIY"}[city[1]] if city else row.get("region", "")
-            area = row.get("area", "").title()
+            area = row.get("area", "").title() if channel == "GraPARI" else ""
             dimensions = (month, channel, area, region, unit, site,
                           row["kategori bad tiket"] or "Kategori belum tercatat",
                           row.get("kip_symptomp", ""), "Fixed")
             add_ticket(dimensions, row["ticket id"], row.get("siad creator", ""), ticket_day(row.get("create date", "")))
-    seen = set()
     for day, ticket_id, channel, area, region, unit, site, category, symptom, agent, created in mobile_bad_ticket_rows(mobile_path):
         month = day[:7]
-        key = (month, ticket_id)
-        if key in seen:
-            continue
-        seen.add(key)
         mobile_dates[month] = max(mobile_dates.get(month, ""), day)
         add_ticket((month, channel, area, region, unit, site, category, symptom, "Mobile"), ticket_id, agent, created)
-    agents = Counter(agent_tickets.values())
     return ([{**dict(zip(fields, key)), "count": count} for key, count in observations.items()],
             [{**dict(zip((*fields[:6], "agent", "name", "matched", "after", "service"), key)), "count": count}
-             for key, count in agents.items()], mobile_dates)
+             for key, count in agent_tickets.items()], mobile_dates, training_impact(hard_skill, dated_tickets))
 
 
 def read_local_report(filename):
@@ -508,10 +559,12 @@ if __name__ == "__main__":
     hard_skill = load_hard_skill(training_rows)
     voc = load_training_voc(training_folder)
     attach_locations(training + hard_skill, tryout, ask_folder)
-    mobile_path = Path(__file__).resolve().parents[1] / "private-data" / "Data Bad Ticket All CTP Mobile.xlsx"
-    bad_tickets, bad_ticket_agents, mobile_dates = load_bad_tickets(training_folder, hard_skill, mobile_path)
+    mobile_files = sorted(training_folder.glob("DATA BAD TICKET MOBILE CLEANING ????????.xlsx")) if training_folder else []
+    mobile_path = mobile_files[-1] if mobile_files else Path(__file__).resolve().parents[1] / "private-data" / "Data Bad Ticket All CTP Mobile.xlsx"
+    bad_tickets, bad_ticket_agents, mobile_dates, training_impact = load_bad_tickets(training_folder, hard_skill, mobile_path)
     print(json.dumps({"training": training, "tryout": tryout, "hardSkill": hard_skill, "voc": voc,
                       "badTickets": bad_tickets, "badTicketAgents": bad_ticket_agents, "mobileTicketDates": mobile_dates,
+                      "trainingImpact": training_impact,
                       "contactCenterTickets": read_local_report("contact-center-ticket-report.json"),
                       "badTicketSlides": read_local_report("bad-ticket-slides.json"),
                       "hardSkillPerformance": read_local_report("hard-skill-performance.json"),

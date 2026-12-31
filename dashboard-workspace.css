@@ -1538,6 +1538,10 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
   color:#fff;
   background:var(--channel-gradient,var(--canvas-national-gradient));
 }
+.hard-skill-report[data-report-channel="Nasional"] .hard-skill-hero,
+.hard-skill-report[data-report-channel="Nasional"] .hard-skill-analytics > header {
+  background:linear-gradient(110deg,#9f0025 0%,#c8002e 55%,#d7193f 100%);
+}
 .hard-skill-report .hard-skill-hero h3 {
   margin:0;
   color:inherit;
@@ -1825,6 +1829,30 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-ticket-comparison {display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;font-size:12px;font-variant-numeric:tabular-nums}
 .hard-skill-ticket-comparison small {font-size:inherit}
 .hard-skill-tickets {scroll-margin-top:16px}
+.hard-skill-learning-result {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px}
+.hard-skill-learning-result > div {display:grid;gap:6px;padding:13px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
+.hard-skill-learning-result span {color:var(--canvas-muted);font-size:12px}
+.hard-skill-learning-result strong {color:var(--canvas-text);font-size:22px;font-variant-numeric:tabular-nums}
+.hard-skill-impact {padding:14px;border:1px solid var(--canvas-line);border-radius:12px;background:#f7fafc}
+.hard-skill-impact > header h4 {margin:0;color:var(--canvas-text);font-size:16px}
+.hard-skill-impact > header p,.hard-skill-impact-note {margin:5px 0 0;color:var(--canvas-muted);font-size:12px;line-height:1.5}
+.hard-skill-impact-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:10px;margin-top:12px}
+.hard-skill-impact-card {min-width:0;padding:13px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
+.hard-skill-impact-card h5 {display:flex;flex-wrap:wrap;gap:5px 10px;align-items:baseline;margin:0;color:var(--canvas-text);font-size:15px}
+.hard-skill-impact-card h5 small {color:var(--canvas-muted);font-size:11px;font-weight:600}
+.hard-skill-impact-counts {display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:11px;font-variant-numeric:tabular-nums}
+.hard-skill-impact-counts > div {display:grid;gap:2px;min-width:67px}
+.hard-skill-impact-counts span {color:var(--canvas-muted);font-size:11px}
+.hard-skill-impact-counts strong {color:var(--canvas-text);font-size:23px;line-height:1}
+.hard-skill-impact-counts b {margin-left:auto;font-size:12px}
+.hard-skill-impact-card > p {margin:10px 0 0;color:var(--canvas-muted);font-size:12px}
+.hard-skill-impact-categories {margin-top:12px;padding-top:10px;border-top:1px solid var(--canvas-line);font-size:11px}
+.hard-skill-impact-categories > strong {color:var(--canvas-text)}
+.hard-skill-impact-categories ol {display:grid;gap:5px;margin:8px 0 0;padding-left:18px}
+.hard-skill-impact-categories li {padding-left:2px;color:var(--canvas-muted)}
+.hard-skill-impact-categories li span {overflow-wrap:anywhere}
+.hard-skill-impact-categories li b {float:right;margin-left:10px;color:var(--canvas-text)}
+.hard-skill-impact-note {margin-top:12px}
 .hard-skill-ticket-performance {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 @media (min-width:960px) {
   .hard-skill-ticket-performance {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
@@ -1980,14 +2008,39 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-analytics > header p {margin:3px 0 0;color:inherit;font-size:12px}
 .hard-skill-analytics {container-type:inline-size}
 .hard-skill-analytics-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));align-items:stretch;gap:10px}
-.hard-skill-analytics-stack {display:grid;grid-template-rows:1fr 1fr;gap:10px;min-width:0;height:100%}
-.hard-skill-analytics-card .hard-skill-channel-tags {display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;padding-top:0;border-top:0}
-.hard-skill-analytics-card .hard-skill-channel-tag {padding:2px 6px;gap:4px;font-size:10.5px}
+.hard-skill-tickets.has-month-range .hard-skill-analytics-grid {grid-template-columns:minmax(0,1fr)}
+.hard-skill-ticket-count-note {margin:8px 2px 0;color:var(--canvas-muted);font-size:11px;line-height:1.45}
 .hard-skill-analytics-card {display:grid;grid-template-rows:auto 1fr;min-width:0;height:100%;padding:0;overflow:hidden}
+.hard-skill-service-card {border-color:#e5a5b6;background:#fff3f6}
+.hard-skill-analytics-card.hard-skill-service-card > header {background:#142b4d;color:#fff;border-bottom:3px solid var(--canvas-red-deep)}
+.hard-skill-service-body {display:flex;flex-direction:column;min-width:0;background:#fff3f6}
+.hard-skill-analytics-card.hard-skill-service-card:has(.hard-skill-analytics-table) .hard-skill-analytics-table {height:auto}
+.hard-skill-service-card .hard-skill-analytics-table thead th {background:#fde3ea;color:var(--canvas-text)}
+.hard-skill-service-card .hard-skill-analytics-table tbody :is(th,td) {background:#fff9fa}
+.hard-skill-service-card .hard-skill-analytics-table :is(th,td) {border-color:#e7b3c0}
+.hard-skill-service-ranking {padding:11px 14px 13px;border-top:1px solid #e5a5b6;background:#fff3f6}
+.hard-skill-service-ranking h6 {display:flex;justify-content:space-between;gap:8px;margin:0 0 5px;color:var(--canvas-text);font-size:12px}
+.hard-skill-service-ranking h6 small {color:var(--canvas-muted);font-size:10px;font-weight:600}
+.hard-skill-service-ranking ol {display:grid;gap:0;margin:0;padding:0;list-style:none}
+.hard-skill-service-ranking li {padding:8px 0 7px}
+.hard-skill-service-ranking li + li {border-top:1px solid #e9bcc8}
+.hard-skill-service-rank-main {display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:start;gap:7px;font-size:11.5px;line-height:1.3}
+.hard-skill-service-rank-number {display:grid;place-items:center;width:18px;height:18px;color:var(--canvas-text);font-size:12px;font-weight:900}
+.hard-skill-service-rank-label {font-weight:750;overflow-wrap:anywhere}
+.hard-skill-service-rank-main strong {color:var(--canvas-text);font-size:12px}
+.hard-skill-service-rank-track {height:3px;margin:5px 0 4px 25px;border-radius:3px;background:#f3cbd6;overflow:hidden}
+.hard-skill-service-rank-track span {display:block;height:100%;border-radius:3px;background:var(--canvas-red-deep)}
+.hard-skill-service-channel-list {display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 0 25px}
+.hard-skill-service-channel {display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:1px solid;border-radius:5px;font-size:10.5px;font-weight:650;line-height:1.25;white-space:nowrap}
+.hard-skill-service-channel strong {font-weight:850}
+.hard-skill-service-channel[data-channel="GraPARI"] {color:#9f1239;background:#fde7ee;border-color:#f5c2d1}
+.hard-skill-service-channel[data-channel="Call Center"] {color:#156a3f;background:#e6f5ec;border-color:#b9e2ca}
+.hard-skill-service-channel[data-channel="E-Care"] {color:#185a94;background:#e8f2fc;border-color:#bddaf6}
 .hard-skill-national-details {margin-top:10px;border:1px solid #315a83;border-radius:10px;background:#fff;overflow:hidden}
 .hard-skill-national-details > summary {padding:11px 14px;cursor:pointer;color:var(--canvas-text);font-size:13px;font-weight:800}
 .hard-skill-national-details > summary span {margin-left:8px;color:var(--canvas-muted);font-size:11px;font-weight:600}
 .hard-skill-national-details-body {padding:0 12px 12px}
+.hard-skill-national-details-body > h5 {margin:10px 0 5px;color:var(--canvas-text);font-size:12px}
 .hard-skill-national-details-body > p {margin:0 0 8px;color:var(--canvas-muted);font-size:11px}
 .hard-skill-national-details-body > .btn {margin-bottom:10px}
 .hard-skill-national-details-body .hard-skill-analytics-table-wrap {max-height:360px;overflow:auto;border:1px solid #315a83;border-radius:8px}
@@ -4192,6 +4245,7 @@ button.canvas-quadrant-select::after {
 .ask-period-presets{display:flex;flex-wrap:wrap;gap:5px}
 .ask-period-preset{border:1px solid #dfe5ed;background:#f8fafc;color:#475569;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer}
 .ask-period-preset:hover{border-color:#c8002e;color:#c8002e;background:#fff5f7}
+.ask-period-preset.is-active{border-color:#c8002e;color:#a30027;background:#ffe8ee;font-weight:800}
 .ask-period-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .ask-period-month{padding:7px 4px;border:1px solid #dfe5ed;border-radius:8px;background:#fff;color:#172b47;font-size:12px;font-weight:600;cursor:pointer;text-align:center;transition:all 0.12s ease}
 .ask-period-month:hover:not(:disabled){border-color:#c8002e;background:#fff5f7;color:#c8002e}
@@ -4199,6 +4253,7 @@ button.canvas-quadrant-select::after {
 .ask-period-month.is-edge{background:#fff5f7;border-color:#c8002e;color:#c8002e;box-shadow:inset 0 0 0 1px #c8002e}
 .ask-period-month:disabled{opacity:0.35;cursor:not-allowed;background:#f1f5f9}
 .ask-period-summary{font-size:11.5px;color:#475569;background:#f8fafc;border:1px solid #e5eaf1;border-radius:8px;padding:8px 10px}
+.ask-period-scope{margin:0;color:#64748b;font-size:11px;line-height:1.4}
 .ask-period-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid #e5eaf1;background:#f8fafc}
 .ask-period-foot .btn,.ask-period-apply{padding:7px 14px;font-size:12.5px;border-radius:8px;font-weight:600}
 .ask-period-apply{background:#c8002e;color:#fff;border:0;cursor:pointer}

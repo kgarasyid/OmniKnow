@@ -2538,9 +2538,9 @@ function ctpExecutiveDashboard(agents, trial=false, map='') {
    <summary><h2>Executive Summary</h2><span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span></summary>
    <div class="canvas-executive-body" data-training-executive-body>${trainingSummaryGrid}</div>
   </details>`;
-  return `<section class="ctp-executive ctp-trial" aria-label="Ringkasan CTP">
+  return `<section class="ctp-executive ctp-trial" data-active-report="${dashboardReportTab}" aria-label="Ringkasan CTP">
    <div class="canvas-report-tablist" role="tablist" aria-label="Laporan Learning Overview">
-    ${[['ask','Performance ASK'],['training','Performance Training']].map(([key,label])=>`
+    ${[['ask','Performance ASK'],['training','Performance Bad Ticket & Training']].map(([key,label])=>`
      <button type="button" id="canvas-report-tab-${key}" role="tab" data-dashboard-report-tab="${key}"
       aria-controls="canvas-report-panel-${key}" aria-selected="${dashboardReportTab===key}" tabindex="${dashboardReportTab===key?0:-1}">${label}</button>`).join('')}
    </div>
@@ -2637,20 +2637,23 @@ function buildTrainingExecutiveSummary(ctx, hardReport = null) {
  const vocPosShare = voc?.responses ? (100 * (voc.sentiment?.positive || 0) / voc.responses) : null;
 
  const summaryLines = [
+  topTicketChannel
+   ? `Bad Ticket terbanyak pada <strong>${el(topTicketChannel.channel)}</strong>: ${number.format(topTicketChannel.total)} tiket.`
+   : '',
   `Peserta unik Training Hard Skill: <strong>${fmt(hardTotal, 'CSR')}</strong>${hardCoverage ? ' (' + el(hardCoverage) + ')' : ''}. ${el(trainingDeltaText)}`,
   pairedGain != null
    ? `Evaluasi reguler: Pre-test <strong>${fmt(pairedPre, '/ 100')}</strong> → Post-test <strong>${fmt(pairedPost, '/ 100')}</strong> (${pairedGain >= 0 ? '+' : ''}${score.format(pairedGain)} pts${passTotal ? `, ${score.format(passRate)}% lulus ≥80` : ''}).`
    : el(pairNote),
- ];
+ ].filter(Boolean);
 
  const painLines = [
+  topTicketChannel
+   ? `Kategori Bad Ticket teratas: <strong>${el(topTicketCategory?.[0] || 'belum tercatat')}</strong>${topTicketCategory ? ` (${number.format(topTicketCategory[1])} tiket)` : ''}.`
+   : '',
   trainingDelta > 0 ? `Kenaikan <strong>${number.format(trainingDelta)} CSR</strong> pada Hard Skill menandakan masih tingginya kebutuhan remedial/eskalasi.` : '',
   Number.isFinite(pairedPost) && pairedPost < 80
    ? `Rata-rata Post-test reguler (<strong>${fmt(pairedPost, '/ 100')}</strong>) masih di bawah target 80${lowestPostChannel ? ` · terendah di <strong>${el(lowestPostChannel.label)}</strong> (${score.format(lowestPostChannel.training.pairPost)})` : ''}.`
    : (dropCount > 0 ? `Terdapat <strong>${number.format(dropCount)} peserta</strong> yang mengalami penurunan skor dari Pre-test ke Post-test.` : ''),
-  topTicketChannel
-   ? `Volume Bad Ticket tertinggi pada <strong>${el(topTicketChannel.channel)}</strong> (${number.format(topTicketChannel.total)} tiket)${topTicketCategory ? `, didominasi kategori <strong>${el(topTicketCategory[0])}</strong> (${number.format(topTicketCategory[1])} tiket)` : ''}.`
-   : '',
  ];
 
  const jumpBtn = (target, label) => `<button type="button" class="canvas-exec-jump" data-training-jump="${target}">${label} →</button>`;
