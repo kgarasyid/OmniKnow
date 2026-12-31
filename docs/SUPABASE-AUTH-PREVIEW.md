@@ -19,7 +19,7 @@ This feature was tested on Vercel Preview and can be enabled on Production with 
 
 ### Ganti password
 
-- Dengan `AUTH_LOGIN_METHOD=password`, user yang sudah masuk dapat membuka **menu akun → Ganti password**. Form meminta email akun, password sekarang, dan password baru dua kali. Server memverifikasi password sekarang ke Supabase dan memastikan User UID yang dikembalikan sama dengan sesi aplikasi sebelum memperbarui password. Setelah berhasil, cookie aplikasi dihapus dan user masuk kembali. Fitur ini tidak berlaku untuk login Microsoft atau email-code.
+- Dengan `AUTH_LOGIN_METHOD=password`, user yang sudah masuk dapat membuka **Ganti password** di baris filter Learning Overview (sebelah **Keluar akun**) atau di menu akun pada tampilan lain. Form meminta email akun, password sekarang, dan password baru dua kali. Server memverifikasi password sekarang ke Supabase dan memastikan User UID yang dikembalikan sama dengan sesi aplikasi sebelum memperbarui password. Setelah berhasil, cookie aplikasi dihapus dan user masuk kembali. Fitur ini tidak berlaku untuk login Microsoft atau email-code.
 - Password baru minimal 12 karakter di aplikasi, dan Supabase dapat menerapkan aturan tambahan. Password tidak disimpan di Git, browser storage, maupun cookie aplikasi.
 - Pemulihan password mandiri belum tersedia. Jika user lupa password sekarang, admin memverifikasi identitasnya melalui kanal tepercaya lalu mereset password di Supabase.
 
