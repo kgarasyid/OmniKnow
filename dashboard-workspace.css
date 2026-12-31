@@ -2011,14 +2011,14 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-tickets.has-month-range .hard-skill-analytics-grid {grid-template-columns:minmax(0,1fr)}
 .hard-skill-ticket-count-note {margin:8px 2px 0;color:var(--canvas-muted);font-size:11px;line-height:1.45}
 .hard-skill-analytics-card {display:grid;grid-template-rows:auto 1fr;min-width:0;height:100%;padding:0;overflow:hidden}
-.hard-skill-service-card {border-color:#e5a5b6;background:#fff3f6}
+.hard-skill-service-card {border-color:#e5a5b6;background:#fff}
 .hard-skill-analytics-card.hard-skill-service-card > header {background:#142b4d;color:#fff;border-bottom:3px solid var(--canvas-red-deep)}
-.hard-skill-service-body {display:flex;flex-direction:column;min-width:0;background:#fff3f6}
+.hard-skill-service-body {display:flex;flex-direction:column;min-width:0;background:#fff}
 .hard-skill-analytics-card.hard-skill-service-card:has(.hard-skill-analytics-table) .hard-skill-analytics-table {height:auto}
-.hard-skill-service-card .hard-skill-analytics-table thead th {background:#fde3ea;color:var(--canvas-text)}
-.hard-skill-service-card .hard-skill-analytics-table tbody :is(th,td) {background:#fff9fa}
+.hard-skill-service-card .hard-skill-analytics-table thead th {background:#e8f0f7;color:var(--canvas-text)}
+.hard-skill-service-card .hard-skill-analytics-table tbody :is(th,td) {background:#fff}
 .hard-skill-service-card .hard-skill-analytics-table :is(th,td) {border-color:#e7b3c0}
-.hard-skill-service-ranking {padding:11px 14px 13px;border-top:1px solid #e5a5b6;background:#fff3f6}
+.hard-skill-service-ranking {padding:11px 14px 13px;border-top:1px solid #e5a5b6;background:#f7fafc}
 .hard-skill-service-ranking h6 {display:flex;justify-content:space-between;gap:8px;margin:0 0 5px;color:var(--canvas-text);font-size:12px}
 .hard-skill-service-ranking h6 small {color:var(--canvas-muted);font-size:10px;font-weight:600}
 .hard-skill-service-ranking ol {display:grid;gap:0;margin:0;padding:0;list-style:none}
