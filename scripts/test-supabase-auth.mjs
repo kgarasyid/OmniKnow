@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { gateway } from '../server/gateway.mjs';
 import { supabaseAuthConfig, supabaseSession } from '../server/supabase-auth.mjs';
+import { seal } from '../server/auth.mjs';
 import { gatewayOrigin } from '../api/gateway.js';
 
 const previous = { ...process.env };
@@ -64,6 +65,7 @@ try {
   assert.match(setCookie, /; Secure/);
   const userCookie = setCookie.split(';')[0];
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).role, 'user');
+  assert.equal(supabaseSession(request('/', { cookie: userCookie }), supabaseAuthConfig()).email, 'user@example.test');
   assert.equal(supabaseSession(request('/', { cookie: userCookie }), userOnlyConfig).role, 'user');
   const authedRoot = await gateway(request('/', { cookie: userCookie }), { root: new URL('../', import.meta.url) });
   assert.equal(authedRoot.status, 200);
@@ -122,11 +124,15 @@ try {
   assert.equal((await gateway(request('/auth/reset-password'))).status, 404);
   assert.equal((await gateway(request('/auth/forgot', {method:'POST',body:{email:'user@example.test'}}))).status, 405);
   assert.equal((await gateway(request('/auth/change-password'))).status, 303);
+  const legacyCookie = `omniknow_session=${seal({type:'supabase',uid:user,exp:Math.floor(Date.now()/1000)+3600},supabaseAuthConfig())}`;
+  assert.equal((await gateway(request('/auth/change-password', {cookie:legacyCookie}))).status, 303);
   const changePage = await gateway(request('/auth/change-password', {cookie:userCookie}));
   assert.equal(changePage.status, 200);
-  assert.match(await changePage.text(), /Password sekarang/);
+  const changeHtml = await changePage.text();
+  assert.match(changeHtml, /Password sekarang/);
+  assert.doesNotMatch(changeHtml, /Email akun|name="email"/);
   assert.match(await (await gateway(request('/', {cookie:userCookie}), {root:new URL('../',import.meta.url)})).text(), /audrey-password-auth/);
-  const changeBody = {email:'user@example.test',current:'fictional-old-password',next:'fictional-new-password',confirm:'fictional-new-password'};
+  const changeBody = {current:'fictional-old-password',next:'fictional-new-password',confirm:'fictional-new-password'};
   let updateCalls = [];
   const updateFetcher = async (url, options) => {
     updateCalls.push({url,method:options.method,body:JSON.parse(options.body),authorization:options.headers.Authorization});
@@ -136,12 +142,12 @@ try {
   assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:changeBody,cookie:userCookie,requestOrigin:'https://other.example.test'}),{fetcher:updateFetcher})).status,403);
   assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:{...changeBody,confirm:'mismatch'},cookie:userCookie}),{fetcher:updateFetcher})).status,400);
   assert.equal(updateCalls.length,0);
-  const changed = await gateway(request('/auth/change-password',{method:'POST',body:changeBody,cookie:userCookie}),{fetcher:updateFetcher});
+  const changed = await gateway(request('/auth/change-password',{method:'POST',body:{...changeBody,email:'outsider@example.test'},cookie:userCookie}),{fetcher:updateFetcher});
   assert.equal(changed.status,200);
   assert.match(changed.headers.get('set-cookie'),/Max-Age=0/);
   assert.deepEqual(updateCalls.map(x=>x.method),['POST','PUT']);
   assert.match(updateCalls[0].url,/\/auth\/v1\/token\?grant_type=password$/);
-  assert.deepEqual(updateCalls[0].body,{email:changeBody.email,password:changeBody.current});
+  assert.deepEqual(updateCalls[0].body,{email:'user@example.test',password:changeBody.current});
   assert.equal(updateCalls[1].authorization,'Bearer fictional-access-token');
   assert.deepEqual(updateCalls[1].body,{password:changeBody.next});
   updateCalls=[];
