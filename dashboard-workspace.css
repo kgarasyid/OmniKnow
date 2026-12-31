@@ -2028,8 +2028,15 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-area-stack-column > span {padding-top:5px;font-weight:800;white-space:nowrap}
 .hard-skill-area-stack-frame {display:flex;align-items:flex-end;justify-content:center;width:100%;height:220px;border-bottom:1px solid #cbd5df;background:linear-gradient(to top,#edf2f6 1px,transparent 1px) 0 0/100% 55px}
 .hard-skill-area-stack {display:flex;flex-direction:column-reverse;width:min(80%,75px);min-height:0;overflow:hidden}
-.hard-skill-area-stack-segment {display:grid;place-items:center;min-height:0;color:#fff;text-align:center;font-size:10px;font-weight:800;line-height:1.1}
-.hard-skill-area-stack-segment b {font-weight:800}
+.hard-skill-area-stack-segment {display:block;min-height:0;border-top:1px solid #fff}
+.hard-skill-area-stack-breakdown {max-height:192px;overflow:auto;border:1px solid #dbe3e9;border-radius:7px}
+.hard-skill-area-stack-breakdown table {width:100%;border-collapse:collapse;color:var(--canvas-text);font-size:10px;font-variant-numeric:tabular-nums}
+.hard-skill-area-stack-breakdown th,.hard-skill-area-stack-breakdown td {padding:5px 4px;border-bottom:1px solid #e4e9ee;text-align:right;white-space:nowrap}
+.hard-skill-area-stack-breakdown thead th {position:sticky;top:0;background:#f2f6f9;font-weight:800}
+.hard-skill-area-stack-breakdown th:first-child {text-align:left}
+.hard-skill-area-stack-breakdown tbody th {font-weight:700}
+.hard-skill-area-stack-breakdown tbody th i {display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px}
+.hard-skill-area-stack-breakdown td small {color:var(--canvas-muted)}
 .hard-skill-area-stack-body > p {margin:0;color:var(--canvas-muted);font-size:11px;line-height:1.4}
 @container (max-width:960px) {.hard-skill-service-pair {grid-template-columns:minmax(0,1fr)}}
 .hard-skill-tickets.has-month-range .hard-skill-analytics-grid {grid-template-columns:minmax(0,1fr)}

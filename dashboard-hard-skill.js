@@ -1118,19 +1118,17 @@ function hardSkillNationalAreaStackChart(tickets,service,months) {
  const total = areas.reduce((sum,row)=>sum+row.count,0);
  const maximum = Math.max(0,...areas.map(row=>row.count));
  const unknown = summary.locationTotals?.find(row=>row.label==='Area belum tercatat')?.count || 0;
- const scale = ['#1b365d','#315a83','#55799b','#7896ad','#9eb4c3','#b6bdc5',
-  '#b6aab4','#bf91a1','#c77d92','#ca667f','#cc4569','#c8002e'];
- const colors = months.map((_,index)=>months.length===1?'#c8002e':
+ const scale = ['#142b4d','#294463','#3d5c79','#51718d','#64829b','#7792a8',
+  '#89a1b4','#9aafbf','#a9bbc8','#b8c6d0','#c6d1d8','#d3dbe0'];
+ const colors = months.map((_,index)=>months.length===1?'#294463':
   scale[Math.round(index*(scale.length-1)/(months.length-1))]);
  const bars = areas.map(area=>{
   const height = maximum ? Math.round(100*area.count/maximum) : 0;
   const segments = months.map((month,index)=>{
    const count = area.monthly.get(month) || 0;
    if (!count || !area.count) return '';
-   const share = Math.round(100*count/area.count);
-   const showLabel = maximum ? 220*count/maximum>=38 : false;
    return `<span class="hard-skill-area-stack-segment" style="height:${100*count/area.count}%;background:${colors[index]}"
-    title="${el(hardSkillMonthLabel(month))}: ${hardSkillNumber.format(count)} Bad Ticket (${share}%)">${showLabel?`<b>${share}%<br>${hardSkillNumber.format(count)}</b>`:''}</span>`;
+    title="${el(hardSkillMonthLabel(month))}: ${hardSkillNumber.format(count)} Bad Ticket (${Math.round(100*count/area.count)}%)"></span>`;
   }).join('');
   return `<div class="hard-skill-area-stack-column"><strong>${hardSkillNumber.format(area.count)}</strong>
    <div class="hard-skill-area-stack-frame"><div class="hard-skill-area-stack" style="height:${height}%">${segments}</div></div>
@@ -1141,6 +1139,7 @@ function hardSkillNationalAreaStackChart(tickets,service,months) {
   <div class="hard-skill-area-stack-body"><div class="hard-skill-area-stack-total"><strong>${hardSkillNumber.format(total)}</strong><span>Total Bad Ticket · Area 1–4</span></div>
    <div class="hard-skill-area-stack-legend">${months.map((month,index)=>`<span><i style="background:${colors[index]}"></i>${el(hardSkillMonthLabel(month))}</span>`).join('')}</div>
    <div class="hard-skill-area-stack-plot" role="img" aria-label="${el(areas.map(area=>`${area.label}: ${area.count} Bad Ticket; ${months.map(month=>`${hardSkillMonthLabel(month)} ${area.monthly.get(month) || 0}`).join(', ')}`).join('; '))}">${bars}</div>
+   ${months.length>1?`<div class="hard-skill-area-stack-breakdown"><table aria-label="Jumlah Bad Ticket per bulan dan Area · ${el(service)}"><thead><tr><th scope="col">Bulan</th>${areas.map(area=>`<th scope="col">${el(area.label)}</th>`).join('')}</tr></thead><tbody>${months.map((month,index)=>`<tr><th scope="row"><i style="background:${colors[index]}"></i>${el(hardSkillMonthLabel(month))}</th>${areas.map(area=>{const count=area.monthly.get(month)||0;return `<td>${hardSkillNumber.format(count)} <small>${area.count?`${Math.round(100*count/area.count)}%`:''}</small></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`:''}
    ${unknown?`<p>${hardSkillNumber.format(unknown)} temuan tanpa Area belum masuk grafik; tetap masuk total GraPARI pada tabel.</p>`:''}
   </div></article>`;
 }

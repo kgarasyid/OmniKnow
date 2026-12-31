@@ -18,7 +18,7 @@ Pada tabel nasional Bad Ticket Fixed dan Mobile, total per CTP tetap ringkas. Pa
 
 Fixed dan Mobile masing-masing ditampilkan sebagai satu kartu: tabel jumlah temuan per CTP di atas, Top 5 kategori di bawah. Setiap peringkat menjumlahkan temuan dari tiga CTP hanya untuk layanan tersebut, lalu menampilkan kontribusi masing-masing CTP.
 
-Di samping setiap kartu, grafik batang GraPARI menunjukkan total Area 1–4. Satu bulan menghasilkan satu segmen per batang; rentang beberapa bulan menumpuk segmen per bulan dengan legenda. Temuan tanpa Area tetap berada dalam total tabel GraPARI dan diberi catatan terpisah pada grafik.
+Di samping setiap kartu, grafik batang GraPARI menunjukkan total Area 1–4. Satu bulan menghasilkan satu segmen per batang; rentang beberapa bulan menumpuk segmen per bulan dengan warna navy senada. Jumlah dan persentase setiap bulan ditampilkan dalam tabel ringkas di bawah batang, bukan di dalam batang. Temuan tanpa Area tetap berada dalam total tabel GraPARI dan diberi catatan terpisah pada grafik.
 
 Angka sebelum/sesudah adalah **jumlah Bad Ticket**, bukan tingkat kesalahan. Data total tiket yang ditangani tiap agen belum tersedia sebagai penyebut. Rentang tanggal sumber juga belum membuktikan semua hari dan semua tiket lengkap. Karena itu hasil ini adalah perubahan teramati, bukan bukti bahwa training menjadi penyebabnya. Cocokkan angka peserta dan kategori dengan pemilik sumber sebelum menggunakan laporan ini sebagai KPI resmi.
 
