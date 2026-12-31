@@ -56,9 +56,24 @@ export function supabaseLoginPage(message = '', config = {loginMethod:'otp'}) {
   return `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" type="image/png" href="${LUNA_LOGO_DATA_URI}"><title>LUNA · Login</title><style>${LOGIN_STYLE}</style><main><div class="brand"><img src="${LUNA_LOGO_DATA_URI}" alt=""><div><h1>LUNA</h1><div style="font-size:12px;color:#677085;font-weight:600">Training Intelligence</div></div></div><h2>Masuk dengan email</h2>${message ? `<p class="note" role="status">${escapeHtml(message)}</p>` : ''}${form}<small>Hanya akun yang diizinkan pengelola yang dapat masuk.</small></main></html>`;
 }
 
+function accountPage(title, form, message = '') {
+  return `<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" type="image/png" href="${LUNA_LOGO_DATA_URI}"><title>LUNA · ${escapeHtml(title)}</title><style>${LOGIN_STYLE}</style><main><div class="brand"><img src="${LUNA_LOGO_DATA_URI}" alt=""><div><h1>LUNA</h1><div style="font-size:12px;color:#677085;font-weight:600">Training Intelligence</div></div></div><h2>${escapeHtml(title)}</h2>${message ? `<p class="note" role="status">${escapeHtml(message)}</p>` : ''}${form}<p><a href="/auth/login">Kembali ke login</a></p></main></html>`;
+}
+
+const changeForm = '<form method="post" action="/auth/change-password"><label for="email">Email akun</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"><label for="current">Password sekarang</label><input id="current" name="current" type="password" autocomplete="current-password" required maxlength="256"><label for="next">Password baru (minimal 12 karakter)</label><input id="next" name="next" type="password" autocomplete="new-password" required minlength="12" maxlength="256"><label for="confirm">Ulangi password baru</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="12" maxlength="256"><button type="submit">Simpan password baru</button></form>';
+
+function validNewPassword(next, confirm) {
+  return next.length >= 12 && next.length <= 256 && next === confirm;
+}
+
 export async function supabaseAuthRoute(request, path, config, fetcher = fetch) {
   const requestOrigin = new URL(request.url).origin;
   if (path === '/auth/login' && request.method === 'GET') return new Response(supabaseLoginPage('', config), { headers });
+  if (config.loginMethod === 'password' && request.method === 'GET') {
+    if (path === '/auth/change-password') return supabaseSession(request, config)
+      ? new Response(accountPage('Ganti password', changeForm), { headers })
+      : new Response(null, { status: 303, headers: { ...headers, Location: '/auth/login' } });
+  }
   if (path === '/auth/session' && request.method === 'GET') {
     const current = supabaseSession(request, config);
     return Response.json({ authenticated: Boolean(current), role: current?.role || null }, { headers: { 'Cache-Control': 'no-store' } });
@@ -66,6 +81,35 @@ export async function supabaseAuthRoute(request, path, config, fetcher = fetch) 
   if (path === '/auth/logout' && request.method === 'POST') {
     if (request.headers.get('origin') !== requestOrigin) return new Response('Forbidden', { status: 403, headers });
     return new Response(null, { status: 303, headers: { ...headers, Location: '/auth/login', 'Set-Cookie': cookie('', config, 0) } });
+  }
+  if (config.loginMethod === 'password' && path === '/auth/change-password' && request.method === 'POST') {
+    if (request.headers.get('origin') !== requestOrigin) return new Response('Forbidden', { status: 403, headers });
+    const currentSession = supabaseSession(request, config);
+    if (!currentSession) return new Response(null, { status: 303, headers: { ...headers, Location: '/auth/login' } });
+    const page = message => new Response(accountPage('Ganti password', changeForm, message), { status: 400, headers });
+    let data;
+    try { data = await request.formData(); } catch { return page('Formulir tidak valid.'); }
+    const email = String(data.get('email') || '').trim().toLowerCase();
+    if (email.length > 254 || !emailPattern.test(email)) return page('Alamat email tidak valid.');
+    const apiHeaders = { apikey: config.key, 'Content-Type': 'application/json' };
+    const next = String(data.get('next') || '');
+    const confirm = String(data.get('confirm') || '');
+    if (!validNewPassword(next, confirm)) return page('Password baru harus sama, minimal 12 dan maksimal 256 karakter.');
+    const current = String(data.get('current') || '');
+    if (!current || current.length > 256 || current === next) return page('Password sekarang tidak valid atau sama dengan password baru.');
+    try {
+      const verified = await fetcher(config.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: apiHeaders, body: JSON.stringify({ email, password: current }), signal: AbortSignal.timeout(10000) });
+      if (!verified.ok) throw Error('VERIFY_FAILED');
+      const verifiedData = await verified.json();
+      const uid = String(verifiedData.user?.id || '').toLowerCase();
+      const accessToken = verifiedData.access_token;
+      if (!guid.test(uid) || !userAllowed(uid, config) || uid !== currentSession.userId || String(verifiedData.user?.email || '').toLowerCase() !== email || typeof accessToken !== 'string' || !accessToken) throw Error('ACCESS_DENIED');
+      const updated = await fetcher(config.url + '/auth/v1/user', { method: 'PUT', headers: { ...apiHeaders, Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ password: next }), signal: AbortSignal.timeout(10000) });
+      if (!updated.ok) throw Error('UPDATE_FAILED');
+      return new Response(accountPage('Password diperbarui', '<p>Password berhasil diperbarui. Silakan masuk kembali dengan password baru.</p>'), { headers: { ...headers, 'Set-Cookie': cookie('', config, 0) } });
+    } catch {
+      return new Response(accountPage('Ganti password', changeForm, 'Gagal mengganti password. Periksa password sekarang dan aturan password baru.'), { status: 403, headers });
+    }
   }
   if (!['/auth/request', '/auth/verify', '/auth/password'].includes(path) || request.method !== 'POST') return null;
   if ((config.loginMethod === 'password') !== (path === '/auth/password')) return new Response('Not found', { status: 404, headers });
