@@ -117,7 +117,35 @@ try {
   assert.equal(gatewayOrigin({host:'omniknow-new-preview.vercel.app',origin:'https://other.example.test'}, origin), origin);
   delete process.env.VERCEL;
   const passwordLogin = await gateway(request('/auth/login'));
-  assert.match(await passwordLogin.text(), /type="password"/);
+  assert.doesNotMatch(await passwordLogin.text(), /Lupa password\?/);
+  assert.equal((await gateway(request('/auth/forgot'))).status, 404);
+  assert.equal((await gateway(request('/auth/reset-password'))).status, 404);
+  assert.equal((await gateway(request('/auth/forgot', {method:'POST',body:{email:'user@example.test'}}))).status, 405);
+  assert.equal((await gateway(request('/auth/change-password'))).status, 303);
+  const changePage = await gateway(request('/auth/change-password', {cookie:userCookie}));
+  assert.equal(changePage.status, 200);
+  assert.match(await changePage.text(), /Password sekarang/);
+  assert.match(await (await gateway(request('/', {cookie:userCookie}), {root:new URL('../',import.meta.url)})).text(), /audrey-password-auth/);
+  const changeBody = {email:'user@example.test',current:'fictional-old-password',next:'fictional-new-password',confirm:'fictional-new-password'};
+  let updateCalls = [];
+  const updateFetcher = async (url, options) => {
+    updateCalls.push({url,method:options.method,body:JSON.parse(options.body),authorization:options.headers.Authorization});
+    return url.endsWith('/user') ? Response.json({}) : Response.json({user:{id:user,email:'user@example.test'},access_token:'fictional-access-token'});
+  };
+  assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:changeBody}),{fetcher:updateFetcher})).status,303);
+  assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:changeBody,cookie:userCookie,requestOrigin:'https://other.example.test'}),{fetcher:updateFetcher})).status,403);
+  assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:{...changeBody,confirm:'mismatch'},cookie:userCookie}),{fetcher:updateFetcher})).status,400);
+  assert.equal(updateCalls.length,0);
+  const changed = await gateway(request('/auth/change-password',{method:'POST',body:changeBody,cookie:userCookie}),{fetcher:updateFetcher});
+  assert.equal(changed.status,200);
+  assert.match(changed.headers.get('set-cookie'),/Max-Age=0/);
+  assert.deepEqual(updateCalls.map(x=>x.method),['POST','PUT']);
+  assert.match(updateCalls[0].url,/\/auth\/v1\/token\?grant_type=password$/);
+  assert.deepEqual(updateCalls[0].body,{email:changeBody.email,password:changeBody.current});
+  assert.equal(updateCalls[1].authorization,'Bearer fictional-access-token');
+  assert.deepEqual(updateCalls[1].body,{password:changeBody.next});
+  updateCalls=[];
+  assert.equal((await gateway(request('/auth/change-password',{method:'POST',body:changeBody,cookie:userCookie}),{fetcher:async (url,options)=>url.endsWith('/user')?Response.json({}):Response.json({user:{id:admin,email:'user@example.test'},access_token:'other'})})).status,403);
   assert.equal((await gateway(request('/auth/request', { method: 'POST', body: { email: 'user@example.test' } }))).status, 404);
   let passwordCall;
   const passwordFetcher = async (url, options) => {

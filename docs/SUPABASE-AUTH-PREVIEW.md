@@ -17,6 +17,12 @@ This feature was tested on Vercel Preview and can be enabled on Production with 
 - In `allowlist` mode, copy each created user's **User UID**, not an organization slug, project ref, email address, or API key. Start with a User-only allowlist if no Admin has been approved. Once designated, an Admin UID must appear in both allowlists. In `all_authenticated` mode, no User UID list is needed; only designated Admin UIDs go in `AUTH_ADMIN_USER_IDS`.
 - Use a Supabase **publishable key** for `SUPABASE_AUTH_KEY`. This is distinct from the existing server-only `SUPABASE_SERVICE_ROLE_KEY`. Never place the service-role key in browser code or in this Auth setting.
 
+### Ganti password
+
+- Dengan `AUTH_LOGIN_METHOD=password`, user yang sudah masuk dapat membuka **menu akun → Ganti password**. Form meminta email akun, password sekarang, dan password baru dua kali. Server memverifikasi password sekarang ke Supabase dan memastikan User UID yang dikembalikan sama dengan sesi aplikasi sebelum memperbarui password. Setelah berhasil, cookie aplikasi dihapus dan user masuk kembali. Fitur ini tidak berlaku untuk login Microsoft atau email-code.
+- Password baru minimal 12 karakter di aplikasi, dan Supabase dapat menerapkan aturan tambahan. Password tidak disimpan di Git, browser storage, maupun cookie aplikasi.
+- Pemulihan password mandiri belum tersedia. Jika user lupa password sekarang, admin memverifikasi identitasnya melalui kanal tepercaya lalu mereset password di Supabase.
+
 ### Email-code option for later
 
 - Set `AUTH_LOGIN_METHOD=otp` once custom SMTP is configured and email delivery works. In **Authentication → Email Templates**, make the Magic Link template deliver `{{ .Token }}` as the one-time code. Supabase restricts template editing for new Free-tier projects using its default mail sender.
