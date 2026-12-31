@@ -562,7 +562,7 @@ function dashboardWorkspace() {
      <p>${ctp==='All CTPs'?'Semua CTP':dashboardChannelLabel()}${national?'':` · ${el(location)}`}</p></div>${actions}</header>`:''}
     ${dashboardTabs()}
     <section class="dw-filter${trial?' dw-wall-filters':''}" aria-label="${trial?'Filter dashboard':'Filter lokasi'}">
-      <div class="dw-filter-title"><strong>Cakupan lokasi</strong><button type="button" class="dw-link" id="dashboardResetFilters">${trial?'Reset filter':'Nasional'}</button>${trial&&typeof audreyLogoutControl==='function'?audreyLogoutControl():''}</div>
+      <div class="dw-filter-title"><strong>Cakupan lokasi</strong><button type="button" class="dw-link" id="dashboardResetFilters">${trial?'Reset filter':'Nasional'}</button>${trial&&document.querySelector('meta[name="audrey-password-auth"][content="1"]')?'<a class="dw-password-link" href="/auth/change-password">Ganti password</a>':''}${trial&&typeof audreyLogoutControl==='function'?audreyLogoutControl():''}</div>
       ${trial ? dashboardTrialPeriodControls() : ''}
       ${dashboardLocationControls(trial)}
       ${trial ? dashboardActiveFilterChips() : ''}
