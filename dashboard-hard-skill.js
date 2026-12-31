@@ -8,6 +8,7 @@ let hardSkillSessionsOpen = false;
 let hardSkillEvaluationOpen = false;
 const hardSkillTicketOpen = new Set(['contact-performance','ecare-performance']);
 let hardSkillGrapariService = 'Fixed';
+let hardSkillNationalDetailService = 'Fixed';
 const hardSkillGrapariDrills = new Map();
 let hardSkillNavigateToTickets = false;
 let hardSkillVocSentiment = 'all';
@@ -1174,20 +1175,34 @@ function hardSkillNationalAnalytics(report,period,comparison) {
    service:serviceName,channel,...location,
   }));
  }));
+ const detailPanel = service => {
+  const locations = locationRows.filter(row=>row.service===service);
+  const categories = detailRows.filter(row=>row.service===service);
+  const selected = hardSkillNationalDetailService===service;
+  return `<section class="hard-skill-national-tab-panel" id="hard-skill-national-panel-${service.toLowerCase()}"
+   data-hard-skill-national-panel="${service}" role="tabpanel" aria-labelledby="hard-skill-national-tab-${service.toLowerCase()}"${selected?'':' hidden'}>
+   <h5>Temuan per Area / Site</h5>
+   <p>Rincian per lokasi mengikuti periode dan filter aktif. Lokasi yang tidak tercatat ditampilkan terpisah.</p>
+   ${locations.length?table(`Rincian lokasi Bad Ticket ${service}`,'CTP',['Area / Site','Jumlah temuan',...(comparison?[dashboardShortComparison(comparison.previous)]:[])],locations.map(row=>
+    `<tr><td>${el(row.channel)}</td><th scope="row">${el(row.label)}</th><td><strong>${hardSkillNumber.format(row.count)}</strong></td>${comparison?`<td>${hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`).join('')):'<p>Rincian lokasi belum tersedia untuk filter ini.</p>'}
+   <h5>Temuan per kategori</h5>
+   <p>Rincian kategori per periode dan CTP sesuai filter aktif.</p>
+   ${categories.length?`<div class="hard-skill-analytics-table-wrap"><table class="hard-skill-analytics-table" aria-label="Rincian kategori Bad Ticket ${service}">
+     <thead><tr><th scope="col">Periode</th><th scope="col">CTP</th><th scope="col">Kategori</th><th scope="col"><button type="button" data-hard-skill-ticket-sort aria-label="Urutkan tiket terbanyak atau tersedikit">Tiket ↓</button></th><th scope="col">MoM</th></tr></thead>
+     <tbody>${categories.map(row=>`<tr data-ticket-count="${row.count}"><td>${el(hardSkillMonthLabel(row.month))}</td><td>${el(row.channel)}</td>
+      <th scope="row">${el(row.category)}</th><td>${hardSkillNumber.format(row.count)}</td><td>${row.prior==null?'—':hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true})}</td></tr>`).join('')}</tbody>
+    </table></div>`:'<p>Rincian kategori belum tersedia untuk filter ini.</p>'}
+  </section>`;
+ };
  const details = `<details class="hard-skill-national-details">
   <summary>Lihat rincian Area, Site &amp; kategori <span>${hardSkillNumber.format(locationRows.length+detailRows.length)} baris rekap</span></summary>
   <div class="hard-skill-national-details-body">
-   <h5>Temuan per Area / Site</h5>
-   <p>Rincian per lokasi mengikuti periode dan filter aktif. Lokasi yang tidak tercatat ditampilkan terpisah.</p>
-   ${locationRows.length?table('Rincian Bad Ticket per Area dan Site','Layanan',['CTP','Area / Site','Jumlah temuan',...(comparison?[dashboardShortComparison(comparison.previous)]:[])],locationRows.map(row=>
-    `<tr><td>${el(row.service)}</td><td>${el(row.channel)}</td><th scope="row">${el(row.label)}</th><td><strong>${hardSkillNumber.format(row.count)}</strong></td>${comparison?`<td>${hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true}) || '—'}</td>`:''}</tr>`).join('')):'<p>Rincian lokasi belum tersedia untuk filter ini.</p>'}
-   <h5>Temuan per kategori</h5>
-   <p>Rincian kategori per periode, CTP, dan layanan sesuai filter aktif.</p>
-   ${detailRows.length?`<div class="hard-skill-analytics-table-wrap"><table class="hard-skill-analytics-table" aria-label="Rincian data Bad Ticket Nasional">
-     <thead><tr><th scope="col">Periode</th><th scope="col">CTP</th><th scope="col">Layanan</th><th scope="col">Kategori</th><th scope="col"><button type="button" data-hard-skill-ticket-sort aria-label="Urutkan tiket terbanyak atau tersedikit">Tiket ↓</button></th><th scope="col">MoM</th></tr></thead>
-     <tbody>${detailRows.map(row=>`<tr data-ticket-count="${row.count}"><td>${el(hardSkillMonthLabel(row.month))}</td><td>${el(row.channel)}</td><td>${el(row.service)}</td>
-      <th scope="row">${el(row.category)}</th><td>${hardSkillNumber.format(row.count)}</td><td>${row.prior==null?'—':hardSkillMovement(row.count,row.prior,'tiket',{lowerIsBetter:true,compact:true})}</td></tr>`).join('')}</tbody>
-    </table></div>`:'<p>Rincian kategori belum tersedia untuk filter ini.</p>'}
+   <div class="hard-skill-national-tabs" role="tablist" aria-label="Layanan Bad Ticket">${['Fixed','Mobile'].map(service=>{
+    const selected=hardSkillNationalDetailService===service;
+    return `<button type="button" id="hard-skill-national-tab-${service.toLowerCase()}" role="tab" data-hard-skill-national-service="${service}"
+     aria-controls="hard-skill-national-panel-${service.toLowerCase()}" aria-selected="${selected}" tabindex="${selected?0:-1}">${service}</button>`;
+   }).join('')}</div>
+   ${['Fixed','Mobile'].map(detailPanel).join('')}
   </div></details>`;
  return `<section class="hard-skill-analytics hard-skill-tickets${monthRange?' has-month-range':''}" tabindex="-1" aria-labelledby="hard-skill-analytics-title">
   <header><h4 id="hard-skill-analytics-title">${hardSkillIconLabel('Performance Bad Ticket',HARD_SKILL_TICKET_ICON)}</h4><p>${el(monthLine)}</p>
@@ -1501,7 +1516,7 @@ function bindDashboardHardSkill() {
    redraw();
    return;
   }
-  const tab = event.target.closest('[data-hard-skill-gra-service]');
+  const tab = event.target.closest('[data-hard-skill-gra-service],[data-hard-skill-national-service]');
   if (!tab) return;
   const targets = {
    ArrowLeft:tab.previousElementSibling || tab.parentElement.lastElementChild,
@@ -1590,6 +1605,20 @@ function bindDashboardHardSkill() {
   if (testSort) {
    setTestDeepDiveSort(testSort.dataset.testSort);
    redraw();
+   return;
+  }
+  const nationalTab = event.target.closest('[data-hard-skill-national-service]');
+  if (nationalTab) {
+   hardSkillNationalDetailService = nationalTab.dataset.hardSkillNationalService;
+   const details = nationalTab.closest('.hard-skill-national-details');
+   details.querySelectorAll('[data-hard-skill-national-service]').forEach(tab=>{
+    const selected=tab===nationalTab;
+    tab.setAttribute('aria-selected',String(selected));
+    tab.tabIndex=selected?0:-1;
+   });
+   details.querySelectorAll('[data-hard-skill-national-panel]').forEach(panel=>{
+    panel.hidden=panel.dataset.hardSkillNationalPanel!==hardSkillNationalDetailService;
+   });
    return;
   }
   const ticketSort = event.target.closest('[data-hard-skill-ticket-sort]');
