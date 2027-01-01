@@ -117,7 +117,7 @@ def mobile_bad_ticket_rows(path):
               "creator", "unit_name", "unit_type", "regional", "ctp")
     sheets = xlsx_sheet_names(path)
     if "DATA 2026 CLEAN" in sheets:
-        for row in xlsx_records(path, "DATA 2026 CLEAN", fields, ("area",)):
+        for row in xlsx_records(path, "DATA 2026 CLEAN", fields, ("area", "nama_creator_siad")):
             report_date = ticket_day(row["tgl_tiket"])
             if not row["case_id"] or not report_date:
                 continue
@@ -129,13 +129,14 @@ def mobile_bad_ticket_rows(path):
             unit = " ".join(row["unit_name"].split()).upper()
             category = row["bad_ticket"].removeprefix("#").replace("_", " ").capitalize() or "Kategori belum tercatat"
             yield (report_date, row["case_id"], channel, area, row["regional"], unit, site,
-                   category, row["case_type_3"], row["creator"], ticket_day(row["created_date"]))
+                   category, row["case_type_3"], row["creator"], ticket_day(row["created_date"]),
+                   row.get("nama_creator_siad", ""))
         return
     for sheet in sheets:
         label = re.fullmatch(r"BT ([a-z]+)", sheet.strip(), re.I)
         if not label or label[1].casefold() not in MONTHS:
             continue
-        for row in xlsx_records(path, sheet, fields):
+        for row in xlsx_records(path, sheet, fields, ("nama_creator_siad",)):
             report_date = ticket_day(row["tgl_tiket"])
             if not row["case_id"] or not report_date or report_date[5:7] != MONTHS[label[1].casefold()]:
                 continue
@@ -157,7 +158,8 @@ def mobile_bad_ticket_rows(path):
                 continue
             category = row["bad_ticket"].removeprefix("#").replace("_", " ").capitalize() or "Kategori belum tercatat"
             yield (report_date, row["case_id"], channel, area, region, unit, site, category,
-                   row["case_type_3"], row["creator"], ticket_day(row["created_date"]))
+                   row["case_type_3"], row["creator"], ticket_day(row["created_date"]),
+                   row.get("nama_creator_siad", ""))
 
 
 def training_impact(hard_skill, dated_tickets):
@@ -220,7 +222,7 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
     dated_tickets = []
     mobile_dates = {}
 
-    def add_ticket(dimensions, ticket_id, agent, created):
+    def add_ticket(dimensions, ticket_id, agent, created, creator_name=""):
         month, channel = dimensions[:2]
         observations[dimensions] += 1
         if channel not in {"GraPARI", "Call Center", "E-Care"} or not re.fullmatch(r"\d{8}", agent):
@@ -230,7 +232,8 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
         matched = bool(training_date and created)
         after = matched and created > training_date
         service = dimensions[-1]
-        agent_tickets[(*dimensions[:6], agent, names.get(key, ""), matched, after, service)] += 1
+        agent_name = creator_name.strip() if channel == "GraPARI" else creator_name.strip() or names.get(key, "")
+        agent_tickets[(*dimensions[:6], agent, agent_name, matched, after, service, dimensions[6])] += 1
         if created:
             dated_tickets.append(((channel, agent, service), {"date": created, "category": dimensions[6]}))
 
@@ -248,7 +251,7 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
             except ValueError:
                 # The roster is optional; ranks can still show a masked SIAD.
                 pass
-        for row in xlsx_records(path, sheet, headers, ("area", "region", "siad creator", "create date", "kip_symptomp")):
+        for row in xlsx_records(path, sheet, headers, ("area", "region", "siad creator", "nama creator siad", "create date", "kip_symptomp")):
             match = re.fullmatch(r"([A-Z]{3})\s+(\d{4})", row["periode input"].upper())
             channel = channels.get(" ".join(row["klasifikasi unit creator"].lower().split()))
             if not match or match[1] not in months or not channel or not row["ticket id"]:
@@ -262,13 +265,14 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
             dimensions = (month, channel, area, region, unit, site,
                           row["kategori bad tiket"] or "Kategori belum tercatat",
                           row.get("kip_symptomp", ""), "Fixed")
-            add_ticket(dimensions, row["ticket id"], row.get("siad creator", ""), ticket_day(row.get("create date", "")))
-    for day, ticket_id, channel, area, region, unit, site, category, symptom, agent, created in mobile_bad_ticket_rows(mobile_path):
+            add_ticket(dimensions, row["ticket id"], row.get("siad creator", ""), ticket_day(row.get("create date", "")),
+                       row.get("nama creator siad", ""))
+    for day, ticket_id, channel, area, region, unit, site, category, symptom, agent, created, creator_name in mobile_bad_ticket_rows(mobile_path):
         month = day[:7]
         mobile_dates[month] = max(mobile_dates.get(month, ""), day)
-        add_ticket((month, channel, area, region, unit, site, category, symptom, "Mobile"), ticket_id, agent, created)
+        add_ticket((month, channel, area, region, unit, site, category, symptom, "Mobile"), ticket_id, agent, created, creator_name)
     return ([{**dict(zip(fields, key)), "count": count} for key, count in observations.items()],
-            [{**dict(zip((*fields[:6], "agent", "name", "matched", "after", "service"), key)), "count": count}
+            [{**dict(zip((*fields[:6], "agent", "name", "matched", "after", "service", "category"), key)), "count": count}
              for key, count in agent_tickets.items()], mobile_dates, training_impact(hard_skill, dated_tickets))
 
 

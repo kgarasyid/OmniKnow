@@ -253,6 +253,8 @@ function badTicketReport(data, query, months, reportArea) {
     const summary = {service,count:sum(current),months:monthCounts(current,coverage),prior:previous ? sum(previous) : null};
     if (summaryOnly) return summary;
     const serviceAgents = agents.filter(row => row.service === service);
+    const suspectMonth = months.at(-1);
+    const monthlySuspectAgents = serviceAgents.filter(row => row.month === suspectMonth);
     const tables = (members, earlier, monthsCovered, labelOf, details=()=>({})) => {
       const groups = groupBy(members,labelOf);
       const previousGroups = earlier ? groupBy(earlier,labelOf) : null;
@@ -287,12 +289,18 @@ function badTicketReport(data, query, months, reportArea) {
       unitsByArea:grapariAreas.filter(area => selectedAreas.has(area))
         .map(area => ({area,rows:rankUnits(localRows.filter(row => row.area === area))})),
       unitCategories:rankUnits(localRows),
-      suspects:topAgents(serviceAgents,10,entries => ({area:entries[0].area})),
+      suspects:topAgents(monthlySuspectAgents,10,entries => ({
+        area:entries[0].area,region:entries[0].region,nik:entries[0].agent,
+        categories:breakdown(entries,row => row.category || 'Kategori belum tercatat'),
+        label:entries.find(row => row.name)?.name || 'Nama belum tercatat',
+      })),
       agents:topAgents(serviceAgents,Math.max(1,serviceAgents.length),entries => ({
         area:entries[0].area,
         region:entries[0].region,
+        categories:breakdown(entries,row => row.category || 'Kategori belum tercatat'),
       })),
-      suspectCount:new Set(serviceAgents.map(row => row.agent)).size,
+      suspectCount:new Set(monthlySuspectAgents.map(row => row.agent)).size,
+      suspectMonth,
       symptoms:breakdown(localRows.filter(row => row.symptom),row => row.symptom).slice(0,10),
       reference:showReference ? slide : undefined,
     };
@@ -331,6 +339,34 @@ function badTicketReport(data, query, months, reportArea) {
       const comparisonRows = scoped.filter(row => row.service === 'Fixed' && row.month === comparisonMonth);
       const comparisonAgents = (data.badTicketAgents || []).filter(row => row.channel === name &&
         row.service === 'Fixed' && row.month === comparisonMonth && row.after && matchesLocation(row));
+      const rankingsByService = ticketServices.map(service => {
+        const serviceRows = current.filter(row => row.service === service);
+        const serviceAgents = agents.filter(row => row.service === service);
+        const serviceTotal = sum(serviceRows);
+        const coveredMonths = new Set(months.filter(month => knownServices(month).includes(service)));
+        const hasComparison = knownServices(comparisonMonth).includes(service);
+        const earlierRows = hasComparison ? scoped.filter(row => row.service === service && row.month === comparisonMonth) : [];
+        const earlierAgents = hasComparison ? (data.badTicketAgents || []).filter(row =>
+          row.channel === name && row.service === service && row.month === comparisonMonth && matchesLocation(row)) : [];
+        const movement = (members,earlier,select) => ({
+          months:monthCounts(members,coveredMonths),
+          momCurrent:sum(members.filter(row => row.month === currentMonth)),
+          momPrior:hasComparison ? sum(earlier.filter(select)) : null,
+        });
+        return {name:service,
+          categories:breakdown(serviceRows,row => row.category || 'Kategori belum tercatat').slice(0,5)
+            .map(row => ({...row,share:serviceTotal ? 100*row.count/serviceTotal : 0,...movement(serviceRows.filter(item =>
+              (item.category || 'Kategori belum tercatat') === row.label),earlierRows,
+              item => (item.category || 'Kategori belum tercatat') === row.label)})),
+          agents:topAgents(serviceAgents,5,entries => ({
+            categoryMonths:[...new Set([...months,...(hasComparison ? [comparisonMonth] : [])])].map(month => ({
+              month,categories:breakdown((months.includes(month) ? entries : earlierAgents.filter(row => row.agent === entries[0].agent))
+                .filter(row => row.month === month),row => row.category || 'Kategori belum tercatat'),
+            })),
+            ...movement(entries,earlierAgents,item => item.agent === entries[0].agent),
+          })),
+        };
+      });
       const monthMovement = (label,selected,earlier) => ({
         momCurrent:sum(selected.filter(row => row.month === currentMonth && row.category === label)),
         momPrior:comparisonAvailable ? sum(earlier.filter(row => row.category === label)) : null,
@@ -342,6 +378,7 @@ function badTicketReport(data, query, months, reportArea) {
         counts.length ? counts.filter(count=>count>=min && count<=max).length : null);
       return {
         tableComparison:{current:currentMonth,previous:comparisonMonth},
+        rankingsByService,
         categoryMonths:workbookCategories.map(row=>({...row,
           months:monthCounts(workbookRows.filter(item=>item.category===row.label),workbookMonths),
           ...monthMovement(row.label,workbookRows,comparisonRows)})),
