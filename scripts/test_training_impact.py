@@ -35,3 +35,12 @@ assert first["Mobile"] == {"complete": True, "before": 0, "after": 1,
                             "afterCategories": {"Mobile fiktif": 1}}
 assert cohorts[1]["services"]["Fixed"]["complete"] is False
 print("PASS: first attendance, training day exclusion, row counts, and complete windows.")
+
+# A different channel cannot supply missing observation bounds.
+other = training_impact([session("2026-09-15", "Call Center")], events)
+assert other[0]["services"]["Fixed"]["complete"] is False
+# Short NIKs remain exact strings, including leading zeros.
+short = training_impact([{**session("2026-09-15"), "id":"009999"}],
+ events + [(("GraPARI", "009999", "Fixed"), {"date":"2026-09-16", "category":"Fiktif"})])
+assert short[0]["services"]["Fixed"]["after"] == 1
+print("PASS: coverage is per CTP and short NIKs are retained.")

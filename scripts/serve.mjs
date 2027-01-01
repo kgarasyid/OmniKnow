@@ -322,6 +322,11 @@ async function learningDirectory(source) {
     if (!args[index + 1] || args[index + 1].startsWith('--')) throw new Error('Provide a directory after ' + option);
     return args[index + 1];
   }
+  if (source === 'training') {
+    const cleaned = new URL('../private-data/data training dan bad ticket cleaning/', import.meta.url);
+    const workbook = new URL('DATA TRAINING CLEAN FINAL.xlsx', cleaned);
+    if (await stat(workbook).then(info => info.isFile(), () => false)) return fileURLToPath(cleaned);
+  }
   const bundled = new URL('../private-data/' + source + '/', import.meta.url);
   return await stat(bundled).then(info => info.isDirectory(), () => false) ? fileURLToPath(bundled) : '';
 }
@@ -534,6 +539,24 @@ const server = createServer(async (request, response) => {
     return response.end('Bad request');
   }
   const path = url.pathname;
+  if (path === '/local-training-oct-nov-2026') {
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+    const {host, origin, 'sec-fetch-site':site} = request.headers;
+    if (isPreview || !hosts.includes(host) || (site && site !== 'same-origin' && site !== 'none') ||
+        (origin && origin !== `http://${host}`)) {
+      response.writeHead(403, {'Content-Type':'text/plain; charset=utf-8'});
+      return response.end('Local access only');
+    }
+    const report = await readFile(new URL('../private-data/reports/training-bad-ticket-oct-nov-2026.html', import.meta.url)).catch(() => null);
+    if (!report) {
+      response.writeHead(503, {'Content-Type':'text/plain; charset=utf-8'});
+      return response.end('Run python3 -B private-data/reports/generate_oct_nov_followup.py first');
+    }
+    response.writeHead(200, {'Content-Type':'text/html; charset=utf-8', 'Content-Length':report.length,
+      'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'});
+    return response.end(request.method === 'HEAD' ? undefined : report);
+  }
+
   if(path==='/api/local-ask-quadrant-review'&&request.method==='POST'){
     const hosts=[`127.0.0.1:${port}`,`localhost:${port}`];
     const {host,origin,'sec-fetch-site':site}=request.headers;

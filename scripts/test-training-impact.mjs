@@ -22,7 +22,8 @@ const report = filters => hardSkillReport(data,new URLSearchParams({
   from:'2026-09-01',to:'2026-09-30',channel:'GraPARI',...filters,
 })).trainingImpact;
 
-assert.deepEqual(report(),{participants:2,windowDays:30,services:[
+const {byChannel, ...aggregate} = report();
+assert.deepEqual(aggregate,{participants:2,windowDays:30,services:[
   {name:'Fixed',participants:2,before:3,after:3,improved:1,unchanged:0,increased:1,
     afterCategories:[{label:'Kategori fiktif',count:3}]},
   {name:'Mobile',participants:1,before:1,after:0,improved:1,unchanged:0,increased:0,afterCategories:[]},
@@ -36,3 +37,51 @@ assert.equal(hardSkillReport({hardSkill:[]},new URLSearchParams({
   from:'2026-09-01',to:'2026-09-30',
 })).trainingImpact,null);
 console.log('PASS: training impact uses complete, filtered cohorts and fictional records.');
+
+assert.equal(byChannel[0].channel,'GraPARI');
+assert.deepEqual(byChannel[0].services,aggregate.services);
+assert.deepEqual(selected.badTicketEvaluationByChannel.map(r => [r.channel,r.attendance,r.pairs]),
+ [['GraPARI',1,1],['Call Center',0,0],['E-Care',0,0]]);
+const mixed = {...data,hardSkill:[...data.hardSkill,{...attendance('Bad Ticket',80,70),channel:'Call Center',id:'009999'}],
+ trainingImpact:[...data.trainingImpact,{...cohort('2026-09-12','Online',7,2),channel:'Call Center'}]};
+const national = hardSkillReport(mixed,new URLSearchParams({from:'2026-09-01',to:'2026-09-30'}));
+assert.equal(national.trainingImpact.byChannel.find(r=>r.channel==='Call Center').services[0].before,7);
+assert.equal(national.badTicketEvaluationByChannel.find(r=>r.channel==='Call Center').post,70);
+const scoped = hardSkillReport(mixed,new URLSearchParams({from:'2026-09-01',to:'2026-09-30',channel:'Call Center'}));
+assert.equal(scoped.trainingImpact.byChannel.length,1);
+assert.equal(scoped.badTicketEvaluationByChannel[0].pairs,1);
+assert.equal(scoped.trainingImpact.services[0].before,7);
+console.log('PASS: per-CTP learning and impact preserve channel isolation and empty states.');
+
+// Render the new tables with fictional aggregates, including missing and zero baselines.
+const {readFileSync} = await import('node:fs');
+const {runInNewContext} = await import('node:vm');
+const source = readFileSync(new URL('../dashboard-hard-skill.js',import.meta.url),'utf8');
+const renderers = source.slice(source.indexOf('function hardSkillPairedChart('),source.indexOf('function hardSkillTrainingImpact('));
+const context = {
+ el:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
+ hardSkillNumber:new Intl.NumberFormat('id-ID'),hardSkillScore:new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}),
+ DASH_CHANNELS:[{label:'GraPARI',icon:'fiktif'}], dashboardChannelIcon:()=>'<svg aria-hidden="true"></svg>',
+};
+runInNewContext(renderers,context);
+const learningHtml=context.hardSkillLearningByChannel(national.badTicketEvaluationByChannel);
+assert.match(learningHtml,/Call Center/);
+assert.match(learningHtml,/-10/);
+const impactHtml=context.hardSkillImpactByChannel(national.trainingImpact);
+assert.match(impactHtml,/Belum tercakup/);
+assert.doesNotMatch(impactHtml,/NaN|Infinity|undefined/);
+const zeroHtml=context.hardSkillImpactByChannel({byChannel:[{channel:'Fiktif <CTP>',participants:1,services:[{name:'Mobile',participants:1,before:0,after:1}]}]});
+assert.match(zeroHtml,/awal 0/);
+assert.match(zeroHtml,/&lt;CTP&gt;/);
+console.log('PASS: table rendering handles missing coverage, zero baseline, and escaped labels.');
+
+assert.match(learningHtml,/Perbandingan nilai per CTP/);
+assert.match(learningHtml,/Skala 0–100/);
+assert.match(learningHtml,/width:60%/);
+assert.match(impactHtml,/Bad Ticket Fixed/);
+assert.match(impactHtml,/Bad Ticket Mobile/);
+assert.match(zeroHtml,/width:0%/);
+assert.match(zeroHtml,/width:100%/);
+assert.doesNotMatch(zeroHtml,/NaN|Infinity|undefined/);
+assert.match(context.hardSkillLearningByChannel([{channel:'Fiktif',pairs:0,attendance:4,participants:4,pre:null,post:null}]),/Belum ada pasangan nilai/);
+console.log('PASS: paired charts show fixed score scale, zero baseline, and unavailable data.');

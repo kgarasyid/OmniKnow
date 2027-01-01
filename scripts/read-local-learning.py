@@ -167,12 +167,12 @@ def training_impact(hard_skill, dated_tickets):
     coverage = {}
     for (channel, agent, service), ticket in dated_tickets:
         by_agent.setdefault((channel, agent, service), []).append(ticket)
-        bounds = coverage.setdefault(service, [ticket["date"], ticket["date"]])
+        bounds = coverage.setdefault((service, channel), [ticket["date"], ticket["date"]])
         bounds[0] = min(bounds[0], ticket["date"])
         bounds[1] = max(bounds[1], ticket["date"])
     first_training = {}
     for record in sorted(hard_skill, key=lambda row: row["date"]):
-        if record["material"] == "Bad Ticket" and re.fullmatch(r"\d{8}", record["id"]):
+        if record["material"] == "Bad Ticket" and record["id"].strip():
             first_training.setdefault((record["channel"], record["id"]), record)
     impact = []
     for (channel, agent), record in first_training.items():
@@ -181,7 +181,7 @@ def training_impact(hard_skill, dated_tickets):
         after_end = (day + timedelta(days=30)).isoformat()
         services = {}
         for service in ("Fixed", "Mobile"):
-            bounds = coverage.get(service)
+            bounds = coverage.get((service, channel))
             complete = bool(bounds and bounds[0] <= before_start and bounds[1] >= after_end)
             tickets = by_agent.get((channel, agent, service), []) if complete else []
             before = [item for item in tickets if before_start <= item["date"] < record["date"]]
@@ -225,7 +225,7 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
     def add_ticket(dimensions, ticket_id, agent, created, creator_name=""):
         month, channel = dimensions[:2]
         observations[dimensions] += 1
-        if channel not in {"GraPARI", "Call Center", "E-Care"} or not re.fullmatch(r"\d{8}", agent):
+        if channel not in {"GraPARI", "Call Center", "E-Care"} or not agent.strip():
             return
         key = (channel, agent)
         training_date = trained.get(key, "")

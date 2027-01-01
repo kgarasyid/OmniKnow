@@ -80,7 +80,12 @@ function trainingBreakdowns(rows) {
       }),
     }))
     .sort((a,b) => b.attendance-a.attendance || collator.compare(a.label,b.label));
-  const offline = rows.filter(row => row.channel === 'GraPARI' && row.method === 'Offline');
+  const offline = rows.filter(row => row.method === 'Offline');
+  const offlineLocations = [...groupBy(offline, row => row.channel+':'+location(row).key).values()]
+    .map(entries => ({...location(entries[0]), channel:entries[0].channel,
+      label:entries[0].channel==='GraPARI' ? location(entries[0]).label : entries[0].channel+' · '+location(entries[0]).label,
+      ...participation(entries)}))
+    .sort((a,b) => collator.compare(a.channel,b.channel) || collator.compare(a.label,b.label));
   const online = rows.filter(row => row.method === 'Online');
   const refreshmentPrograms = online.filter(row => ['badticket','acsibooster'].includes(keyOf(row.material)));
   const contact = online.filter(row => row.channel === 'Call Center' || row.channel === 'E-Care');
@@ -92,7 +97,7 @@ function trainingBreakdowns(rows) {
     .map(([label,entries]) => ({label, participants:participation(entries).participants}))
     .sort((a,b) => b.participants-a.participants || collator.compare(a.label,b.label));
   return {
-    bootcamp:{...participation(offline), locations:byLocation(offline), roles, materials:byMaterial(offline)},
+    bootcamp:{...participation(offline), locations:offlineLocations, roles, materials:byMaterial(offline)},
     refreshment:{...participation(online), materials:byMaterial(online), programs:participation(refreshmentPrograms),
       contact:{...participation(contact), locations:byLocation(contact)}},
     contactCenter:channelSummary(['Call Center','E-Care']),
@@ -521,9 +526,11 @@ function trainingImpactReport(data, query, reportArea, from, to) {
   const material = keyOf(query.get('material'));
   const cohort = data.trainingImpact.filter(reportLocationFilter(query, reportArea))
     .filter(row => row.date >= from && row.date <= to &&
-      (!method || row.method === method) && (!material || keyOf(row.material) === material));
+      (!method || row.method === method) && (!material || keyOf(row.material) === material) &&
+      (!query.get('place') || query.get('place') === location(row).key));
+  const summarize = members => {
   const services = ['Fixed', 'Mobile'].map(name => {
-    const complete = cohort.map(row => row.services?.[name]).filter(row => row?.complete);
+    const complete = members.map(row => row.services?.[name]).filter(row => row?.complete);
     const afterCategories = new Map();
     for (const row of complete) {
       for (const [label, count] of Object.entries(row.afterCategories || {})) {
@@ -541,7 +548,11 @@ function trainingImpactReport(data, query, reportArea, from, to) {
         .sort((a,b) => b.count-a.count || collator.compare(a.label,b.label)).slice(0,5),
     };
   });
-  return {participants:cohort.length, windowDays:30, services};
+  return {participants:members.length, windowDays:30, services};
+  };
+  return {...summarize(cohort), byChannel:['GraPARI','Call Center','E-Care']
+    .filter(channel => !query.get('channel') || query.get('channel') === channel)
+    .map(channel => ({channel,...summarize(cohort.filter(row => row.channel === channel))}))};
 }
 
 const VOC_EMPTY_COMMENTS = new Set(['', '-', '.', ',', 'tidak ada', 'tdk ada', 'ga ada', 'gak ada', 'no', 'none', 'ok', 'oke', 'good', 'baik', 'pass', 'mantap', 'cukup']);
@@ -815,6 +826,12 @@ export function hardSkillReport(data, query) {
     details: details(current),
     evaluation: evaluation(current),
     badTicketEvaluation: evaluation(current.filter(row => keyOf(row.material) === 'badticket')),
+    badTicketEvaluationByChannel: ['GraPARI','Call Center','E-Care']
+      .filter(channel => !query.get('channel') || query.get('channel') === channel)
+      .map(channel => {
+        const members = current.filter(row => row.channel === channel && keyOf(row.material) === 'badticket');
+        return {channel, attendance:members.length, participants:new Set(members.map(row => row.id)).size, ...evaluation(members)};
+      }),
     trainingImpact: trainingImpactReport(data, query, reportArea, from, to),
     voc: vocSummary(vocCurrent, vocPrior),
     badTickets:badTicketReport(data, query, months, reportArea),

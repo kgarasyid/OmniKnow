@@ -4682,3 +4682,157 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 .luna-chat-panel iframe{flex:1;width:100%;border:0;background:#f4f7fb}
 .scroll-top-btn{bottom:104px}
 @media(max-width:560px){.luna-chat-widget{right:16px;bottom:16px}.luna-chat-panel{bottom:78px;height:min(550px,calc(100dvh - 110px))}.scroll-top-btn{bottom:96px}}
+
+/* Paired training charts: a common zero baseline and visible numeric labels. */
+.hard-skill-paired-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.hard-skill-paired-chart{margin:18px 0;padding:20px;border:1px solid #dce5ef;border-radius:16px;background:#fff;min-width:0}
+.hard-skill-paired-chart figcaption{display:grid;gap:5px}
+.hard-skill-paired-chart figcaption strong{font-size:16px;color:#17365a}
+.hard-skill-paired-chart figcaption span,.hard-skill-paired-scale{font-size:12px;color:#64748b;line-height:1.6}
+.hard-skill-paired-legend{display:flex;flex-wrap:wrap;gap:18px;margin:16px 0;color:#475569;font-size:12px}
+.hard-skill-paired-legend>span{display:flex;align-items:center;gap:7px}
+.hard-skill-paired-legend i{width:12px;height:12px;border-radius:3px}
+.hard-skill-paired-chart .before{background:#647ba5}
+.hard-skill-paired-chart .after{background:#0d9488}
+.hard-skill-paired-axis{display:flex;justify-content:space-between;margin:0 64px 8px 76px;color:#64748b;font-size:10px;font-variant-numeric:tabular-nums}
+.hard-skill-paired-groups{display:grid;gap:18px}
+.hard-skill-paired-group+.hard-skill-paired-group{border-top:1px solid #edf1f6;padding-top:16px}
+.hard-skill-paired-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hard-skill-paired-heading strong{font-size:13px;color:#17365a}
+.hard-skill-paired-heading span{font-size:12px;font-weight:700;color:#475569}
+.hard-skill-paired-group>p{margin:4px 0 10px;color:#64748b;font-size:11px}
+.hard-skill-paired-row{display:grid;grid-template-columns:68px minmax(0,1fr) 56px;gap:8px;align-items:center;margin:7px 0}
+.hard-skill-paired-label{font-size:11px;color:#475569}
+.hard-skill-paired-row>strong{text-align:right;font-size:12px;color:#17365a;font-variant-numeric:tabular-nums}
+.hard-skill-paired-track{height:18px;border-left:1px solid #b9c7d9;background:linear-gradient(to right,transparent 49.7%,#dce5ef 50%,transparent 50.3%),#f1f5f9;border-radius:0 4px 4px 0;overflow:hidden}
+.hard-skill-paired-track>span{display:block;height:100%;border-radius:0 4px 4px 0}
+.hard-skill-paired-empty{padding:12px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:6px;font-size:12px;color:#64748b}
+.hard-skill-paired-scale{margin:16px 0 0}
+@media(max-width:900px){.hard-skill-paired-grid{grid-template-columns:1fr;gap:0}}
+@media(max-width:480px){.hard-skill-paired-chart{padding:14px}}
+.hard-skill-paired-chart .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+.hard-skill-topic{border:1px solid #ffc0ce;border-radius:11px;padding:12px 14px;background:#fff}
+.hard-skill-topic-heading{display:flex;gap:8px 14px;align-items:baseline;flex-wrap:wrap}
+.hard-skill-topic-heading strong{color:#c90031;font-size:13px}
+.hard-skill-topic-heading small,.hard-skill-topic form>p{color:#64748b;font-size:11px;line-height:1.6}
+.hard-skill-topic-value{white-space:pre-wrap;overflow-wrap:anywhere;color:#17365a;font-size:13px;line-height:1.6;margin:8px 0}
+.hard-skill-topic-value>span{color:#64748b;font-style:italic}
+.hard-skill-topic details>summary{cursor:pointer;color:#a30830;font-size:12px;font-weight:700;padding:6px 0}
+.hard-skill-topic form{margin-top:8px}
+.hard-skill-topic label{display:grid;gap:6px;color:#334155;font-size:12px;font-weight:600}
+.hard-skill-topic textarea{box-sizing:border-box;width:100%;min-height:100px;resize:vertical;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font:inherit;line-height:1.6;color:#17365a;background:#fff}
+.hard-skill-topic textarea:focus{outline:2px solid #0d9488;outline-offset:2px}
+.hard-skill-topic-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+
+/* Training delivery cards: method badges and compact, unbroken CTP metrics. */
+.hard-skill-training-summary{gap:18px;align-items:start}
+.hard-skill-training-summary .hard-skill-summary-panel{border-color:#e2e8f0;border-radius:16px;box-shadow:0 3px 12px #17365a08;overflow:hidden}
+.hard-skill-training-summary .hard-skill-summary-panel>header{padding:16px;gap:10px;border-radius:0;background:#fff7f9;color:#17365a;border-bottom:1px solid #f3dce3;flex-wrap:wrap}
+.hard-skill-training-summary .hard-skill-summary-panel h4{flex:1;min-width:150px;font-size:17px;line-height:1.35}
+.hard-skill-training-summary .hard-skill-summary-icon{background:#ffe3eb;color:#c90031;width:34px;height:34px;border-radius:10px}
+.hard-skill-method-badge{display:inline-flex;align-items:center;border:1px solid #f3b5c5;border-radius:999px;padding:4px 10px;background:#fff;color:#a30830;font-size:11px;font-weight:750;white-space:nowrap}
+.hard-skill-training-summary .hard-skill-summary-body{padding:16px;gap:12px;align-content:start}
+.hard-skill-training-summary .hard-skill-summary-items{gap:10px}
+.hard-skill-training-summary .hard-skill-summary-item{padding:12px;gap:6px;border-color:#edf0f5;background:#f8fafc;border-radius:11px}
+.hard-skill-training-summary .hard-skill-summary-item:is(:hover,[aria-pressed="true"]){border-color:var(--summary-accent);background:#fff5f7}
+.hard-skill-training-summary .hard-skill-summary-headline{gap:6px 10px}
+.hard-skill-training-summary .hard-skill-summary-headline>b:first-child{font-size:17px}
+.hard-skill-training-summary .hard-skill-session-count{white-space:nowrap}
+.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:1fr;gap:10px}
+.hard-skill-training-summary .hard-skill-summary-fact{display:grid;gap:5px;padding:11px 12px;border-color:#e2e8f0;font-size:12px;line-height:1.6}
+.hard-skill-training-summary .hard-skill-summary-fact strong{margin:0}
+.hard-skill-training-summary .hard-skill-channel-tags{gap:6px;margin-top:4px;padding-top:10px}
+.hard-skill-training-summary .hard-skill-channel-tag{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 10px;border-radius:8px}
+.hard-skill-training-summary .hard-skill-channel-name{flex:1;min-width:80px}
+.hard-skill-tag-metrics{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font-variant-numeric:tabular-nums}
+.hard-skill-tag-metrics>span{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.hard-skill-tag-metrics b{font-size:14px;font-weight:800}
+.hard-skill-tag-metrics small{color:inherit;opacity:.85;font-size:10px}
+.hard-skill-training-summary .hard-skill-summary-programs{gap:12px}
+@container(max-width:34rem){.hard-skill-report[data-report-channel="Nasional"] .hard-skill-summary-programs{grid-template-columns:1fr}}
+@media(max-width:1000px){.hard-skill-training-summary{grid-template-columns:1fr}}
+@media(max-width:480px){.hard-skill-training-summary .hard-skill-summary-body{padding:12px}.hard-skill-training-summary .hard-skill-summary-panel>header{padding:12px}.hard-skill-training-summary .hard-skill-summary-panel h4{font-size:15px}}
+
+/* Learning section uses the same quiet cards and spacing as Training delivery. */
+.hard-skill-story-block[data-training-section="evaluation"]{gap:16px}
+.hard-skill-story-block[data-training-section="evaluation"] .hard-skill-learning-result{gap:12px}
+.hard-skill-story-block[data-training-section="evaluation"] .hard-skill-learning-result>div{padding:16px;border-color:#e2e8f0;border-radius:12px;box-shadow:0 2px 8px #17365a08}
+.hard-skill-story-block[data-training-section="evaluation"] .hard-skill-learning-result strong{color:#17365a}
+.hard-skill-learning-ctp{display:grid;gap:16px}
+.hard-skill-learning-ctp .hard-skill-paired-chart{margin:0;border-color:#e2e8f0;box-shadow:0 3px 12px #17365a08}
+.hard-skill-learning-ctp .hard-skill-paired-group{padding:12px 14px;border:1px solid #e9eef4;border-radius:10px;background:#f8fafc}
+.hard-skill-learning-ctp .hard-skill-paired-group+.hard-skill-paired-group{border-top:1px solid #e9eef4}
+.hard-skill-learning-ctp .hard-skill-paired-heading strong{font-size:14px}
+.hard-skill-learning-ctp .hard-skill-paired-heading span{padding:3px 8px;border-radius:999px;background:#e7f5f1;color:#087c68}
+.hard-skill-learning-detail{padding:18px;border:1px solid #e2e8f0;border-radius:16px;background:#fff;box-shadow:0 3px 12px #17365a08;min-width:0}
+.hard-skill-learning-detail-head{margin-bottom:12px}
+.hard-skill-learning-detail-head h4{margin:0;color:#17365a;font-size:16px}
+.hard-skill-learning-detail-head p{margin:4px 0 0;color:#64748b;font-size:12px;line-height:1.5}
+.hard-skill-learning-detail .hard-skill-table-wrap{max-height:none;border-color:#e2e8f0;border-radius:10px}
+.hard-skill-learning-table{width:100%;font-variant-numeric:tabular-nums}
+.hard-skill-learning-table th,.hard-skill-learning-table td{vertical-align:middle;white-space:nowrap}
+.hard-skill-learning-table th:first-child,.hard-skill-learning-table td:first-child{position:sticky;left:0;background:#fff;z-index:1}
+.hard-skill-learning-table thead th:first-child{background:#f8fafc;z-index:2}
+.hard-skill-learning-delta{display:inline-flex;padding:4px 8px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:11px;font-weight:750;white-space:nowrap}
+.hard-skill-learning-delta.is-up{background:#e7f5f1;color:#087c68}
+.hard-skill-learning-delta.is-down{background:#fff0f1;color:#b42338}
+.hard-skill-learning-detail .hard-skill-impact-note{margin-top:12px}
+@media(max-width:600px){.hard-skill-learning-detail{padding:14px}.hard-skill-learning-ctp .hard-skill-paired-group{padding:10px}}
+
+.hard-skill-learning-ctp .hard-skill-paired-heading span.is-down{background:#fff0f1;color:#b42338}
+.hard-skill-learning-ctp .hard-skill-paired-heading span:not(.is-up):not(.is-down){background:#f1f5f9;color:#475569}
+
+.hard-skill-story-block[data-training-section="training"]>.hard-skill-training-head{padding:16px;border:0;border-radius:12px;background:linear-gradient(110deg,#9f0025 0%,#c8002e 55%,#d7193f 100%);color:#fff}
+.hard-skill-story-block[data-training-section="training"]>.hard-skill-training-head h3{color:#fff;font-size:clamp(18px,2.25vw,29px);line-height:1.2;letter-spacing:-.025em}
+.hard-skill-story-block[data-training-section="training"]>.hard-skill-training-head p{margin-top:6px;color:#fff;font-size:12px;font-weight:700;line-height:1.5}
+.hard-skill-story-block[data-training-section="training"]>.hard-skill-training-head .hard-skill-label{gap:8px}
+.hard-skill-story-block[data-training-section="training"]>.hard-skill-training-head .dw-channel-icon{width:22px;height:22px;color:#fff}
+
+.hard-skill-training-summary .hard-skill-summary-panel>header{background:#172b47;color:#fff;border-bottom:3px solid #c8002e}
+.hard-skill-training-summary .hard-skill-summary-panel>header h4{color:#fff}
+.hard-skill-training-summary .hard-skill-summary-panel>header .hard-skill-summary-icon{background:#ffffff1c;color:#fff}
+.hard-skill-training-summary .hard-skill-summary-panel>header .hard-skill-method-badge{background:#fff;color:#9f0025;border-color:#fff}
+
+.hard-skill-training-summary .hard-skill-summary-panel[data-report-channel="GraPARI"] .hard-skill-summary-items>.hard-skill-summary-item{background:#fde7ee;border-color:#f5c2d1}
+.hard-skill-training-summary .hard-skill-summary-panel[data-report-channel="GraPARI"] .hard-skill-summary-items>.hard-skill-summary-item:is(:hover,[aria-pressed="true"]){background:#fbd8e3;border-color:#c8002e}
+.hard-skill-training-summary .hard-skill-channel-name{display:inline-flex;align-items:center;gap:6px}
+.hard-skill-training-summary .hard-skill-channel-name .dw-channel-icon{width:16px;height:16px;flex:none;color:currentColor}
+.hard-skill-training-summary .hard-skill-summary-panel[data-report-channel="GraPARI"] .hard-skill-summary-items>.hard-skill-summary-item{border-color:#ce6b86}
+.hard-skill-training-summary .hard-skill-channel-tag[data-channel="GraPARI"]{border-color:#ce6b86}
+.hard-skill-training-summary .hard-skill-channel-tag[data-channel="Call Center"]{border-color:#65a983}
+.hard-skill-training-summary .hard-skill-channel-tag[data-channel="E-Care"]{border-color:#6ca7da}
+.hard-skill-training-summary .hard-skill-summary-panel{border-color:#aebdd0}
+.hard-skill-training-summary .hard-skill-summary-panel:not([data-report-channel="GraPARI"]) .hard-skill-summary-item{border-color:#aebdd0}
+.hard-skill-training-summary .hard-skill-summary-fact{border-color:#aebdd0}
+.hard-skill-training-summary .hard-skill-topic{border-color:#ce6b86}
+
+.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.hard-skill-training-summary .hard-skill-summary-facts .hard-skill-summary-fact{min-height:0;align-content:start}
+@media(max-width:600px){.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:1fr}}
+.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:minmax(150px,1fr) minmax(0,3fr)}
+@media(max-width:600px){.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:1fr}}
+.hard-skill-report [role="tabpanel"][hidden]{display:none!important}
+.hard-skill-view-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}
+.hard-skill-view-tabs button{border:1px solid #aebdd0;border-radius:10px;background:#fff;color:#17365a;padding:10px 15px;font:inherit;font-size:13px;font-weight:750;cursor:pointer}
+.hard-skill-view-tabs button[aria-selected="true"]{background:#172b47;border-color:#172b47;color:#fff;box-shadow:inset 0 -3px 0 #c8002e}
+.hard-skill-view-tabs button:focus-visible{outline:2px solid #c8002e;outline-offset:2px}
+
+.hard-skill-training-summary .hard-skill-summary-items>.hard-skill-summary-item[data-breakdown-channel="GraPARI"]{background:#fde7ee;border-color:#ce6b86}
+.hard-skill-training-summary .hard-skill-summary-items>.hard-skill-summary-item[data-breakdown-channel="Call Center"]{background:#e6f5ec;border-color:#65a983}
+.hard-skill-training-summary .hard-skill-summary-items>.hard-skill-summary-item[data-breakdown-channel="E-Care"]{background:#e8f2fc;border-color:#6ca7da}
+.hard-skill-training-highlights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hard-skill-training-highlight{display:flex;align-items:center;gap:12px;min-width:0;padding:15px;border:1px solid #b3002b;border-radius:12px;background:linear-gradient(125deg,#ad002a,#d3153c);color:#fff;box-shadow:0 3px 10px #660a221c}
+.hard-skill-training-highlight svg{width:34px;height:34px;flex:none;padding:7px;border-radius:10px;background:#ffffff20}
+.hard-skill-training-highlight>div{display:grid;gap:2px;min-width:0}
+.hard-skill-training-highlight strong{font-size:clamp(22px,2vw,30px);line-height:1.1;font-variant-numeric:tabular-nums}
+.hard-skill-training-highlight span{font-size:12px;font-weight:800;line-height:1.3}
+.hard-skill-training-highlight small{font-size:11px;line-height:1.4;color:#fff;opacity:.9}
+@media(max-width:1100px){.hard-skill-training-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.hard-skill-training-highlights{grid-template-columns:1fr}}
+.hard-skill-training-highlight{border:1px solid #aebdd0;border-bottom:3px solid #c8002e;background:#fff;color:#17365a;box-shadow:0 3px 10px #17365a0d}
+.hard-skill-training-highlight svg{background:#fce7ed;color:#b5002b}
+.hard-skill-training-highlight strong,.hard-skill-training-highlight span{color:#17365a}
+.hard-skill-training-highlight small{color:#51637d;opacity:1}
+.hard-skill-training-highlight{border:2px solid #d88097;border-bottom:5px solid #c8002e;background:#fff7f9}
