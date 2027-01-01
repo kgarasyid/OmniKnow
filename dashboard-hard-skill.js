@@ -957,10 +957,10 @@ function hardSkillBadTickets(reports,period,comparison,trainingReport) {
  const active = reports[0];
  const slides = active.channel==='GraPARI' ? hardSkillGrapariTicketTabs(active.services || [],period,comparison)
   : '';
- const sitePerformance = active.channel==='GraPARI' ? '' : hardSkillSitePerformance(active,period,comparison);
+ const sitePerformance = active.channel==='GraPARI' ? '' : hardSkillSitePerformance(active,period,comparison,true);
  return `<section class="hard-skill-panel hard-skill-tickets" tabindex="-1"><header><h4>Performa Bad Ticket · ${el(dashboardChannelLabel())}</h4>
   <p>${displayedPeriod}</p>${hardSkillMobileCoverage(trainingReport)}</header>
-  ${sitePerformance}${slides}
+  <div class="hard-skill-inline-panel" data-report-channel="${el(active.channel)}">${sitePerformance}${slides}</div>
  </section>`;
 }
 
