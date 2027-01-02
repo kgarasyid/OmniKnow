@@ -66,24 +66,22 @@ const rosterContext = vm.createContext({
   hardSkillImpactFilters:{Offline:{q:'',job:'',areaSite:'',region:'',unit:'',sort:'desc'},Online:{q:'',job:'',areaSite:'',region:'',unit:'',sort:'desc'}},
 });
 vm.runInContext(impactSource.slice(rosterStart,rosterEnd),rosterContext);
-const monthlyImpact = {from:'2026-08-01',to:'2026-10-31',participantDetails:[{
-  id:'99990001',name:'Peserta Fiktif',date:'2026-08-15',method:'Online',channel:'GraPARI',
+const rankedImpact = {from:'2026-10-01',to:'2026-10-31',participantDetails:Array.from({length:7},(_,index)=>({
+  id:`9999000${index}`,name:`Peserta Fiktif ${index}`,date:'2026-10-05',method:'Offline',channel:'GraPARI',
   job:'Agent',areaSite:'Area 1',region:'Region Fiktif',unit:'Unit Fiktif',services:[
-    {name:'Fixed',monthly:{'2026-08':1,'2026-09':2,'2026-10':3},coverage:{from:'2026-08-01',to:'2026-10-31'}},
-    {name:'Mobile',monthly:{'2026-09':1},coverage:{from:'2026-08-01',to:'2026-10-31'}},
+    {name:'Fixed',monthly:{'2026-09':index,'2026-10':1},coverage:{from:'2026-09-01',to:'2026-11-30'}},
+    {name:'Mobile',monthly:{'2026-09':0,'2026-10':1},coverage:{from:'2026-09-01',to:'2026-11-30'}},
   ],
-}]};
-rosterContext.monthlyImpact=monthlyImpact;
-const monthlyHtml=vm.runInContext('hardSkillImpactParticipantTable(monthlyImpact)',rosterContext);
-assert.match(monthlyHtml,/<th scope="col">Agu 2026<\/th><th scope="col">Sep 2026<\/th><th scope="col">Okt 2026<\/th><th scope="col">Total<\/th>/);
-assert.match(monthlyHtml,/<td class="is-num">1<\/td><td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>7<\/strong><\/td>/);
-const octoberHtml=vm.runInContext('hardSkillImpactParticipantTable({...monthlyImpact,from:"2026-10-01",to:"2026-10-31"})',rosterContext);
-assert.match(octoberHtml,/<th scope="col">Sep 2026<\/th><th scope="col">Okt 2026<\/th><th scope="col">Total<\/th>/);
-assert.doesNotMatch(octoberHtml,/<th scope="col">Agu 2026<\/th>/);
-assert.match(octoberHtml,/<td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>6<\/strong><\/td>/);
-const incompleteHtml=vm.runInContext('hardSkillImpactParticipantTable({...monthlyImpact,participantDetails:monthlyImpact.participantDetails.map(row=>({...row,services:row.services.map(service=>({...service,coverage:{from:"2026-09-01",to:"2026-10-31"}}))}))})',rosterContext);
-assert.match(incompleteHtml,/<td class="is-num">—<\/td><td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>—<\/strong><\/td>/);
-console.log('PASS: selected months become columns, sum to Total, and incomplete months are marked.');
+}))};
+rankedImpact.participantDetails[6].services[1].coverage.from='2026-10-01';
+rosterContext.rankedImpact=rankedImpact;
+const rankedHtml=vm.runInContext('hardSkillImpactParticipantTable(rankedImpact)',rosterContext);
+assert.match(rankedHtml,/Top 5 diurutkan dari kolom Total/);
+assert.match(rankedHtml,/<th scope="col">Sep 2026<\/th><th scope="col">Okt 2026<\/th><th scope="col">Total<\/th>/);
+assert.match(rankedHtml,/<tbody><tr><td class="is-num">1<\/td><td>99990005<\/td>/);
+assert.doesNotMatch(rankedHtml,/<td>99990000<\/td>|<td>99990006<\/td>/);
+assert.equal((rankedHtml.match(/<td>9999000\d<\/td>/g)||[]).length,5);
+console.log('PASS: ranking shows five covered participants by the displayed Total column.');
 
 // Render the new tables with fictional aggregates, including missing and zero baselines.
 const {readFileSync} = await import('node:fs');

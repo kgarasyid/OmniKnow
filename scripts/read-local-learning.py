@@ -173,9 +173,9 @@ def training_impact(hard_skill, dated_tickets):
     first_training = {}
     for record in sorted(hard_skill, key=lambda row: row["date"]):
         if record["material"] == "Bad Ticket" and record["id"].strip():
-            first_training.setdefault((record["channel"], record["id"]), record)
+            first_training.setdefault((record["channel"], record["id"], record["method"]), record)
     impact = []
-    for (channel, agent), record in first_training.items():
+    for (channel, agent, _method), record in first_training.items():
         day = date.fromisoformat(record["date"])
         month_start = day.replace(day=1)
         previous_end = month_start - timedelta(days=1)
@@ -265,6 +265,9 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
             unit = " ".join(row["unit name creator"].split()).upper()
             city = re.search(r"\b(BANDUNG|SEMARANG)\b", unit) if channel != "GraPARI" else None
             site = {"BANDUNG": "Site 1 · Bandung", "SEMARANG": "Site 2 · Semarang"}[city[1]] if city else ""
+            if channel != "GraPARI" and row.get("area", "").strip():
+                source_site = row["area"].strip().title()
+                site = {"Site 1": "Site 1 · Bandung", "Site 2": "Site 2 · Semarang"}.get(source_site, source_site)
             region = {"BANDUNG": "Jabar", "SEMARANG": "Jateng-DIY"}[city[1]] if city else row.get("region", "")
             area = row.get("area", "").title() if channel == "GraPARI" else ""
             dimensions = (month, channel, area, region, unit, site,
@@ -275,6 +278,9 @@ def load_bad_tickets(folder, hard_skill, mobile_path):
     for day, ticket_id, channel, area, region, unit, site, category, symptom, agent, created, creator_name in mobile_bad_ticket_rows(mobile_path):
         month = day[:7]
         mobile_dates[month] = max(mobile_dates.get(month, ""), day)
+        if channel == "GraPARI" and (re.sub(r"[^a-z]", "", region.casefold()) in {"headquarter", "unk"}
+                                    or area not in {"Area 1", "Area 2", "Area 3", "Area 4"}):
+            continue
         add_ticket((month, channel, area, region, unit, site, category, symptom, "Mobile"), ticket_id, agent, created, creator_name)
     return ([{**dict(zip(fields, key)), "count": count} for key, count in observations.items()],
             [{**dict(zip((*fields[:6], "agent", "name", "matched", "after", "service", "category"), key)), "count": count}

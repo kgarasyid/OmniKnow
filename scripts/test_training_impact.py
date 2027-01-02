@@ -46,3 +46,13 @@ short = training_impact([{**session("2026-09-15"), "id":"009999"}],
  events + [(("GraPARI", "009999", "Fixed"), {"date":"2026-09-16", "category":"Fiktif"})])
 assert short[0]["services"]["Fixed"]["after"] == 1
 print("PASS: coverage is per CTP and short NIKs are retained.")
+
+# A participant who returns with a different method belongs to both cohorts.
+both_methods = training_impact([
+    session("2026-09-15"),
+    {**session("2026-10-05"), "method": "Offline"},
+], events)
+assert [(row["date"], row["method"]) for row in both_methods] == [
+    ("2026-09-15", "Online"), ("2026-10-05", "Offline"),
+]
+print("PASS: Online and Offline attendance create separate cohorts.")

@@ -181,6 +181,31 @@ function badTicketReport(data, query, months, reportArea) {
     })[regionGroup(key)] || row.region || 'Region belum tercatat';
   };
   const ticketServices = ['Fixed','Mobile'];
+  const agentRanking = channel ? {months,prior:months.length===1?prior:null,Fixed:[],Mobile:[]} : {
+   months,prior:months.length===1?prior:null,
+   ...Object.fromEntries(ticketServices.map(service => {
+    const members = (data.badTicketAgents || []).filter(row => row.service === service && row.agent &&
+      ['GraPARI','Call Center','E-Care'].includes(row.channel) && inPeriod(row) && matchesLocation(row));
+    const priorMembers = months.length===1 ? (data.badTicketAgents || []).filter(row =>
+      row.service===service && row.agent && row.month===prior && matchesLocation(row)) : [];
+    const priorByAgent = groupBy(priorMembers,row => JSON.stringify([row.channel,row.agent]));
+    const covered = (name,month) => service==='Mobile' && mobileMonths.has(month) ||
+      rows.some(row => row.service===service && row.channel===name && row.month===month);
+    const rankRows = [...groupBy(members,row => JSON.stringify([row.channel,row.agent])).values()]
+      .map(entries => {
+        const place = [...entries].sort((a,b) => b.count-a.count || b.month.localeCompare(a.month))[0];
+        const key=JSON.stringify([place.channel,place.agent]);
+        return {
+          nik:place.agent, name:entries.find(row => row.name)?.name || 'Nama belum tercatat',
+          channel:place.channel, area:place.area || place.site?.split(' · ')[0] || '', region:place.region || '',
+          unitSite:place.unit || place.site || '', count:sum(entries),
+          monthly:months.map(month=>({month,count:covered(place.channel,month)?sum(entries.filter(row=>row.month===month)):null})),
+          previous:months.length===1 && covered(place.channel,prior)?sum(priorByAgent.get(key)||[]):null,
+        };
+      })
+      .sort((a,b) => b.count-a.count || collator.compare(a.name,b.name) || collator.compare(a.nik,b.nik));
+    return [service,rankRows];
+   }))};
   const contactSiteLabels = ['Site 1 · Bandung','Site 2 · Semarang'];
   const siteLabel = row => row.site || 'Site belum tercatat';
   const locationTotals = (members, service, channelName) => {
@@ -258,8 +283,6 @@ function badTicketReport(data, query, months, reportArea) {
     const summary = {service,count:sum(current),months:monthCounts(current,coverage),prior:previous ? sum(previous) : null};
     if (summaryOnly) return summary;
     const serviceAgents = agents.filter(row => row.service === service);
-    const suspectMonth = months.at(-1);
-    const monthlySuspectAgents = serviceAgents.filter(row => row.month === suspectMonth);
     const tables = (members, earlier, monthsCovered, labelOf, details=()=>({})) => {
       const groups = groupBy(members,labelOf);
       const previousGroups = earlier ? groupBy(earlier,labelOf) : null;
@@ -294,7 +317,7 @@ function badTicketReport(data, query, months, reportArea) {
       unitsByArea:grapariAreas.filter(area => selectedAreas.has(area))
         .map(area => ({area,rows:rankUnits(localRows.filter(row => row.area === area))})),
       unitCategories:rankUnits(localRows),
-      suspects:topAgents(monthlySuspectAgents,10,entries => ({
+      suspects:topAgents(serviceAgents,10,entries => ({
         area:entries[0].area,region:entries[0].region,nik:entries[0].agent,
         categories:breakdown(entries,row => row.category || 'Kategori belum tercatat'),
         label:entries.find(row => row.name)?.name || 'Nama belum tercatat',
@@ -304,13 +327,12 @@ function badTicketReport(data, query, months, reportArea) {
         region:entries[0].region,
         categories:breakdown(entries,row => row.category || 'Kategori belum tercatat'),
       })),
-      suspectCount:new Set(monthlySuspectAgents.map(row => row.agent)).size,
-      suspectMonth,
+      suspectCount:new Set(serviceAgents.map(row => row.agent)).size,
       symptoms:breakdown(localRows.filter(row => row.symptom),row => row.symptom).slice(0,10),
       reference:showReference ? slide : undefined,
     };
   };
-  return ['GraPARI','Call Center','E-Care'].filter(name =>
+  const tickets = ['GraPARI','Call Center','E-Care'].filter(name =>
     (!channel || channel === name) && reportArea.includesChannel(name)).map(name => {
     const all = rows.filter(row => row.channel === name);
     const covered = new Set([...all.map(row => row.month), ...mobileMonths]);
@@ -448,6 +470,7 @@ function badTicketReport(data, query, months, reportArea) {
       } : {}),
     };
   });
+  return {tickets,agentRanking};
 }
 
 function nationalPerformance(data, query, months, reportArea) {
@@ -821,6 +844,7 @@ export function hardSkillReport(data, query) {
     .filter(row => (!method || row.method === method) && (!material || material === keyOf(row.program)));
   const vocCurrent = vocSource.filter(selectedPeriod);
   const vocPrior = hasPriorMonth ? vocSource.filter(row => monthOf(row) === priorMonth) : [];
+  const badTicket = badTicketReport(data, query, months, reportArea);
   return {
     months: [...allMonths].sort(),
     options,
@@ -847,7 +871,8 @@ export function hardSkillReport(data, query) {
       }),
     trainingImpact: trainingImpactReport(data, query, reportArea, from, to),
     voc: vocSummary(vocCurrent, vocPrior),
-    badTickets:badTicketReport(data, query, months, reportArea),
+    badTickets:badTicket.tickets,
+    badTicketAgentRanking:badTicket.agentRanking,
     mobileTicketThrough,
     ...(!query.get('channel') || query.get('channel') === 'GraPARI' ? {performanceAnalytics:nationalPerformance(data,query,months,reportArea)} : {}),
   };

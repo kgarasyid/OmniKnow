@@ -16,7 +16,9 @@ let hardSkillVocConstructiveOnly = true;
 let hardSkillVocLevel = 'ctp';
 let hardSkillMethodFilter = 'all';
 let hardSkillActiveTab = 'bad-ticket';
-const hardSkillImpactFilters = Object.fromEntries(['Offline','Online'].map(method=>[method,{q:'',job:'',areaSite:'',region:'',unit:'',sort:'desc'}]));
+const hardSkillImpactFilters = Object.fromEntries(['Offline','Online'].map(method=>[method,{q:'',job:'',areaSite:'',region:'',unit:''}]));
+let hardSkillNationalRankService = 'Fixed';
+const hardSkillNationalRankFilters = Object.fromEntries(['Fixed','Mobile'].map(service=>[service,{q:'',channel:'',area:'',region:'',unitSite:''}]));
 
 const hardSkillNumber = new Intl.NumberFormat('id-ID');
 const hardSkillScore = new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
@@ -944,7 +946,8 @@ function hardSkillGrapariRankGrid(cards,className,alignFirstPair=false,alignRows
 }
 
 function hardSkillGrapariTicketBody(report,comparison) {
- const {service,months,prior,areas,unitsByArea,unitCategories,suspects,suspectCount,suspectMonth,symptoms,reference} = report;
+ const {service,months,prior,areas,unitsByArea,unitCategories,suspects,suspectCount,symptoms,reference} = report;
+ const suspectPeriod=months.map(item=>hardSkillMonthLabel(item.month)).join(' – ');
  if (!months.some(month=>month.count!=null) && !(comparison && prior!=null) && !reference?.units) {
   return '<p class="hard-skill-slide-empty">Data belum tersedia untuk filter ini.</p>';
  }
@@ -969,8 +972,8 @@ function hardSkillGrapariTicketBody(report,comparison) {
    reference?.categories?.map(row=>[row[0],row[1],row[2],'—',row[3]])),
   {...ranked(`Top 10 dari ${hardSkillNumber.format(suspectCount || 0)} Agent Suspected Bad-Ticket`,
    ['NIK','Agent CSR','GraPARI','Area','Region','Qty'],
-   suspects.map(row=>[row.nik,row.label,row.location,row.area,row.region || '—',hardSkillCategoryCount(row.label,hardSkillMonthLabel(suspectMonth),row.count,row.categories)]),[]),
-   source:suspectMonth?`${hardSkillWorkbookSource} · ${hardSkillMonthLabel(suspectMonth)}`:hardSkillWorkbookSource},
+   suspects.map(row=>[row.nik,row.label,row.location,row.area,row.region || '—',hardSkillCategoryCount(row.label,suspectPeriod,row.count,row.categories)]),[]),
+   source:suspectPeriod?`${hardSkillWorkbookSource} · ${suspectPeriod}`:hardSkillWorkbookSource},
   ranked('Top 10 KIP Symptom',['KIP Symptom','Qty'],symptoms.map(row=>[row.label,row.count]),reference?.symptoms),
  ];
  return `<div class="hard-skill-slide-gra-overview" data-hard-skill-gra-distribution="${el(service)}">${hardSkillGrapariOverview(report,comparison)}</div>
@@ -993,6 +996,7 @@ function hardSkillGrapariTicketTabs(reports,period,comparison) {
   const report = reports.find(item=>item.service===service);
   return `<section class="hard-skill-slide hard-skill-gra-report" id="${panelId(service)}" role="tabpanel" aria-labelledby="${tabId(service)}" tabindex="0"${service===hardSkillGrapariService?'':' hidden'}>
    <header class="hard-skill-gra-heading"><h5>Performance Bad Ticket ${service} GraPARI</h5><small>${el(period)}</small></header>
+   ${service==='Mobile'?'<p class="hard-skill-ticket-count-note">KPI Mobile GraPARI tidak menghitung Region Headquarter, UNK, atau baris tanpa Area 1–4 pada file clean.</p>':''}
    <div class="hard-skill-slide-body">${report ? hardSkillGrapariTicketBody(report,comparison) : '<p class="hard-skill-slide-empty">Data belum tersedia untuk filter ini.</p>'}</div>
   </section>`;
  }).join('')}`;
@@ -1286,6 +1290,55 @@ function hardSkillInlineChannelPanel(tickets,period,comparison) {
  </section>`;
 }
 
+function hardSkillDisplayAgentName(value) {
+ const name=String(value || '').trim().replace(/\s+/g,' ');
+ if (!name || name==='Nama belum tercatat' || name!==name.toLocaleUpperCase('id-ID')) return name;
+ return name.toLocaleLowerCase('id-ID').replace(/(^|[\s'-])\p{L}/gu,part=>part.toLocaleUpperCase('id-ID'));
+}
+
+function hardSkillNationalAgentRanking(ranking) {
+ const service=hardSkillNationalRankService;
+ const source=ranking?.[service] || [];
+ const months=ranking?.months || [];
+ const monthRange=months.length>1;
+ const shortMonth=month=>new Intl.DateTimeFormat('id-ID',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
+ const mom=row=>{
+  if (row.previous==null || row.monthly?.[0]?.count==null) return '—';
+  const change=row.monthly[0].count-row.previous;
+  const mark=change>0?'▲':change<0?'▼':'→';
+  return `<span class="${change>0?'is-down':change<0?'is-up':''}" title="${el(hardSkillMonthLabel(ranking.prior))}: ${hardSkillNumber.format(row.previous)} tiket">${mark} ${hardSkillNumber.format(Math.abs(change))}</span>`;
+ };
+ const filters=hardSkillNationalRankFilters[service];
+ for (const key of ['channel','area','region','unitSite']) {
+  if (filters[key] && !source.some(row=>row[key]===filters[key])) filters[key]='';
+ }
+ const search=filters.q.trim().toLocaleLowerCase('id-ID');
+ const rows=source.filter(row=>(!search || `${row.name} ${row.nik}`.toLocaleLowerCase('id-ID').includes(search)) &&
+  ['channel','area','region','unitSite'].every(key=>!filters[key] || row[key]===filters[key]))
+  .sort((a,b)=>b.count-a.count || String(a.name).localeCompare(String(b.name),'id-ID') || String(a.nik).localeCompare(String(b.nik),'id-ID'));
+ const selectFilter=(key,label)=>{
+  const values=[...new Set(source.map(row=>row[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id-ID'));
+  return `<label>${label}<select data-hard-skill-national-rank-filter="${key}"><option value="">Semua ${label}</option>${values.map(value=>`<option value="${el(value)}"${filters[key]===value?' selected':''}>${el(value)}</option>`).join('')}</select></label>`;
+ };
+ return `<section class="hard-skill-national-ranking" data-hard-skill-national-ranking aria-labelledby="hard-skill-national-ranking-title">
+  <header><h5 id="hard-skill-national-ranking-title">Rank All CTP · Bad Ticket</h5><p>Seluruh agen dengan NIK SIAD pada periode dan lokasi terpilih; setiap baris temuan dihitung.</p></header>
+  <div class="hard-skill-inline-tabs" role="tablist" aria-label="Layanan peringkat Bad Ticket">${['Fixed','Mobile'].map(name=>
+   `<button type="button" id="hard-skill-national-rank-${name.toLowerCase()}" role="tab" data-hard-skill-national-rank-service="${name}" aria-controls="hard-skill-national-ranking-panel" aria-selected="${service===name}" tabindex="${service===name?0:-1}">${name}</button>`).join('')}</div>
+  <div id="hard-skill-national-ranking-panel" role="tabpanel" aria-labelledby="hard-skill-national-rank-${service.toLowerCase()}">
+   <div class="hard-skill-impact-filters">
+    <label>Nama / NIK<input id="hardSkillNationalRankSearch" type="search" data-hard-skill-national-rank-filter="q" value="${el(filters.q)}" placeholder="Cari nama atau NIK"></label>
+    ${selectFilter('channel','CTP')}${selectFilter('area','Area')}${selectFilter('region','Region')}${selectFilter('unitSite','Unit / Site')}
+   </div>
+   <p>${hardSkillCount(rows.length,'agen')} · urutan Bad Ticket terbanyak ke paling sedikit.${monthRange?' Total menjumlahkan bulan yang tampil.':' MoM membandingkan dengan bulan sebelumnya.'}</p>
+   ${rows.length?`<div class="hard-skill-table-wrap"><table class="hard-skill-table hard-skill-national-rank-table" aria-label="Peringkat seluruh CTP Bad Ticket ${service}">
+    <thead><tr><th scope="col" rowspan="2">Rank</th><th scope="col" rowspan="2">NIK</th><th scope="col" rowspan="2">Nama</th><th scope="col" rowspan="2">CTP</th><th scope="col" rowspan="2">Area</th><th scope="col" rowspan="2">Region</th><th scope="col" rowspan="2">Unit / Site</th><th scope="colgroup" colspan="${monthRange?months.length+1:2}">Bad Ticket</th></tr>
+    <tr>${monthRange?`${months.map(month=>`<th scope="col">${el(shortMonth(month))}</th>`).join('')}<th scope="col">Total</th>`:`<th scope="col">${el(shortMonth(months[0]))}</th><th scope="col">vs ${el(shortMonth(ranking.prior))} (MoM)</th>`}</tr></thead>
+    <tbody>${rows.map((row,index)=>`<tr><td class="is-num">${hardSkillNumber.format(index+1)}</td><td>${el(row.nik)}</td><td><strong>${el(hardSkillDisplayAgentName(row.name))}</strong></td><td>${el(row.channel)}</td><td>${el(row.area || '—')}</td><td>${el(row.region || '—')}</td><td>${el(row.unitSite || '—')}</td>${monthRange?`${months.map((month,i)=>`<td class="is-num">${row.monthly?.[i]?.count==null?'—':hardSkillNumber.format(row.monthly[i].count)}</td>`).join('')}<td class="is-num"><strong>${hardSkillNumber.format(row.count)}</strong></td>`:`<td class="is-num"><strong>${hardSkillNumber.format(row.count)}</strong></td><td class="is-num">${mom(row)}</td>`}</tr>`).join('')}</tbody>
+   </table></div>`:'<p class="hard-skill-empty">Tidak ada agen yang cocok dengan filter.</p>'}
+  </div>
+ </section>`;
+}
+
 function hardSkillNationalAnalytics(report,period,comparison) {
  const tickets = report.badTickets || [];
  if (!tickets.length) return '';
@@ -1353,6 +1406,8 @@ function hardSkillNationalAnalytics(report,period,comparison) {
    ${hardSkillMobileCoverage(report)}</header>
   <div class="hard-skill-analytics-grid">${gridBody}</div>
   <p class="hard-skill-ticket-count-note">Jumlah temuan tiket mengikuti baris Bad Ticket pada workbook sesuai periode dan CTP. ID tiket tidak dideduplikasi pada hitungan ini.</p>
+  <p class="hard-skill-ticket-count-note">KPI Mobile GraPARI mengecualikan Region Headquarter, UNK, dan baris tanpa Area 1–4 pada file clean.</p>
+  ${hardSkillNationalAgentRanking(report.badTicketAgentRanking)}
   ${hardSkillInlineChannelPanel(tickets,period,comparison)}
  </section>`;
 }
@@ -1490,7 +1545,7 @@ function hardSkillImpactByChannel(impact) {
     <td>${service.participants ? hardSkillNumber.format(service.before) : '—'}</td><td>${service.participants ? hardSkillNumber.format(service.after) : '—'}</td>
     <td class="${service.participants && delta<0?'is-up':service.participants && delta>0?'is-down':''}">${!service.participants?'Belum tercakup':percent===null?'— (awal 0)':(percent>0?'+':'')+hardSkillScore.format(percent)+'%'}</td></tr>`;
   })).join('')}</tbody></table></div>
-  <p class="hard-skill-impact-note">Kohort mengikuti tanggal kehadiran pertama yang tercatat pada training Bad Ticket, per NIK + CTP. Rentang tiket diperiksa per layanan dan CTP. Angka menghitung baris temuan; satu tiket bisa memiliki lebih dari satu temuan. Nol berarti tidak ditemukan temuan dalam sumber, bukan bukti seluruh tiket bebas kesalahan.</p>`;
+  <p class="hard-skill-impact-note">Kohort mengikuti tanggal kehadiran pertama yang tercatat pada training Bad Ticket, per NIK + CTP + metode. Peserta yang mengikuti Online dan Offline masuk ke kedua daftar sesuai tanggal masing-masing. Rentang tiket diperiksa per layanan dan CTP. Angka menghitung baris temuan; satu tiket bisa memiliki lebih dari satu temuan. Nol berarti tidak ditemukan temuan dalam sumber, bukan bukti seluruh tiket bebas kesalahan.</p>`;
 }
 
 function hardSkillImpactParticipantTable(impact) {
@@ -1507,23 +1562,22 @@ function hardSkillImpactParticipantTable(impact) {
   }
  }
  const monthLabel=value=>new Intl.DateTimeFormat('id-ID',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(`${value}-01T00:00:00Z`));
- const serviceFor = (row,name) => row.services.find(service=>service.name===name) || {complete:false,before:null,after:null};
+ const ticketCounts=row=>['Fixed','Mobile'].map(name=>row.services.find(service=>service.name===name));
  const serviceMonth=(service,row,month)=>{
-  if (service.monthly && service.coverage) {
+  if (service?.monthly && service.coverage) {
    const start=`${month}-01`;
    const end=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
    return service.coverage.from<=start && service.coverage.to>=end ? Number(service.monthly[month] || 0) : null;
   }
-  // Older report snapshots only carry the month before training and its training month.
   const trainingMonth=row.date?.slice(0,7);
   const prior=trainingMonth ? new Date(Date.UTC(Number(trainingMonth.slice(0,4)),Number(trainingMonth.slice(5,7))-2,1)).toISOString().slice(0,7) : '';
-  if (!service.complete) return null;
+  if (!service?.complete) return null;
   if (month===trainingMonth) return service.after;
   if (month===prior) return service.before;
   return null;
  };
  const monthFor=(row,month)=>{
-  const values=['Fixed','Mobile'].map(name=>serviceMonth(serviceFor(row,name),row,month));
+  const values=ticketCounts(row).map(service=>serviceMonth(service,row,month));
   return values.every(Number.isFinite) ? values.reduce((sum,value)=>sum+value,0) : null;
  };
  const totalFor=row=>{
@@ -1538,36 +1592,30 @@ function hardSkillImpactParticipantTable(impact) {
    if (filters[key] && !source.some(row=>row[key]===filters[key])) filters[key]='';
   }
   const search=filters.q.trim().toLocaleLowerCase('id-ID');
-  const filtered=source.filter(row=>(!search || `${row.name} ${row.id}`.toLocaleLowerCase('id-ID').includes(search))
+  const filtered=source.filter(row=>totalFor(row)!==null && (!search || `${row.name} ${row.id}`.toLocaleLowerCase('id-ID').includes(search))
    && filterKeys.every(key=>!filters[key] || row[key]===filters[key]));
   const selectFilter=(key,label)=>{
    const values=[...new Set(source.map(row=>row[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id-ID'));
    return `<label>${label}<select data-hard-skill-impact-filter="${key}"><option value="">Semua ${label}</option>${values.map(value=>`<option value="${el(value)}"${value===filters[key]?' selected':''}>${el(value)}</option>`).join('')}</select></label>`;
   };
-  const ranked=filtered
-   .sort((a,b)=>{
-    const first=totalFor(a),second=totalFor(b);
-    return (first===null&&second===null?0:first===null?1:second===null?-1:filters.sort==='asc'?first-second:second-first)
-     || String(a.name).localeCompare(String(b.name),'id-ID');
-   });
+  const ranked=filtered.sort((a,b)=>totalFor(b)-totalFor(a) || String(a.name).localeCompare(String(b.name),'id-ID')).slice(0,5);
   return `<section class="hard-skill-impact-method-group" data-hard-skill-impact-method="${method}"><header><h5>${title}</h5><span>${method} · ${hardSkillCount(source.length,'peserta')}</span></header>
   <div class="hard-skill-impact-filters">
    <label>Nama / NIK<input id="hardSkillImpactSearch${method}" type="search" data-hard-skill-impact-filter="q" value="${el(filters.q)}" placeholder="Cari nama atau NIK"></label>
    ${selectFilter('job','JOB')}${selectFilter('areaSite','Area / Site')}${selectFilter('region','Region')}${selectFilter('unit','Unit Name')}
-   <label>Urutan<select data-hard-skill-impact-filter="sort"><option value="desc"${filters.sort==='desc'?' selected':''}>Terbanyak</option><option value="asc"${filters.sort==='asc'?' selected':''}>Paling sedikit</option></select></label>
-  </div><p>${hardSkillCount(filtered.length,'peserta ditampilkan')} dari ${hardSkillCount(source.length,'peserta')}.</p>
-  ${ranked.length?`<div class="hard-skill-table-wrap"><table class="hard-skill-table hard-skill-impact-rank-table" aria-label="Daftar peserta dan jumlah Bad Ticket ${title}">
+  </div><p>Menampilkan ${hardSkillCount(ranked.length,'peserta')} dengan Total Bad Ticket tertinggi dari ${hardSkillCount(filtered.length,'peserta')} yang tercakup.</p>
+  ${ranked.length?`<div class="hard-skill-table-wrap"><table class="hard-skill-table hard-skill-impact-rank-table" aria-label="Top 5 Most Bad Ticket After Training ${title}">
    <thead><tr><th scope="col" rowspan="2">No</th><th scope="col" rowspan="2">NIK</th><th scope="col" rowspan="2">Nama</th><th scope="col" rowspan="2">JOB</th><th scope="col" rowspan="2">CTP</th><th scope="col" rowspan="2">Area / Site</th><th scope="col" rowspan="2">Region</th><th scope="col" rowspan="2">Unit</th><th scope="colgroup" colspan="${months.length+1}">Bad Ticket</th></tr>
    <tr>${months.map(month=>`<th scope="col">${el(monthLabel(month))}</th>`).join('')}<th scope="col">Total</th></tr></thead>
    <tbody>${ranked.map((row,index)=>{
     const total=totalFor(row);
-    return `<tr><td class="is-num">${total===null?'—':hardSkillNumber.format(index+1)}</td><td>${el(row.id || '—')}</td><td><strong>${el(row.name)}</strong></td>
+    return `<tr><td class="is-num">${hardSkillNumber.format(index+1)}</td><td>${el(row.id || '—')}</td><td><strong>${el(row.name)}</strong></td>
      <td>${el(row.job || '—')}</td><td>${el(row.channel || '—')}</td><td>${el(row.areaSite || '—')}</td><td>${el(row.region || '—')}</td><td>${el(row.unit || '—')}</td>
      ${months.map(month=>{const value=monthFor(row,month);return `<td class="is-num">${value===null?'—':hardSkillNumber.format(value)}</td>`}).join('')}<td class="is-num"><strong>${total===null?'—':hardSkillNumber.format(total)}</strong></td></tr>`;
    }).join('')}</tbody>
-  </table></div>`:`<p class="hard-skill-empty">Tidak ada peserta ${method} yang cocok dengan filter.</p>`}</section>`;
+  </table></div>`:`<p class="hard-skill-empty">Tidak ada peserta ${method} dengan Total Bad Ticket lengkap yang cocok dengan filter.</p>`}</section>`;
  };
- return `<div class="hard-skill-impact-roster" data-hard-skill-impact-roster><p>Bad Ticket Fixed + Mobile per bulan penuh. Filter satu bulan menampilkan bulan sebelumnya sebagai pembanding. Total menjumlahkan bulan yang tampil; tanda — berarti cakupan data belum lengkap.</p>
+ return `<div class="hard-skill-impact-roster" data-hard-skill-impact-roster><p>Top 5 diurutkan dari kolom Total, yaitu jumlah Bad Ticket Fixed + Mobile pada bulan-bulan yang tampil. Bulan dengan cakupan sumber belum lengkap tidak masuk peringkat.</p>
   ${methodTable('Offline','Bootcamp Hard Skill')}
   ${methodTable('Online','Refreshment Training')}</div>`;
 }
@@ -1578,10 +1626,10 @@ function hardSkillTrainingImpact(impact) {
  const dateLabel=value=>value?new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T00:00:00Z')):'';
  const period=impact.from&&impact.to?`${dateLabel(impact.from)} – ${dateLabel(impact.to)}`:'periode terpilih';
  return `<section class="hard-skill-impact" aria-labelledby="hard-skill-impact-title">
-  <header><h4 id="hard-skill-impact-title">Daftar Peserta dan Jumlah Bad Ticket</h4>
+  <header><h4 id="hard-skill-impact-title">Top 5 Most Bad Ticket After Training</h4>
    <p>${hardSkillCount(impact.participants,'peserta')} · Training ${el(period)} · ${el(impact.scopeChannel||'Semua CTP')}</p></header>
   ${hardSkillImpactParticipantTable(impact)}
-  <p class="hard-skill-impact-note">NIK peserta dicocokkan dengan creator SIAD tiket. Tiap bulan harus tercakup pada sumber Fixed dan Mobile. Bulan training mencakup tanggal sebelum dan sesudah hari training; angka bulanan tidak seluruhnya terjadi setelah training.</p>
+  <p class="hard-skill-impact-note">NIK peserta dicocokkan dengan creator SIAD tiket. Bulan training mencakup tanggal sebelum dan sesudah hari training. Peringkat menunjukkan jumlah temuan yang tercatat, bukan tingkat kesalahan per total tiket.</p>
  </section>`;
 }
 
@@ -1712,7 +1760,7 @@ function dashboardHardSkillBody() {
    ${prePostHtml?`<section class="hard-skill-story-block" data-training-section="evaluation">${prePostHtml}</section>`:''}
   </section>`;
   const impactHtml = `<section class="hard-skill-story-block" data-training-section="impact">
-   <header class="hard-skill-story-head"><h3>4. Most Bad Ticket After Training</h3><p>Peserta diurutkan menurut total temuan Bad Ticket pada bulan yang tampil di tabel.</p></header>
+   <header class="hard-skill-story-head"><h3>4. Top 5 Most Bad Ticket After Training</h3><p>Lima peserta per metode dengan Total Bad Ticket tertinggi pada bulan-bulan yang tampil.</p></header>
    ${hardSkillTrainingImpact(report.trainingImpact)}</section>`;
   const localFollowup = typeof location!=='undefined' && ['127.0.0.1','localhost'].includes(location.hostname)
    ? `<section class="hard-skill-story-block hard-skill-october-followup" data-training-section="october-followup">
@@ -1787,6 +1835,19 @@ function bindDashboardHardSkill() {
    input?.setSelectionRange(input.value.length,input.value.length);
   }
  };
+ const updateNationalRanking=(focus='')=>{
+  const report=hardSkillResults.get(localLearningQuery())?.report;
+  const ranking=mount.querySelector('[data-hard-skill-national-ranking]');
+  if (!ranking || !report) return;
+  ranking.outerHTML=hardSkillNationalAgentRanking(report.badTicketAgentRanking);
+  if (focus==='q') {
+   const input=mount.querySelector('#hardSkillNationalRankSearch');
+   input?.focus({preventScroll:true});
+   input?.setSelectionRange(input.value.length,input.value.length);
+  } else if (focus) {
+   mount.querySelector(`[data-hard-skill-national-rank-filter="${focus}"]`)?.focus({preventScroll:true});
+  }
+ };
  const loadInlineChannel = async (channel=hardSkillInlineChannel,retry=false)=>{
   if (!panel.open || ctp!=='All CTPs') return;
   const baseQuery = localLearningQuery();
@@ -1857,7 +1918,7 @@ function bindDashboardHardSkill() {
    redraw();
    return;
   }
-  const tab = event.target.closest('[data-hard-skill-gra-service],[data-hard-skill-channel],[data-hard-skill-view]');
+  const tab = event.target.closest('[data-hard-skill-gra-service],[data-hard-skill-channel],[data-hard-skill-view],[data-hard-skill-national-rank-service]');
   if (!tab) return;
   const targets = {
    ArrowLeft:tab.previousElementSibling || tab.parentElement.lastElementChild,
@@ -1882,6 +1943,11 @@ function bindDashboardHardSkill() {
    if (!method) return;
    hardSkillImpactFilters[method].q=event.target.value;
    updateImpactRoster(method);
+   return;
+  }
+  if (event.target.matches('[data-hard-skill-national-rank-filter="q"]')) {
+   hardSkillNationalRankFilters[hardSkillNationalRankService].q=event.target.value;
+   updateNationalRanking('q');
    return;
   }
   if (event.target.matches('[data-topic-form] textarea')) {
@@ -1917,6 +1983,13 @@ function bindDashboardHardSkill() {
    updateImpactRoster();
    return;
   }
+  const nationalRankFilter=event.target.closest('[data-hard-skill-national-rank-filter]');
+  if (nationalRankFilter && nationalRankFilter.dataset.hardSkillNationalRankFilter!=='q') {
+   const key=nationalRankFilter.dataset.hardSkillNationalRankFilter;
+   hardSkillNationalRankFilters[hardSkillNationalRankService][key]=nationalRankFilter.value;
+   updateNationalRanking(key);
+   return;
+  }
   const constructiveToggle = event.target.closest('[data-hard-skill-voc-constructive]');
   if (constructiveToggle) {
    hardSkillVocConstructiveOnly = constructiveToggle.checked;
@@ -1935,6 +2008,13 @@ function bindDashboardHardSkill() {
   }
   const view = event.target.closest('[data-hard-skill-view]');
   if (view) { hardSkillActiveTab = view.dataset.hardSkillView; redraw(view.id); return; }
+  const nationalRankTab=event.target.closest('[data-hard-skill-national-rank-service]');
+  if (nationalRankTab) {
+   hardSkillNationalRankService=nationalRankTab.dataset.hardSkillNationalRankService;
+   updateNationalRanking();
+   mount.querySelector(`#hard-skill-national-rank-${hardSkillNationalRankService.toLowerCase()}`)?.focus({preventScroll:true});
+   return;
+  }
   if (event.target.closest('[data-topic-cancel]')) {
    hardSkillTopicDraft = undefined;
    hardSkillTopicEditing = false;

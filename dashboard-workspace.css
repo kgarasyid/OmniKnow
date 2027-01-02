@@ -1903,6 +1903,14 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-impact-filters label {display:grid;gap:4px;min-width:0;color:var(--canvas-text);font-size:11px;font-weight:750}
 .hard-skill-impact-filters :is(input,select) {width:100%;min-width:0;padding:8px 10px;border:1px solid var(--canvas-line);border-radius:8px;background:#fff;color:var(--canvas-text);font:inherit;font-size:12px}
 .hard-skill-impact-filters :is(input,select):focus-visible {outline:2px solid #203e65;outline-offset:2px}
+.hard-skill-national-ranking {margin-top:18px;padding:14px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
+.hard-skill-national-ranking header h5 {margin:0;color:var(--canvas-text);font-size:15px}
+.hard-skill-national-ranking header p,.hard-skill-national-ranking [role="tabpanel"] > p {margin:5px 0;color:var(--canvas-muted);font-size:11px;line-height:1.5}
+.hard-skill-national-ranking .hard-skill-inline-tabs {margin-top:12px}
+.hard-skill-national-ranking .hard-skill-table-wrap {max-height:440px}
+.hard-skill-national-rank-table {min-width:970px}
+.hard-skill-national-rank-table thead tr:first-child th:last-child {text-align:center}
+.hard-skill-national-rank-table :is(th,td):nth-child(3),.hard-skill-national-rank-table :is(th,td):nth-child(7) {min-width:150px;white-space:normal}
 .hard-skill-impact-method-group {margin-top:14px;padding:12px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
 .hard-skill-impact-method-group > header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px}
 .hard-skill-impact-method-group > header span {padding:4px 9px;border-radius:999px;background:#eaf1fb;color:#203e65;font-size:11px;font-weight:750}
