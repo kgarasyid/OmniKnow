@@ -254,8 +254,8 @@ def merge_training_scores(existing, record, key, conflicts):
 
 def training_scores(row):
     return {
-        "pre": score(row["nilai pre test"]) if row["submit pre test"].upper() == "V" else None,
-        "post": score(row["nilai post test"]) if row["submit post test"].upper() == "V" else None,
+        "pre": score(row["nilai pre test"]) if row["nilai pre test"].strip() else 0,
+        "post": score(row["nilai post test"]) if row["nilai post test"].strip() else 0,
     }
 
 

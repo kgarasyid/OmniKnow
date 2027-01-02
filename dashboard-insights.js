@@ -263,7 +263,7 @@ function dashboardTestDeepDive(training, breakdown) {
   <summary class="canvas-test-deep-toggle">
    <div>
     <h3 id="canvas-test-deep-title">Performance Pre/Post Test</h3>
-    <p class="canvas-test-coverage">n = hasil lengkap per peserta per sesi. Jika tidak ada warna yang diklik, tabel menampilkan semua peserta.</p>
+    <p class="canvas-test-coverage">n = peserta pada sesi, metode, dan materi yang dipilih; nilai pre/post kosong dihitung 0. Tabel menampilkan semua hasil pada pilihan tersebut; klik warna untuk memfilter berdasarkan perubahan nilai.</p>
    </div>
    <span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span>
   </summary>
