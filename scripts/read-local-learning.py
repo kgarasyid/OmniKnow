@@ -177,19 +177,24 @@ def training_impact(hard_skill, dated_tickets):
     impact = []
     for (channel, agent), record in first_training.items():
         day = date.fromisoformat(record["date"])
-        before_start = (day - timedelta(days=30)).isoformat()
-        after_end = (day + timedelta(days=30)).isoformat()
+        month_start = day.replace(day=1)
+        previous_end = month_start - timedelta(days=1)
+        before_start = previous_end.replace(day=1).isoformat()
+        after_end = ((month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)).isoformat()
         services = {}
         for service in ("Fixed", "Mobile"):
             bounds = coverage.get((service, channel))
             complete = bool(bounds and bounds[0] <= before_start and bounds[1] >= after_end)
-            tickets = by_agent.get((channel, agent, service), []) if complete else []
-            before = [item for item in tickets if before_start <= item["date"] < record["date"]]
-            after = [item for item in tickets if record["date"] < item["date"] <= after_end]
+            all_tickets = by_agent.get((channel, agent, service), [])
+            tickets = all_tickets if complete else []
+            before = [item for item in tickets if before_start <= item["date"] < month_start.isoformat()]
+            after = [item for item in tickets if month_start.isoformat() <= item["date"] <= after_end]
             services[service] = {"complete": complete, "before": len(before), "after": len(after),
+                                 "monthly": dict(Counter(item["date"][:7] for item in all_tickets)),
+                                 "coverage": {"from": bounds[0], "to": bounds[1]} if bounds else None,
                                  "afterCategories": dict(Counter(item["category"] for item in after))}
-        impact.append({key: record.get(key, "") for key in
-                       ("date", "channel", "area", "site", "region", "unit", "method", "material")}
+        impact.append({"id": agent, "name": record.get("name") or agent} | {key: record.get(key, "") for key in
+                       ("date", "channel", "area", "site", "region", "unit", "function", "method", "material")}
                       | {"services": services})
     return impact
 
@@ -309,8 +314,8 @@ def merge_training_scores(existing, record, key, conflicts):
 
 def training_scores(row):
     return {
-        "pre": score(row["nilai pre test"]) if row["submit pre test"].upper() == "V" else None,
-        "post": score(row["nilai post test"]) if row["submit post test"].upper() == "V" else None,
+        "pre": score(row["nilai pre test"]) if row["nilai pre test"].strip() else 0,
+        "post": score(row["nilai post test"]) if row["nilai post test"].strip() else 0,
     }
 
 
@@ -338,6 +343,7 @@ def load_training(rows):
         record = {
             "id": row["nik siad"], "date": day, "session": session,
             "name": " ".join(row.get("nama", "").split()),
+            "job": " ".join(row.get("fungsi kerja", "").split()),
             "title": title, "type": row["jenis training"], "program": program,
             "channel": channel, "area": normalized_area if channel == "GraPARI" else "",
             "site": site,

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
 import {hardSkillReport} from './hard-skill-report.mjs';
 
 const cohort = (date, method, before, after, mobileComplete = true) => ({
@@ -22,12 +24,14 @@ const report = filters => hardSkillReport(data,new URLSearchParams({
   from:'2026-09-01',to:'2026-09-30',channel:'GraPARI',...filters,
 })).trainingImpact;
 
-const {byChannel, ...aggregate} = report();
-assert.deepEqual(aggregate,{participants:2,windowDays:30,services:[
+const {byChannel,participantDetails,scopeChannel,from,to, ...aggregate} = report();
+assert.deepEqual(aggregate,{participants:2,comparison:'previous-vs-training-month',services:[
   {name:'Fixed',participants:2,before:3,after:3,improved:1,unchanged:0,increased:1,
     afterCategories:[{label:'Kategori fiktif',count:3}]},
   {name:'Mobile',participants:1,before:1,after:0,improved:1,unchanged:0,increased:0,afterCategories:[]},
 ]});
+assert.equal(scopeChannel,'GraPARI');
+assert.equal(participantDetails.length,2);
 assert.equal(report({method:'Offline'}).services[0].participants,1);
 assert.equal(report({area:'Area 2'}).participants,0);
 assert.equal(report({channel:'Call Center'}).participants,0);
@@ -53,6 +57,34 @@ assert.equal(scoped.badTicketEvaluationByChannel[0].pairs,1);
 assert.equal(scoped.trainingImpact.services[0].before,7);
 console.log('PASS: per-CTP learning and impact preserve channel isolation and empty states.');
 
+const impactSource = await readFile(new URL('../dashboard-hard-skill.js',import.meta.url),'utf8');
+const rosterStart = impactSource.indexOf('function hardSkillImpactParticipantTable(');
+const rosterEnd = impactSource.indexOf('\nfunction hardSkillTrainingImpact(',rosterStart);
+const rosterContext = vm.createContext({
+  el:value=>String(value),hardSkillNumber:new Intl.NumberFormat('id-ID'),
+  hardSkillCount:(count,label)=>`${count} ${label}`,
+  hardSkillImpactFilters:{Offline:{q:'',job:'',areaSite:'',region:'',unit:'',sort:'desc'},Online:{q:'',job:'',areaSite:'',region:'',unit:'',sort:'desc'}},
+});
+vm.runInContext(impactSource.slice(rosterStart,rosterEnd),rosterContext);
+const monthlyImpact = {from:'2026-08-01',to:'2026-10-31',participantDetails:[{
+  id:'99990001',name:'Peserta Fiktif',date:'2026-08-15',method:'Online',channel:'GraPARI',
+  job:'Agent',areaSite:'Area 1',region:'Region Fiktif',unit:'Unit Fiktif',services:[
+    {name:'Fixed',monthly:{'2026-08':1,'2026-09':2,'2026-10':3},coverage:{from:'2026-08-01',to:'2026-10-31'}},
+    {name:'Mobile',monthly:{'2026-09':1},coverage:{from:'2026-08-01',to:'2026-10-31'}},
+  ],
+}]};
+rosterContext.monthlyImpact=monthlyImpact;
+const monthlyHtml=vm.runInContext('hardSkillImpactParticipantTable(monthlyImpact)',rosterContext);
+assert.match(monthlyHtml,/<th scope="col">Agu 2026<\/th><th scope="col">Sep 2026<\/th><th scope="col">Okt 2026<\/th><th scope="col">Total<\/th>/);
+assert.match(monthlyHtml,/<td class="is-num">1<\/td><td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>7<\/strong><\/td>/);
+const octoberHtml=vm.runInContext('hardSkillImpactParticipantTable({...monthlyImpact,from:"2026-10-01",to:"2026-10-31"})',rosterContext);
+assert.match(octoberHtml,/<th scope="col">Sep 2026<\/th><th scope="col">Okt 2026<\/th><th scope="col">Total<\/th>/);
+assert.doesNotMatch(octoberHtml,/<th scope="col">Agu 2026<\/th>/);
+assert.match(octoberHtml,/<td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>6<\/strong><\/td>/);
+const incompleteHtml=vm.runInContext('hardSkillImpactParticipantTable({...monthlyImpact,participantDetails:monthlyImpact.participantDetails.map(row=>({...row,services:row.services.map(service=>({...service,coverage:{from:"2026-09-01",to:"2026-10-31"}}))}))})',rosterContext);
+assert.match(incompleteHtml,/<td class="is-num">—<\/td><td class="is-num">3<\/td><td class="is-num">3<\/td><td class="is-num"><strong>—<\/strong><\/td>/);
+console.log('PASS: selected months become columns, sum to Total, and incomplete months are marked.');
+
 // Render the new tables with fictional aggregates, including missing and zero baselines.
 const {readFileSync} = await import('node:fs');
 const {runInNewContext} = await import('node:vm');
@@ -61,6 +93,7 @@ const renderers = source.slice(source.indexOf('function hardSkillPairedChart('),
 const context = {
  el:value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),
  hardSkillNumber:new Intl.NumberFormat('id-ID'),hardSkillScore:new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}),
+ hardSkillCount:(count,label)=>`${count} ${label}`,
  DASH_CHANNELS:[{label:'GraPARI',icon:'fiktif'}], dashboardChannelIcon:()=>'<svg aria-hidden="true"></svg>',
 };
 runInNewContext(renderers,context);
@@ -70,7 +103,7 @@ assert.match(learningHtml,/-10/);
 const impactHtml=context.hardSkillImpactByChannel(national.trainingImpact);
 assert.match(impactHtml,/Belum tercakup/);
 assert.doesNotMatch(impactHtml,/NaN|Infinity|undefined/);
-const zeroHtml=context.hardSkillImpactByChannel({byChannel:[{channel:'Fiktif <CTP>',participants:1,services:[{name:'Mobile',participants:1,before:0,after:1}]}]});
+const zeroHtml=context.hardSkillImpactByChannel({services:[{name:'Mobile',participants:1,before:0,after:1}],byChannel:[{channel:'Fiktif <CTP>',participants:1,services:[{name:'Mobile',participants:1,before:0,after:1}]}]});
 assert.match(zeroHtml,/awal 0/);
 assert.match(zeroHtml,/&lt;CTP&gt;/);
 console.log('PASS: table rendering handles missing coverage, zero baseline, and escaped labels.');
@@ -80,8 +113,8 @@ assert.match(learningHtml,/Skala 0–100/);
 assert.match(learningHtml,/width:60%/);
 assert.match(impactHtml,/Bad Ticket Fixed/);
 assert.match(impactHtml,/Bad Ticket Mobile/);
-assert.match(zeroHtml,/width:0%/);
-assert.match(zeroHtml,/width:100%/);
+assert.match(zeroHtml,/height:0%/);
+assert.match(zeroHtml,/height:100%/);
 assert.doesNotMatch(zeroHtml,/NaN|Infinity|undefined/);
 assert.match(context.hardSkillLearningByChannel([{channel:'Fiktif',pairs:0,attendance:4,participants:4,pre:null,post:null}]),/Belum ada pasangan nilai/);
 console.log('PASS: paired charts show fixed score scale, zero baseline, and unavailable data.');

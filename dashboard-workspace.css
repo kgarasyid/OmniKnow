@@ -800,6 +800,9 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
   grid-template-areas:"tabs" "map" "exec" "kpis" "report";
   gap:var(--canvas-executive-gap);
 }
+.ctp-trial[data-active-report="training"] {
+  grid-template-areas:"tabs" "report" "exec" "kpis";
+}
 .canvas-map-slot {grid-area:map;min-width:0}
 .canvas-exec-slot {grid-area:exec;min-width:0}
 .ctp-trial > .canvas-map-slot[hidden],.ctp-trial > .canvas-exec-slot[hidden],.ctp-trial > .canvas-kpis[hidden],.canvas-kpi-group[hidden]{display:none}
@@ -1240,6 +1243,9 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
 .canvas-test-breakdown-row small.is-down {color:var(--canvas-red-text)}
 .canvas-kpi-score-flow > span > small {display:block;font-size:11px;font-weight:600;color:var(--canvas-muted)}
 .canvas-test-deep-head {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px 16px;margin-bottom:6px}
+.canvas-test-filter-stack {display:grid;gap:9px;width:100%}
+.canvas-test-filter-row {display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.canvas-test-filter-row>strong {min-width:52px;font-size:12px;color:var(--canvas-muted)}
 .canvas-test-program-filter {display:flex;flex-wrap:wrap;gap:6px}
 .canvas-test-program-btn {border:1px solid #c6d9e8;background:#fff;color:var(--canvas-text);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}
 .canvas-test-program-btn.is-active {background:#183458;border-color:#183458;color:#fff}
@@ -1258,17 +1264,24 @@ html:has(.dw-wall-filters) {scroll-padding-top:72px}
 .canvas-test-drill-panel {margin:14px 0 18px;border:1px solid #f2b8c4;border-radius:12px;background:#fff;overflow:hidden}
 .canvas-test-drill-header {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 14px;padding:12px 15px;background:#cb0735;color:#fff;border-bottom:1px solid #a8062c}
 .canvas-test-drill-header h4 {margin:0;font-size:15px;color:#fff;display:flex;align-items:center;gap:8px}
-.canvas-test-drill-header h4 i {width:10px;height:10px;border-radius:50%;background:#168049;border:1.5px solid #fff;flex:none}
-.canvas-test-drill-panel.is-tetap .canvas-test-drill-header h4 i {background:#94a3b8}
-.canvas-test-drill-panel.is-turun .canvas-test-drill-header h4 i {background:#dc2626}
+.canvas-test-drill-header h4 i {width:10px;height:10px;border-radius:50%;background:#42B883;border:1.5px solid #fff;flex:none}
+.canvas-test-drill-panel.is-tetap .canvas-test-drill-header h4 i {background:#C9D0D8}
+.canvas-test-drill-panel.is-turun .canvas-test-drill-header h4 i {background:#F2363D}
 .hard-skill-evaluation .canvas-test-drill-header p,.canvas-test-drill-header p {margin:3px 0 0;font-size:12px;color:#fff;opacity:.92}
 .canvas-test-drill-actions {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .canvas-test-pill,.canvas-test-drill-close {border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.15);color:#fff;border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:700;cursor:pointer}
 .canvas-test-pill.is-active.is-all {background:#fff;border-color:#fff;color:#cb0735}
-.canvas-test-pill.is-active.is-naik {background:#168049;border-color:#fff;color:#fff}
-.canvas-test-pill.is-active.is-tetap {background:#64748b;border-color:#fff;color:#fff}
-.canvas-test-pill.is-active.is-turun {background:#ffd6de;border-color:#fff;color:#9e0629}
+.canvas-test-pill.is-active.is-naik {background:#e0f5eb;border-color:#42B883;color:#16734F}
+.canvas-test-pill.is-active.is-tetap {background:#f0f2f5;border-color:#C9D0D8;color:#586575}
+.canvas-test-pill.is-active.is-turun {background:#ffe2e3;border-color:#F2363D;color:#B91C24}
 .canvas-test-drill-close {background:rgba(255,255,255,.22)}
+.canvas-test-drill-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;padding:12px 15px;background:#fff8fa;border-bottom:1px solid #f2b8c4;align-items:end}
+.canvas-test-drill-filters label {display:flex;flex-direction:column;gap:5px;min-width:0;color:#183458;font-size:11.5px;font-weight:700}
+.canvas-test-drill-filters .canvas-test-drill-search {grid-column:span 2}
+.canvas-test-drill-filters input,.canvas-test-drill-filters select {width:100%;min-width:0;height:34px;padding:6px 9px;border:1px solid #d1aab4;border-radius:7px;background:#fff;color:#183458;font:inherit;font-weight:500}
+.canvas-test-drill-filters input:focus-visible,.canvas-test-drill-filters select:focus-visible {outline:2px solid #cb0735;outline-offset:1px}
+.canvas-test-drill-filters button {height:34px;padding:6px 11px;border:1px solid #cb0735;border-radius:7px;background:#fff;color:#a8062c;font-size:11.5px;font-weight:700;cursor:pointer}
+@media(max-width:560px){.canvas-test-drill-filters .canvas-test-drill-search {grid-column:span 1}}
 .canvas-test-drill-scroll {max-height:360px;overflow:auto}
 .canvas-test-drill-table {width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 .canvas-test-drill-table th,.canvas-test-drill-table td {padding:10px 12px;border-bottom:1px solid #f7d6dd;text-align:left;white-space:nowrap}
@@ -1845,6 +1858,29 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-impact > header h4 {margin:0;color:var(--canvas-text);font-size:16px}
 .hard-skill-impact > header p,.hard-skill-impact-note {margin:5px 0 0;color:var(--canvas-muted);font-size:12px;line-height:1.5}
 .hard-skill-impact-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:10px;margin-top:12px}
+.hard-skill-impact-chart-context {margin:12px 0 0;color:var(--canvas-muted);font-size:12px;line-height:1.55}
+.hard-skill-impact-chart-context strong {color:var(--canvas-text)}
+.hard-skill-impact-chart-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 12px}
+.hard-skill-impact-chart {min-width:0;padding:12px 14px;border:1px solid var(--canvas-line);border-radius:11px;background:#fff}
+.hard-skill-impact-chart > header {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hard-skill-impact-chart h5 {margin:0;color:var(--canvas-text);font-size:15px}
+.hard-skill-impact-chart > header > span,.hard-skill-impact-chart > p {color:var(--canvas-muted);font-size:11px}
+.hard-skill-impact-service {margin-top:12px;padding-top:10px;border-top:1px solid var(--canvas-line)}
+.hard-skill-impact-service h6 {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;margin:0;color:var(--canvas-text);font-size:12px}
+.hard-skill-impact-service h6 small,.hard-skill-impact-service > p {color:var(--canvas-muted);font-size:10px;font-weight:500}
+.hard-skill-impact-column-chart {height:130px;display:flex;justify-content:center;align-items:end;gap:26px;margin:7px 0 0;padding:5px 14px 0;border-bottom:1px solid var(--canvas-line)}
+.hard-skill-impact-column {height:100%;width:74px;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:4px}
+.hard-skill-impact-column > strong {font-size:12px;color:var(--canvas-text);font-variant-numeric:tabular-nums}
+.hard-skill-impact-column-track {height:85px;width:46px;display:flex;align-items:end;border-bottom:1px solid #cbd5e1;background:linear-gradient(to top,transparent 49.5%,#eef2f7 50%,transparent 50.5%)}
+.hard-skill-impact-column-track i {display:block;width:100%;min-height:2px;border-radius:5px 5px 0 0;background:#203e65}
+.hard-skill-impact-column-track i.is-down {background:#41b883}
+.hard-skill-impact-column-track i.is-up {background:#f2363d}
+.hard-skill-impact-column-track i.is-same {background:#c9d0d8}
+.hard-skill-impact-column > span {font-size:11px;color:var(--canvas-muted)}
+.hard-skill-impact-service > .hard-skill-impact-change {margin:8px 0 0;text-align:center;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.hard-skill-impact-change.is-down {color:#16734f}
+.hard-skill-impact-change.is-up {color:#b91c24}
+.hard-skill-impact-change.is-same {color:#586575}
 .hard-skill-impact-card {min-width:0;padding:13px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
 .hard-skill-impact-card h5 {display:flex;flex-wrap:wrap;gap:5px 10px;align-items:baseline;margin:0;color:var(--canvas-text);font-size:15px}
 .hard-skill-impact-card h5 small {color:var(--canvas-muted);font-size:11px;font-weight:600}
@@ -1860,7 +1896,49 @@ details.canvas-learning-report:not([open]) > .canvas-learning-body {display:none
 .hard-skill-impact-categories li {padding-left:2px;color:var(--canvas-muted)}
 .hard-skill-impact-categories li span {overflow-wrap:anywhere}
 .hard-skill-impact-categories li b {float:right;margin-left:10px;color:var(--canvas-text)}
+.hard-skill-impact-roster {margin-top:16px}
+.hard-skill-impact-roster h5 {margin:0;color:var(--canvas-text);font-size:14px}
+.hard-skill-impact-roster > p {margin:4px 0 8px;color:var(--canvas-muted);font-size:11px;line-height:1.5}
+.hard-skill-impact-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.hard-skill-impact-filters label {display:grid;gap:4px;min-width:0;color:var(--canvas-text);font-size:11px;font-weight:750}
+.hard-skill-impact-filters :is(input,select) {width:100%;min-width:0;padding:8px 10px;border:1px solid var(--canvas-line);border-radius:8px;background:#fff;color:var(--canvas-text);font:inherit;font-size:12px}
+.hard-skill-impact-filters :is(input,select):focus-visible {outline:2px solid #203e65;outline-offset:2px}
+.hard-skill-impact-method-group {margin-top:14px;padding:12px;border:1px solid var(--canvas-line);border-radius:10px;background:#fff}
+.hard-skill-impact-method-group > header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:9px}
+.hard-skill-impact-method-group > header span {padding:4px 9px;border-radius:999px;background:#eaf1fb;color:#203e65;font-size:11px;font-weight:750}
+.hard-skill-impact-method-group .hard-skill-table-wrap {max-height:340px}
+.hard-skill-impact-rank-table {min-width:1120px}
+.hard-skill-impact-rank-table thead tr:first-child th:last-child {text-align:center}
+.hard-skill-impact-rank-table :is(th,td):nth-child(3) {min-width:160px;white-space:normal}
+.hard-skill-impact-rank-table :is(th,td):nth-child(8) {min-width:140px;white-space:normal}
+.hard-skill-impact-status-summary-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.hard-skill-impact-status-summary {min-width:0;padding:10px 12px;border:1px solid var(--canvas-line);border-radius:9px;background:#fff}
+.hard-skill-impact-status-summary h6 {margin:0 0 8px;color:var(--canvas-text);font-size:12px}
+.hard-skill-impact-status-summary > div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hard-skill-impact-status-summary > div > span {display:grid;gap:2px;min-width:0}
+.hard-skill-impact-status-summary strong {font-size:18px;line-height:1.1;font-variant-numeric:tabular-nums}
+.hard-skill-impact-status-summary small {color:var(--canvas-muted);font-size:10px;line-height:1.25}
+.hard-skill-impact-readout {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:180px}
+.hard-skill-impact-readout > div {display:grid;gap:2px;min-width:47px}
+.hard-skill-impact-readout > div small {color:var(--canvas-muted);font-size:10px}
+.hard-skill-impact-readout > div strong {font-size:16px;font-variant-numeric:tabular-nums}
+.hard-skill-impact-readout > span[aria-hidden="true"] {color:var(--canvas-muted)}
+.hard-skill-impact-person-id {display:block;margin-top:3px;color:var(--canvas-muted);font-size:10px;line-height:1.35}
+.hard-skill-impact-status {display:inline-block;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:750;white-space:nowrap}
+.hard-skill-impact-status.is-still {background:#ffe2e3;color:#b91c24}
+.hard-skill-impact-status.is-clear {background:#dcf8e9;color:#16734f}
+.hard-skill-impact-status.is-pending {background:#edf1f6;color:#586575}
 .hard-skill-impact-note {margin-top:12px}
+@media (min-width:681px) and (max-width:1100px) {
+ .hard-skill-impact-chart-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hard-skill-impact-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:680px) {
+ .hard-skill-impact-chart-grid {grid-template-columns:1fr}
+ .hard-skill-impact-filters {grid-template-columns:1fr}
+ .hard-skill-impact-status-summary-grid {grid-template-columns:1fr}
+ .hard-skill-impact-status-summary > div {gap:5px}
+}
 .hard-skill-ticket-performance {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 @media (min-width:960px) {
   .hard-skill-ticket-performance {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
@@ -4088,7 +4166,7 @@ button.canvas-quadrant-select::after {
 
 .canvas-executive-disclosure {margin-bottom:var(--canvas-executive-gap)}
 .canvas-test-deep-disclosure > summary {align-items:flex-start}
-.canvas-test-deep-disclosure > summary h3,.canvas-tryout-disclosure > summary h3 {margin:0;color:var(--channel-accent,var(--canvas-red-text));font-size:17px;font-weight:800}
+.canvas-test-deep-disclosure > summary h3,.canvas-tryout-disclosure > summary h3 {width:100%;margin:0 0 9px;padding-bottom:9px;border-bottom:3px solid var(--channel-accent,var(--canvas-red-text));color:var(--channel-accent,var(--canvas-red-text));font-size:17px;font-weight:800}
 
 /* ASK quadrant reference based on the Skill, Knowledge and Attitude guide. */
 .ak-q-classification{display:block;font-size:10px;font-weight:800;line-height:1.4;color:#fff}
@@ -4813,10 +4891,13 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 @media(max-width:600px){.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:1fr}}
 .hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:minmax(150px,1fr) minmax(0,3fr)}
 @media(max-width:600px){.hard-skill-training-summary .hard-skill-summary-facts{grid-template-columns:1fr}}
+.hard-skill-training-summary .hard-skill-summary-facts .hard-skill-summary-fact:only-child{grid-column:1/-1}
 .hard-skill-report [role="tabpanel"][hidden]{display:none!important}
 .hard-skill-view-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}
 .hard-skill-view-tabs button{border:1px solid #aebdd0;border-radius:10px;background:#fff;color:#17365a;padding:10px 15px;font:inherit;font-size:13px;font-weight:750;cursor:pointer}
 .hard-skill-view-tabs button[aria-selected="true"]{background:#172b47;border-color:#172b47;color:#fff;box-shadow:inset 0 -3px 0 #c8002e}
+.hard-skill-view-tabs button[data-hard-skill-view="training"]{border-color:#d88097;background:#fff7f9;color:#9f1239}
+.hard-skill-view-tabs button[data-hard-skill-view="training"][aria-selected="true"]{background:#172b47;border-color:#172b47;color:#fff;box-shadow:inset 0 -3px 0 #d88097}
 .hard-skill-view-tabs button:focus-visible{outline:2px solid #c8002e;outline-offset:2px}
 
 .hard-skill-training-summary .hard-skill-summary-items>.hard-skill-summary-item[data-breakdown-channel="GraPARI"]{background:#fde7ee;border-color:#ce6b86}
@@ -4836,3 +4917,7 @@ dialog.ask-change-preview{width:min(730px,94vw);max-height:90vh;padding:0;border
 .hard-skill-training-highlight strong,.hard-skill-training-highlight span{color:#17365a}
 .hard-skill-training-highlight small{color:#51637d;opacity:1}
 .hard-skill-training-highlight{border:2px solid #d88097;border-bottom:5px solid #c8002e;background:#fff7f9}
+.hard-skill-session-split{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.hard-skill-session-split span{display:inline-flex;align-items:baseline;gap:4px;padding:4px 7px;border:1px solid #e7a6b8;border-radius:8px;background:#fff;color:#17365a;font-size:11px;font-weight:700;white-space:nowrap}
+.hard-skill-session-split b{color:#b5002b;font-size:18px;line-height:1;font-variant-numeric:tabular-nums}
+.hard-skill-training-highlights-note{grid-column:1/-1;margin:0;color:#51637d;font-size:11px;line-height:1.5}

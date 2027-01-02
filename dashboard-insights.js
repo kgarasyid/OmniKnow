@@ -59,8 +59,10 @@ function pairedChangeChart(xs){const rows=assessmentRows(xs);return dashCard('Pr
 
 let testDeepDiveMovement = '';
 let testDeepDiveProgram = '';
+let testDeepDiveMethod = '';
 let testDeepDiveSortKey = 'delta';
 let testDeepDiveSortDir = 'desc';
+const testDeepDiveFilters = {q:'',job:'',areaSite:'',region:'',unit:''};
 let testDeepDiveOpen = true;
 let tryoutPanelOpen = true;
 let tryoutSelectedSession = 'ALL';
@@ -102,15 +104,32 @@ function setTestDeepDiveProgram(program) {
  testDeepDiveProgram = ['Bad Ticket','ACS Booster'].includes(program) ? program : '';
 }
 
+function setTestDeepDiveMethod(method) {
+ testDeepDiveMethod = ['Offline','Online'].includes(method) ? method : '';
+ testDeepDiveMovement = '';
+}
+
 function setTestDeepDiveSort(key) {
- const validKeys = ['id','name','channel','area','pre','post','delta'];
+ const validKeys = ['id','name','channel','area','method','pre','post','delta'];
  if (!validKeys.includes(key)) return;
  if (testDeepDiveSortKey === key) {
   testDeepDiveSortDir = testDeepDiveSortDir === 'asc' ? 'desc' : 'asc';
  } else {
   testDeepDiveSortKey = key;
-  testDeepDiveSortDir = ['id','name','channel','area'].includes(key) ? 'asc' : 'desc';
+  testDeepDiveSortDir = ['id','name','channel','area','method'].includes(key) ? 'asc' : 'desc';
  }
+}
+
+function setTestDeepDiveOrder(value) {
+ if (!value) {
+  testDeepDiveSortKey = 'delta';
+  testDeepDiveSortDir = 'desc';
+  return;
+ }
+ const [key, dir] = String(value).split('-');
+ if (!['pre','post','delta'].includes(key) || !['asc','desc'].includes(dir)) return;
+ testDeepDiveSortKey = key;
+ testDeepDiveSortDir = dir;
 }
 
 function dashboardTestDeepDive(training, breakdown) {
@@ -119,9 +138,13 @@ function dashboardTestDeepDive(training, breakdown) {
  const decimal = new Intl.NumberFormat('id-ID', {maximumFractionDigits: 1});
  const fmt = (value, unit = '') => decimal.format(value) + unit;
  const allPairDetails = Array.isArray(breakdown.pairDetails) ? breakdown.pairDetails : [];
- const programRows = testDeepDiveProgram
-  ? allPairDetails.filter(row => row.program === testDeepDiveProgram)
+ const activeMethod = allPairDetails.some(row => row.method === testDeepDiveMethod) ? testDeepDiveMethod : '';
+ const methodRows = activeMethod
+  ? allPairDetails.filter(row => row.method === activeMethod)
   : allPairDetails;
+ const programRows = testDeepDiveProgram
+  ? methodRows.filter(row => row.program === testDeepDiveProgram)
+  : methodRows;
  const totalPairs = allPairDetails.length ? programRows.length : (training.pairs || 0);
  const movement = allPairDetails.length ? {
   naik: programRows.filter(row => row.movement === 'naik').length,
@@ -129,9 +152,9 @@ function dashboardTestDeepDive(training, breakdown) {
   turun: programRows.filter(row => row.movement === 'turun').length,
  } : (training.pairMovement || {});
  const movementMeta = [
-  {key:'naik',label:'Naik',color:'#168049',textColor:'#116338'},
-  {key:'tetap',label:'Tetap',color:'#94a3b8',textColor:'#475569'},
-  {key:'turun',label:'Turun',color:'#dc2626',textColor:'#b91c1c'},
+  {key:'naik',label:'Naik',color:'#42B883',textColor:'#16734F'},
+  {key:'tetap',label:'Tetap',color:'#C9D0D8',textColor:'#586575'},
+  {key:'turun',label:'Turun',color:'#F2363D',textColor:'#B91C24'},
  ];
  const cx = 280, cy = 145, outerR = 76, innerR = 46;
  const toXY = (rad, radius) => [cx + radius * Math.cos(rad), cy + radius * Math.sin(rad)];
@@ -203,12 +226,20 @@ function dashboardTestDeepDive(training, breakdown) {
   <text class="canvas-test-donut-total" x="${cx}" y="${cy + 24}" text-anchor="middle">${number.format(totalPairs)}</text>
  </svg>` : '<p class="canvas-test-coverage">Belum ada hasil lengkap untuk materi yang dipilih.</p>';
  const activeMeta = movementMeta.find(m => m.key === testDeepDiveMovement);
- const filteredRows = activeMeta
+ const movementRows = activeMeta
   ? programRows.filter(row => row.movement === activeMeta.key)
   : programRows;
+ const query = testDeepDiveFilters.q.trim().toLocaleLowerCase('id-ID');
+ const filteredRows = movementRows.filter(row =>
+  (!query || `${row.id || ''} ${row.name || ''}`.toLocaleLowerCase('id-ID').includes(query)) &&
+  (!testDeepDiveFilters.job || row.job === testDeepDiveFilters.job) &&
+  (!testDeepDiveFilters.areaSite || row.areaSite === testDeepDiveFilters.areaSite) &&
+  (!testDeepDiveFilters.region || row.region === testDeepDiveFilters.region) &&
+  (!testDeepDiveFilters.unit || row.unit === testDeepDiveFilters.unit)
+ );
  const sortFactor = testDeepDiveSortDir === 'asc' ? 1 : -1;
  const sortedRows = [...filteredRows].sort((a,b) => {
-  if (['id','name','channel','area'].includes(testDeepDiveSortKey)) {
+  if (['id','name','channel','area','method'].includes(testDeepDiveSortKey)) {
    return sortFactor * String(a[testDeepDiveSortKey] || '').localeCompare(String(b[testDeepDiveSortKey] || ''), 'id-ID')
     || String(a.name || '').localeCompare(String(b.name || ''), 'id-ID');
   }
@@ -221,27 +252,50 @@ function dashboardTestDeepDive(training, breakdown) {
   const ariaSort = active ? (testDeepDiveSortDir === 'asc' ? 'ascending' : 'descending') : 'none';
   return `<th scope="col" aria-sort="${ariaSort}" class="${numeric?'is-num':''}"><button type="button" class="canvas-test-sort-btn${active?' is-active':''}" data-test-sort="${key}">${el(label)} <span aria-hidden="true">${arrow}</span></button></th>`;
  };
+ const methodTabs = [
+  ['','Semua'],
+  ['Offline','Offline'],
+  ['Online','Online'],
+ ].map(([value,label]) => {
+  const count = value ? allPairDetails.filter(row => row.method === value && (!testDeepDiveProgram || row.program === testDeepDiveProgram)).length
+   : allPairDetails.filter(row => !testDeepDiveProgram || row.program === testDeepDiveProgram).length;
+  return `<button type="button" class="canvas-test-program-btn${activeMethod===value?' is-active':''}" data-test-method="${value}" aria-pressed="${activeMethod===value}">${label} (${number.format(count)})</button>`;
+ }).join('');
  const programTabs = [
   ['','Semua Materi'],
   ['Bad Ticket','Bad Ticket'],
   ['ACS Booster','ACS Booster'],
  ].map(([value, label]) => {
-  const count = value ? allPairDetails.filter(r => r.program === value).length : allPairDetails.length;
-  return `<button type="button" class="canvas-test-program-btn${testDeepDiveProgram===value?' is-active':''}" data-test-program="${value}">${label}${allPairDetails.length?` (${number.format(count)})`:''}</button>`;
+  const count = value ? methodRows.filter(r => r.program === value).length : methodRows.length;
+  return `<button type="button" class="canvas-test-program-btn${testDeepDiveProgram===value?' is-active':''}" data-test-program="${value}" aria-pressed="${testDeepDiveProgram===value}">${label}${allPairDetails.length?` (${number.format(count)})`:''}</button>`;
  }).join('');
+ const detailSelect = (key, label) => {
+  const choices = [...new Set(programRows.map(row => String(row[key] || '').trim()).filter(Boolean))]
+   .sort((a,b) => a.localeCompare(b, 'id-ID'));
+  return `<label><span>${label}</span><select data-test-detail-filter="${key}" aria-label="Filter ${label}"><option value="">Semua ${label}</option>${choices.map(value => `<option value="${el(value)}"${testDeepDiveFilters[key]===value?' selected':''}>${el(value)}</option>`).join('')}</select></label>`;
+ };
+ const orderValue = ['pre','post','delta'].includes(testDeepDiveSortKey)
+  ? `${testDeepDiveSortKey}-${testDeepDiveSortDir}` : '';
+ const detailFilters = `<div class="canvas-test-drill-filters" role="group" aria-label="Filter daftar peserta Pre/Post Test">
+  <label class="canvas-test-drill-search"><span>Cari Nama / NIK</span><input id="test-detail-q" type="search" data-test-detail-filter="q" value="${el(testDeepDiveFilters.q)}" placeholder="Ketik nama atau NIK" autocomplete="off"></label>
+  ${detailSelect('job','Job')}${detailSelect('areaSite','Area / Site')}${detailSelect('region','Region')}${detailSelect('unit','Unit Name')}
+  <label><span>Urutkan nilai</span><select data-test-detail-order aria-label="Urutkan nilai"><option value=""${!orderValue?' selected':''}>Sesuai kolom tabel</option><option value="delta-desc"${orderValue==='delta-desc'?' selected':''}>Selisih terbesar</option><option value="delta-asc"${orderValue==='delta-asc'?' selected':''}>Selisih terkecil</option><option value="post-desc"${orderValue==='post-desc'?' selected':''}>Post-test tertinggi</option><option value="post-asc"${orderValue==='post-asc'?' selected':''}>Post-test terendah</option><option value="pre-desc"${orderValue==='pre-desc'?' selected':''}>Pre-test tertinggi</option><option value="pre-asc"${orderValue==='pre-asc'?' selected':''}>Pre-test terendah</option></select></label>
+  <button type="button" data-test-detail-reset>Reset filter</button>
+ </div>`;
  const drillPanel = `<section class="canvas-test-drill-panel${activeMeta?` is-${activeMeta.key}`:''}" aria-label="Daftar peserta pre-test dan post-test">
   <header class="canvas-test-drill-header">
    <div>
-    <h4>${activeMeta?'<i aria-hidden="true"></i>':''}Daftar peserta · ${activeMeta?activeMeta.label:'Semua hasil'}${testDeepDiveProgram?` · ${el(testDeepDiveProgram)}`:''} (${number.format(sortedRows.length)} hasil)</h4>
-    <p>Klik judul kolom untuk mengurutkan NIK, nama, CTP, area, pre-test, post-test, atau selisih.</p>
+    <h4>${activeMeta?'<i aria-hidden="true"></i>':''}Daftar peserta · ${activeMeta?activeMeta.label:'Semua hasil'}${activeMethod?` · ${activeMethod}`:''}${testDeepDiveProgram?` · ${el(testDeepDiveProgram)}`:''} (${number.format(sortedRows.length)} hasil)</h4>
+    <p>Klik judul kolom untuk mengurutkan NIK, nama, CTP, area, metode, pre-test, post-test, atau selisih.</p>
    </div>
    <div class="canvas-test-drill-actions">
     <button type="button" class="canvas-test-pill${!activeMeta?' is-active is-all':''}" data-test-movement="">Semua (${number.format(totalPairs)})</button>
     ${movementMeta.map(m => `<button type="button" class="canvas-test-pill is-${m.key}${m.key===testDeepDiveMovement?' is-active':''}" data-test-movement="${m.key}">${m.label} (${number.format(movement[m.key]||0)})</button>`).join('')}
    </div>
   </header>
+  ${detailFilters}
   ${sortedRows.length ? `<div class="canvas-test-drill-scroll" tabindex="0"><table class="canvas-test-drill-table">
-   <thead><tr>${sortHead('id','NIK',true)}${sortHead('name','Nama')}<th scope="col">Mitra Pengelola</th>${sortHead('channel','CTP')}${sortHead('area','Area')}${sortHead('pre','Pre-test',true)}${sortHead('post','Post-test',true)}${sortHead('delta','Selisih',true)}</tr></thead>
+   <thead><tr>${sortHead('id','NIK',true)}${sortHead('name','Nama')}${sortHead('channel','CTP')}${sortHead('area','Area')}${sortHead('method','Metode')}${sortHead('pre','Pre-test',true)}${sortHead('post','Post-test',true)}${sortHead('delta','Selisih',true)}</tr></thead>
    <tbody>${sortedRows.map(row => {
     const delta = Number(row.delta) || 0;
     const deltaClass = delta > 0 ? 'is-up' : delta < 0 ? 'is-down' : '';
@@ -249,9 +303,10 @@ function dashboardTestDeepDive(training, breakdown) {
     const metaNote = [row.program || row.title, row.date].filter(Boolean).join(' · ');
     return `<tr>
      <td class="is-num">${el(row.id || '—')}</td>
-     <td><strong>${el(row.name)}</strong>${metaNote?`<small>${el(metaNote)}</small>`:''}</td><td>${el(csrMitra(row))}</td>
+     <td><strong>${el(row.name)}</strong>${metaNote?`<small>${el(metaNote)}</small>`:''}</td>
      <td>${el(row.channel)}</td>
      <td>${el(row.area)}</td>
+     <td>${el(row.method || '—')}</td>
      <td class="is-num">${fmt(row.pre)}</td>
      <td class="is-num">${fmt(row.post)}</td>
      <td class="is-num ${deltaClass}">${deltaText}</td>
@@ -263,13 +318,16 @@ function dashboardTestDeepDive(training, breakdown) {
   <summary class="canvas-test-deep-toggle">
    <div>
     <h3 id="canvas-test-deep-title">Performance Pre/Post Test</h3>
-    <p class="canvas-test-coverage">n = hasil lengkap per peserta per sesi. Jika tidak ada warna yang diklik, tabel menampilkan semua peserta.</p>
+    <p class="canvas-test-coverage">n = peserta pada sesi, metode, dan materi yang dipilih; nilai pre/post kosong dihitung 0. Tabel menampilkan semua hasil pada pilihan tersebut; klik warna untuk memfilter berdasarkan perubahan nilai.</p>
    </div>
    <span class="canvas-executive-control"><span class="canvas-executive-hide">Sembunyikan</span><span class="canvas-executive-show">Tampilkan</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></span>
   </summary>
   <div class="canvas-test-deep-body">
    <div class="canvas-test-deep-head">
-    <div class="canvas-test-program-filter" role="group" aria-label="Filter materi">${programTabs}</div>
+    <div class="canvas-test-filter-stack">
+     ${allPairDetails.some(row => row.method === 'Offline' || row.method === 'Online') ? `<div class="canvas-test-filter-row"><strong>Metode</strong><div class="canvas-test-program-filter" role="group" aria-label="Filter metode">${methodTabs}</div></div>` : ''}
+     <div class="canvas-test-filter-row"><strong>Materi</strong><div class="canvas-test-program-filter" role="group" aria-label="Filter materi">${programTabs}</div></div>
+    </div>
    </div>
    <div class="canvas-test-pie-layout">${donutSvg}<p class="canvas-test-donut-hint">Klik warna atau label <strong>Naik</strong>, <strong>Tetap</strong>, atau <strong>Turun</strong> untuk memfilter tabel; klik lagi untuk menampilkan semua.</p></div>
    ${drillPanel}

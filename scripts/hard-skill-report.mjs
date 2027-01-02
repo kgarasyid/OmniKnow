@@ -548,11 +548,24 @@ function trainingImpactReport(data, query, reportArea, from, to) {
         .sort((a,b) => b.count-a.count || collator.compare(a.label,b.label)).slice(0,5),
     };
   });
-  return {participants:members.length, windowDays:30, services};
+  return {participants:members.length, comparison:'previous-vs-training-month', services};
   };
-  return {...summarize(cohort), byChannel:['GraPARI','Call Center','E-Care']
+  return {...summarize(cohort), scopeChannel:query.get('channel') || 'Semua CTP', from, to,
+    byChannel:['GraPARI','Call Center','E-Care']
     .filter(channel => !query.get('channel') || query.get('channel') === channel)
-    .map(channel => ({channel,...summarize(cohort.filter(row => row.channel === channel))}))};
+    .map(channel => ({channel,...summarize(cohort.filter(row => row.channel === channel))})),
+    participantDetails:cohort.map(row => ({
+      id:row.id || '', name:row.name || row.id || 'Peserta tanpa nama',
+      date:row.date, channel:row.channel, method:row.method || '',
+      job:row.function || '', areaSite:row.area || row.site || '',
+      region:row.region || '', unit:row.unit || '',
+      services:['Fixed','Mobile'].map(name => {
+        const service = row.services?.[name];
+        return {name,complete:service?.complete === true,before:service?.before ?? null,after:service?.after ?? null,
+          monthly:service?.monthly || null,coverage:service?.coverage || null};
+      }),
+    })).sort((a,b) => collator.compare(a.name,b.name) || a.id.localeCompare(b.id)),
+  };
 }
 
 const VOC_EMPTY_COMMENTS = new Set(['', '-', '.', ',', 'tidak ada', 'tdk ada', 'ga ada', 'gak ada', 'no', 'none', 'ok', 'oke', 'good', 'baik', 'pass', 'mantap', 'cukup']);

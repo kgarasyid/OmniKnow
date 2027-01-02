@@ -26,15 +26,17 @@ events = [
     (("GraPARI", "99990002", "Mobile"), {"date": "2026-12-01", "category": "Batas"}),
 ]
 cohorts = training_impact([session("2026-09-15"), session("2026-10-01"),
-                           {**session("2026-11-15"), "id": "99990003"}], events)
+                           {**session("2026-12-15"), "id": "99990003"}], events)
 assert len(cohorts) == 2
 first = cohorts[0]["services"]
-assert first["Fixed"] == {"complete": True, "before": 1, "after": 2,
-                           "afterCategories": {"Mandatory fiktif": 2}}
+assert first["Fixed"] == {"complete": True, "before": 0, "after": 4,
+                           "monthly": {"2026-09": 4}, "coverage": {"from": "2026-08-01", "to": "2026-12-01"},
+                           "afterCategories": {"KIP fiktif": 2, "Mandatory fiktif": 2}}
 assert first["Mobile"] == {"complete": True, "before": 0, "after": 1,
+                            "monthly": {"2026-09": 1}, "coverage": {"from": "2026-08-01", "to": "2026-12-01"},
                             "afterCategories": {"Mobile fiktif": 1}}
 assert cohorts[1]["services"]["Fixed"]["complete"] is False
-print("PASS: first attendance, training day exclusion, row counts, and complete windows.")
+print("PASS: first attendance, previous and training month totals, and complete months.")
 
 # A different channel cannot supply missing observation bounds.
 other = training_impact([session("2026-09-15", "Call Center")], events)
